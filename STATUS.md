@@ -8,8 +8,9 @@
   update in place" (branch `ccr-78cb3944-cdn66b`), opened on
   2026-11-29, not merged. Interactive Server islands for the inbox
   and next actions; writes stay in `WebWrites`; reconnect bar; Undo
-  bar. 931 tests passed locally, browser tests included; CI not yet
-  seen. An Opus first review found two double-click bugs and four
+  bar. 931 tests passed locally, browser tests included. CI failed
+  once (a browser test acted on a row before the page went live) and
+  passes at 0291538 after the tests wait for a `data-live` marker. An Opus first review found two double-click bugs and four
   smaller points, all fixed in d9586e2 except two recorded in the PR
   description. The design is in DECISIONS.md on the branch
   (2026-11-29, "How the inbox and next actions update in place");
