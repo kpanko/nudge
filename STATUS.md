@@ -244,6 +244,11 @@ approve it.
    settle its design before any phone work (M2 and M5 wait). That
    session ran the app locally on invented data and screenshotted
    every page for review; the owner's design feedback is pending.
+   PR #19, "Read and highlight date words in a capture" (typing
+   "every friday ..." or "tomorrow ..." sets the due date or the
+   repeat rule), is open and was not tracked here before. CI
+   passes; not reviewed or merged.
+   https://github.com/kpanko/nudge/pull/19
 1. M2: review and merge PR #8 (merging starts the gated deploy
    job, though nothing in the server changed), then sideload the
    APK and run the checklist on the phone, filling in the results
