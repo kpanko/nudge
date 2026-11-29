@@ -83,6 +83,26 @@ the owner's phone before building the real app.
 
 ---
 
+## M3.5: Interactive web UI — `in-progress`
+**Goal:** The web UI feels like an app; refined from daily use.
+
+**Acceptance criteria:**
+- [ ] Inbox and next actions update in place: complete, organize
+      and capture without a page load, with an Undo bar
+- [ ] Every write still goes through `WebWrites` (change log,
+      `web` source, undo, idempotency); existing tests kept or
+      replaced, none weakened
+- [ ] The owner uses it daily; further items are added here from
+      that use
+
+**Tasks:**
+- [ ] Turn on Interactive Server and a reconnect state
+- [ ] Inbox and next actions interactive, with an Undo bar
+- [ ] Item details edited in place (no per-section Save buttons)
+- [ ] Quick add with date words (supersedes PR #19's script)
+
+---
+
 ## M4: Todoist import — `planned`
 **Goal:** Real data in Nudge, running beside Todoist.
 

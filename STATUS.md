@@ -1,7 +1,7 @@
 # Status
 
 **Last updated:** 2026-11-29
-**Current milestone:** M2 Alarm spike (M3 Web UI is `done`)
+**Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
 - M1. All six tasks are on main: PR #6 was merged on 2026-11-15
@@ -243,11 +243,19 @@ approve it.
 0. 2026-11-29: the owner has not used the web UI yet and wants to
    settle its design before any phone work (M2 and M5 wait). That
    session ran the app locally on invented data and screenshotted
-   every page for review; the owner's design feedback is pending.
+   every page for review. The owner then chose to make the web UI
+   interactive like an app (Blazor Interactive Server; DECISIONS.md
+   2026-11-29) and to refine it from daily use rather than fix the
+   features up front. New milestone M3.5 in MILESTONES.md.
+   Fable is no longer available to the owner: design calls are made
+   by the owner with Opus, so do not wait for a Fable review.
    PR #19, "Read and highlight date words in a capture" (typing
    "every friday ..." or "tomorrow ..." sets the due date or the
    repeat rule), is open and was not tracked here before. CI
-   passes; not reviewed or merged.
+   passes; not merged. Reviewed in that session: no blocking bugs;
+   a highlight shows for "every friday " with no title though the
+   server keeps it as a title, and nothing tells the owner a date
+   was read when the script is absent. On hold: M3.5 redoes it.
    https://github.com/kpanko/nudge/pull/19
 1. M2: review and merge PR #8 (merging starts the gated deploy
    job, though nothing in the server changed), then sideload the

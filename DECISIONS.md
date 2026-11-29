@@ -1335,3 +1335,35 @@ did the first time. Every other form is still replayed by the
 middleware.
 
 ---
+
+## 2026-11-29 The web UI becomes interactive (Blazor Interactive Server)
+
+**Context:** The owner has not used the web UI yet and wants it to
+feel like an app, as Todoist does: a ticked item goes at once with
+an Undo bar, details open in place, fields save without a page
+load. Static SSR (decision of 2026-11-16) reloads the page on every
+action and needs a script for each bit of feedback (`capture.js` in
+PR #19).
+
+**Decision:** Move the web UI to Blazor's Interactive Server render
+mode, page by page, starting with the inbox and next actions. Writes
+still go through `WebWrites`, each in a scope of its own, so the
+change log, the `web` source, undo and idempotency stay as they are.
+Which app-like behaviours to build is not fixed in advance: the
+owner will start using the app and the UI is refined from that use.
+
+**Alternatives considered:** A separate TypeScript front end on the
+JSON API (most app-like, but a second toolchain, a new way for the
+browser to sign in to the API, and a full rebuild; offline use is
+the Android app's job anyway). Keeping static SSR and adding scripts
+(never quite feels like an app). The 2026-11-16 objections to
+Interactive Server no longer hold: no circuit holds a DbContext,
+because each write opens its own scope, and the source is the fixed
+`ChangeSource.WebUi`, which needs no request.
+
+**Consequences:** The browser keeps a WebSocket to the server; a
+dropped connection shows a reconnect state. bUnit or browser tests
+replace some `WebApplicationFactory` page tests. PR #19's highlight
+script is to be redone as part of an interactive quick-add.
+
+---
