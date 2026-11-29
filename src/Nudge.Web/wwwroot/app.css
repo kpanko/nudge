@@ -588,6 +588,12 @@ a.fact {
     overflow-wrap: anywhere;
 }
 
+/* A page that updates in place shows its own writes in a bar of its
+   own; the notice of the write the page was opened with goes. */
+main:has(> .notice.in-place) > .notice:not(.in-place) {
+    display: none;
+}
+
 /* A very long description scrolls inside the bar, so the bar cannot
    fill a small screen and Undo stays in sight. */
 .notice > span {
@@ -605,6 +611,46 @@ a.fact {
 html:has(.notice) {
     scroll-padding-bottom: calc(
         30vh + var(--control-height) + 5 * var(--space-2) + 2px);
+}
+
+/* The connection behind a page that updates in place: hidden until
+   it drops (Blazor sets the classes on the reconnect element, and
+   shows the error element itself). Held at the top, over the page. */
+.connection {
+    display: none;
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: 2;
+    padding: var(--space-2) var(--space-3);
+    background: var(--accent-soft);
+    border-bottom: 1px solid var(--accent);
+}
+
+.connection p {
+    display: none;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    margin: 0;
+}
+
+#components-reconnect-modal.components-reconnect-show,
+#components-reconnect-modal.components-reconnect-retrying,
+#components-reconnect-modal.components-reconnect-failed,
+#components-reconnect-modal.components-reconnect-rejected,
+#components-reconnect-modal.components-reconnect-paused,
+#components-reconnect-modal.components-reconnect-resume-failed {
+    display: block;
+}
+
+.components-reconnect-show .connection-retrying,
+.components-reconnect-retrying .connection-retrying,
+.components-reconnect-failed .connection-failed,
+.components-reconnect-rejected .connection-failed,
+.components-reconnect-paused .connection-failed,
+.components-reconnect-resume-failed .connection-failed,
+#blazor-error-ui p {
+    display: flex;
 }
 
 .hint,

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Components.Authorization;
 using Nudge.Core;
 using Nudge.Web.Api;
 
@@ -30,10 +31,21 @@ public sealed record WebWriteResult(
 /// carried out once. The method and path kept with the key are the
 /// API endpoint's that does the same.
 /// </summary>
+/// <remarks>
+/// A write comes either from a posted form (a static page) or from
+/// an interactive page, in its circuit (see
+/// <see cref="InPlaceCircuit"/>). From a form, the fingerprint kept
+/// with the key is the form's as sent, and the owner is the
+/// request's user. In a circuit there is no request: the fingerprint
+/// is the write's own (its API method, path and body), and the owner
+/// is the circuit's user, checked on every write.
+/// </remarks>
 public sealed class WebWrites(
     IServiceScopeFactory scopes,
     IHttpContextAccessor accessor,
     ChangeSource source,
+    InPlaceCircuit circuit,
+    AuthenticationStateProvider authentication,
     ILogger<WebWrites> logger)
 {
     /// <summary>What a form's key is: 32 hexadecimal digits, as a
@@ -382,37 +394,32 @@ public sealed class WebWrites(
         Func<Write<TBody>, Task<WriteOutcome<TData>>> work)
     {
         var present = named.ToHashSet(StringComparer.Ordinal);
-        var http = accessor.HttpContext
-            ?? throw new InvalidOperationException(
-                "A write from the web UI was made outside a request.");
-        if (RecordKey(key) is not { } recordKey
-            || !http.Request.HasFormContentType)
+        var (origin, refusal) = circuit.Open
+            ? await InPlaceOriginAsync(key, method, path, body, present)
+            : FormOrigin(key);
+        if (origin is null)
         {
-            return WebWriteResult.Invalid(
-                "The form is out of date. Reload the page and try again.");
+            return WebWriteResult.Invalid(refusal!);
         }
 
-        var fingerprint = FormFingerprint(
-            http.Request,
-            http.Request.Form);
         await using var scope = scopes.CreateAsyncScope();
         var runner = scope.ServiceProvider.GetRequiredService<WriteRunner>();
         try
         {
             var done = await runner.ExecuteAsync(
                 new WriteRequest<TBody>(
-                    source.For(http),
+                    origin.Source,
                     description,
                     body,
                     present,
                     route,
                     DryRun: false,
-                    recordKey,
+                    origin.Key,
                     method,
                     path,
-                    fingerprint),
+                    origin.Fingerprint),
                 work,
-                http.RequestAborted);
+                origin.Aborted);
             return new WebWriteResult(done.ChangeId, null);
         }
         catch (ApiProblem problem)
@@ -428,6 +435,80 @@ public sealed class WebWrites(
 
             return WebWriteResult.Invalid(Message(problem));
         }
+    }
+
+    /// <summary>Who makes a write, the key and fingerprint it is
+    /// kept under, and what cancels it.</summary>
+    private sealed record Origin(
+        string Source,
+        string Key,
+        string Fingerprint,
+        CancellationToken Aborted);
+
+    /// <summary>A write from a posted form: the request's.</summary>
+    private (Origin? Origin, string? Refusal) FormOrigin(string key)
+    {
+        var http = accessor.HttpContext
+            ?? throw new InvalidOperationException(
+                "A write from the web UI was made outside a request.");
+        if (RecordKey(key) is not { } recordKey
+            || !http.Request.HasFormContentType)
+        {
+            return (
+                null,
+                "The form is out of date. Reload the page and try again.");
+        }
+
+        return (
+            new Origin(
+                source.For(http),
+                recordKey,
+                FormFingerprint(http.Request, http.Request.Form),
+                http.RequestAborted),
+            null);
+    }
+
+    /// <summary>
+    /// A write from an interactive page. The circuit's user is the one
+    /// it was opened with; it must still be the owner. The fingerprint
+    /// is the API write's: the same key sent again with the same write
+    /// is carried out once, and with another write it is refused.
+    /// Nothing cancels it once begun, as nothing aborts a request.
+    /// </summary>
+    private async Task<(Origin? Origin, string? Refusal)> InPlaceOriginAsync<TBody>(
+        string key,
+        string method,
+        string path,
+        TBody body,
+        IReadOnlySet<string> present)
+    {
+        if (RecordKey(key) is not { } recordKey)
+        {
+            return (
+                null,
+                "The page is out of date. Reload it and try again.");
+        }
+
+        var user = (await authentication.GetAuthenticationStateAsync()).User;
+        if (!Nudge.Web.Auth.OwnerAuthentication.IsOwner(user))
+        {
+            return (null, "You are signed out. Reload the page to sign in.");
+        }
+
+        var sent = JsonSerializer.SerializeToUtf8Bytes(
+            new
+            {
+                body,
+                present = present.Order(StringComparer.Ordinal).ToList(),
+            },
+            JsonSetup.Options);
+        return (
+            new Origin(
+                source.For(user),
+                recordKey,
+                WriteRunner.Fingerprint(method, path, sent),
+                CancellationToken.None),
+            null);
     }
 
     /// <summary>A refusal in words for the page: what was wrong with

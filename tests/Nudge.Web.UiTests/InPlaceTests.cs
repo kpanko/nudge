@@ -1,0 +1,325 @@
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Playwright;
+using Nudge.Core;
+using Nudge.Web.Data;
+using static Microsoft.Playwright.Assertions;
+
+namespace Nudge.Web.UiTests;
+
+/// <summary>
+/// The inbox and the next actions update in place, on invented data:
+/// capture, complete and organize change the list with no page load,
+/// each with the Undo bar, and a dropped connection says so and comes
+/// back.
+/// </summary>
+public sealed class InPlaceTests
+{
+    /// <summary>Set on the page's window; a page load would lose it.
+    /// </summary>
+    private const string Mark = "() => { window.nudgeNoLoad = true; }";
+
+    private const string Marked = "() => window.nudgeNoLoad === true";
+
+    private static async Task<IPage> OpenAsync(
+        IBrowser browser,
+        BrowserHost host)
+    {
+        var context = await browser.NewContextAsync(
+            new BrowserNewContextOptions
+            {
+                BaseURL = host.BaseAddress,
+                IgnoreHTTPSErrors = true,
+            });
+        return await context.NewPageAsync();
+    }
+
+    private static ILocator Row(
+        IPage page,
+        string title)
+    {
+        return page.Locator(
+            "li.item",
+            new PageLocatorOptions { HasText = title });
+    }
+
+    private static ILocator Button(
+        ILocator scope,
+        string name)
+    {
+        return scope.GetByRole(
+            AriaRole.Button,
+            new LocatorGetByRoleOptions { Name = name, Exact = true });
+    }
+
+    private static async Task<T> ReadAsync<T>(
+        BrowserHost host,
+        Func<NudgeDbContext, Task<T>> read)
+    {
+        using var scope = host.Services.CreateScope();
+        return await read(
+            scope.ServiceProvider.GetRequiredService<NudgeDbContext>());
+    }
+
+    private static async Task SeedAsync(
+        BrowserHost host,
+        params Item[] items)
+    {
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<NudgeDbContext>();
+        db.Source = "seed";
+        db.Description = "Invented data for the in-place test";
+        db.Items.AddRange(items);
+        await db.SaveChangesAsync();
+    }
+
+    [PlaywrightFact]
+    public async Task Inbox_CaptureCompleteAndUndo_LoadNoPage()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host);
+        await InboxDisclosureTests.OpenInboxAsync(page);
+        await page.EvaluateAsync(Mark);
+        var capture = page.GetByLabel("Capture");
+        var notice = page.Locator(".notice");
+
+        await capture.FillAsync("Invented chore");
+        await capture.PressAsync("Enter");
+
+        var row = Row(page, "Invented chore");
+        await Expect(row).ToHaveCountAsync(1);
+        await Expect(notice).ToContainTextAsync("Done: Create item");
+        await Expect(capture).ToHaveValueAsync("");
+        await Expect(capture).ToBeFocusedAsync();
+
+        await Button(row, "Complete").ClickAsync();
+
+        await Expect(row).ToHaveCountAsync(0);
+        await Expect(notice).ToContainTextAsync("Done: Complete item");
+
+        await Button(notice, "Undo").ClickAsync();
+
+        await Expect(row).ToHaveCountAsync(1);
+        await Expect(notice).ToContainTextAsync("Undone: Undo change");
+        Assert.True(await page.EvaluateAsync<bool>(Marked), "a page loaded");
+        var sources = await ReadAsync(
+            host,
+            db => db.Changes
+                .Where(c => c.Source != "seed")
+                .Select(c => c.Source)
+                .ToListAsync());
+        Assert.Equal(["web", "web", "web"], sources);
+    }
+
+    [PlaywrightFact]
+    public async Task Inbox_RefusedCapture_IsShown_AndKeepsTheTitle()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host);
+        await InboxDisclosureTests.OpenInboxAsync(page);
+        var capture = page.GetByLabel("Capture");
+
+        await capture.FillAsync("   ");
+        await capture.PressAsync("Enter");
+
+        await Expect(page.Locator("form.capture .error"))
+            .ToContainTextAsync("Title:");
+        await Expect(capture).ToHaveValueAsync("   ");
+        await Expect(page.Locator(".notice")).ToHaveCountAsync(0);
+        Assert.Equal(
+            0,
+            await ReadAsync(
+                host,
+                db => db.Items.CountAsync(i => i.State == ItemState.Inbox)));
+    }
+
+    // Replaces the form test of the same name in UiOperationTests:
+    // processing changes only what the owner changes, and a project
+    // and a defer date the item already has are shown, and kept.
+    [PlaywrightFact]
+    public async Task Process_KeepsTheProjectAndDeferDateItHas()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var gate = new Item("Fix the gate")
+        {
+            DeferUntil = new DateOnly(2099, 1, 15),
+        };
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NudgeDbContext>();
+            db.Source = "seed";
+            db.Description = "Invented data for the in-place test";
+            var garden = new Project("Garden");
+            db.Projects.Add(garden);
+            gate.Project = garden;
+            db.Items.Add(gate);
+            await db.SaveChangesAsync();
+        }
+
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host);
+        await InboxDisclosureTests.OpenInboxAsync(page);
+        var row = Row(page, "Fix the gate");
+
+        await row.Locator("details.organize > summary").ClickAsync();
+        await Expect(row.GetByLabel("List")).ToHaveValueAsync("NextAction");
+        await Expect(row.GetByLabel("Project"))
+            .ToHaveValueAsync(gate.Project!.Id.ToString());
+        await Expect(row.GetByLabel("Defer until")).ToHaveValueAsync("2099-01-15");
+        await Button(row, "Process").ClickAsync();
+
+        await Expect(row).ToHaveCountAsync(0);
+        await Expect(page.Locator(".notice")).ToContainTextAsync("Edit item");
+        var item = await ReadAsync(
+            host,
+            db => db.Items
+                .AsNoTracking()
+                .Include(i => i.Project)
+                .SingleAsync(i => i.Id == gate.Id));
+        Assert.Equal(ItemState.NextAction, item.State);
+        Assert.Equal(gate.Project.Id, item.Project?.Id);
+        Assert.Equal(new DateOnly(2099, 1, 15), item.DeferUntil);
+
+        await Button(page.Locator(".notice"), "Undo").ClickAsync();
+        await Expect(row).ToHaveCountAsync(1);
+    }
+
+    // The first named M1 regression test, from the next actions: a
+    // double click on Complete moves a repeating item on by exactly
+    // one occurrence. The row is shown again at once, on the next
+    // occurrence; the second click must not complete that one too.
+    [PlaywrightFact]
+    public async Task CompletingARepeatingItem_AdvancesItExactlyOnce()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var ferns = new Item("Water the ferns") { State = ItemState.NextAction };
+        // A Friday after the real today, so the next one is a week on.
+        ferns.SetDue(new DateOnly(2099, 1, 2));
+        ferns.Repeat(
+            RecurrenceRule.Parse("FREQ=WEEKLY;BYDAY=FR"),
+            RecurrenceMode.FixedSchedule,
+            new DateOnly(2099, 1, 2));
+        await SeedAsync(host, ferns);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host);
+        await page.GotoAsync("/next");
+        var row = Row(page, "Water the ferns");
+        var complete = Button(row, "Complete");
+        await Expect(complete).ToBeEnabledAsync();
+
+        await complete.DblClickAsync();
+
+        await Expect(page.Locator(".notice")).ToContainTextAsync("Complete item");
+        await Expect(row).ToContainTextAsync("Fri 9 Jan 2099");
+        // Past the hold, so that a second completion would have shown.
+        await Expect(complete).ToBeEnabledAsync();
+        var item = await ReadAsync(
+            host,
+            db => db.Items.AsNoTracking().SingleAsync(i => i.Id == ferns.Id));
+        Assert.Equal(new DateOnly(2099, 1, 9), item.DueDate);
+        Assert.NotNull(item.Recurrence);
+        Assert.Null(item.CompletedAt);
+        Assert.Equal(
+            1,
+            await ReadAsync(
+                host,
+                db => db.Changes.CountAsync(c => c.Description == "Complete item")));
+    }
+
+    // The bar of a write the page was opened with (from a static page,
+    // here a delete from the item's page) gives way to the bar of the
+    // first write made in place.
+    [PlaywrightFact]
+    public async Task NoticeThePageCameWith_GivesWayToTheUndoBar()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = new Item("Invented leftover");
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host);
+        await page.GotoAsync($"/items/{item.Id}");
+        await Button(page.Locator("main"), "Delete this item").ClickAsync();
+        await Expect(page).ToHaveURLAsync(new Regex("/inbox\\?change="));
+        await Expect(page.Locator(".notice")).ToContainTextAsync("Delete item");
+        await Expect(page.GetByLabel("Capture")).ToBeEnabledAsync();
+
+        await page.GetByLabel("Capture").FillAsync("Invented next thing");
+        await page.GetByLabel("Capture").PressAsync("Enter");
+
+        var shown = page.Locator(".notice:visible");
+        await Expect(shown).ToHaveCountAsync(1);
+        await Expect(shown).ToContainTextAsync("Create item");
+    }
+
+    // A dropped connection shows the reconnect bar, and the page comes
+    // back to work once it returns. The circuit's WebSocket is closed,
+    // and its HTTP fallback refused, until then.
+    [PlaywrightFact]
+    public async Task ConnectionLost_SaysSo_AndComesBack()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host);
+        var cut = false;
+        IWebSocketRoute? circuit = null;
+        var blazor = new Regex("/_blazor");
+        await page.RouteWebSocketAsync(
+            blazor,
+            async socket =>
+            {
+                if (cut)
+                {
+                    await socket.CloseAsync();
+                    return;
+                }
+
+                circuit = socket;
+                socket.ConnectToServer();
+            });
+        await page.RouteAsync(
+            blazor,
+            async route =>
+            {
+                if (cut)
+                {
+                    await route.AbortAsync();
+                }
+                else
+                {
+                    await route.ContinueAsync();
+                }
+            });
+        await InboxDisclosureTests.OpenInboxAsync(page);
+        var bar = page.Locator("#components-reconnect-modal");
+        await Expect(bar).ToBeHiddenAsync();
+
+        cut = true;
+        await circuit!.CloseAsync();
+
+        await Expect(bar).ToBeVisibleAsync();
+        await Expect(bar).ToContainTextAsync("Reconnecting");
+
+        cut = false;
+
+        await Expect(bar).ToBeHiddenAsync(
+            new LocatorAssertionsToBeHiddenOptions { Timeout = 30_000 });
+        await page.GetByLabel("Capture").FillAsync("Invented after the gap");
+        await page.GetByLabel("Capture").PressAsync("Enter");
+        await Expect(Row(page, "Invented after the gap")).ToHaveCountAsync(1);
+    }
+}

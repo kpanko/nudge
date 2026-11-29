@@ -1,0 +1,105 @@
+@* An item in a list that updates in place: a button to complete it,
+   its title as a link to its page, and what is set on it. The same
+   markup as ItemRow, whose forms post the page instead. *@
+<li class="item">
+    <form class="inline" @onsubmit="CompleteAsync">
+        <button type="submit" class="complete" disabled="@(!CanComplete)">
+            Complete
+        </button>
+        @if (_error is not null)
+        {
+            <p class="error" role="alert">@_error</p>
+        }
+    </form>
+    <a href="@($"/items/{Item.Id}")">@Item.Title</a>
+    <ItemFacts Item="Item" />
+    @ChildContent
+</li>
+
+@code {
+    /// <summary>Made for the item as shown: a repeating item that is
+    /// completed and shown again, on its next occurrence, gets a new
+    /// one (see OnParametersSet).</summary>
+    private string _key = WebWrites.NewKey();
+    private (Guid, DateOnly?)? _shown;
+    private string? _error;
+
+    [Parameter, EditorRequired]
+    public Nudge.Core.Item Item { get; set; } = default!;
+
+    [Parameter]
+    public bool Ready { get; set; }
+
+    /// <summary>The completion: the key, and the occurrence shown,
+    /// for a repeating item, so that a click on a row not yet
+    /// redrawn cannot complete the next one too.</summary>
+    [Parameter, EditorRequired]
+    public Func<string, DateOnly?, Task<WebWriteResult?>> Complete
+    {
+        get;
+        set;
+    } = default!;
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>How long a repeating item's row ignores Complete
+    /// after one, in milliseconds. It is shown again at once, on its
+    /// next occurrence, so the second click of a double click could
+    /// land on that one: a completion advances it once.</summary>
+    public const int RepeatHoldMilliseconds = 2000;
+
+    private long _heldUntil;
+
+    private bool CanComplete =>
+        Ready && Environment.TickCount64 >= _heldUntil;
+
+    private DateOnly? Occurrence => Item.Recurrence is null
+        ? null
+        : Item.OccurrenceDate;
+
+    protected override void OnParametersSet()
+    {
+        var shown = (Item.Id, Occurrence);
+        if (_shown != shown)
+        {
+            _shown = shown;
+            _key = WebWrites.NewKey();
+            _error = null;
+        }
+    }
+
+    private async Task CompleteAsync()
+    {
+        if (!CanComplete)
+        {
+            return;
+        }
+
+        var repeating = Item.Recurrence is not null;
+        var result = await Complete(_key, Occurrence);
+        if (result?.Error is { } error)
+        {
+            _error = error;
+        }
+        else if (result is not null && repeating)
+        {
+            _heldUntil = Environment.TickCount64 + RepeatHoldMilliseconds;
+            _ = ReleaseAsync();
+        }
+    }
+
+    /// <summary>Draws the button again once the hold is over, unless
+    /// the page has gone meanwhile.</summary>
+    private async Task ReleaseAsync()
+    {
+        await Task.Delay(RepeatHoldMilliseconds);
+        try
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+}

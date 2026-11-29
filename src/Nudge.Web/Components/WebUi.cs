@@ -10,10 +10,10 @@ namespace Nudge.Web.Components;
 
 /// <summary>
 /// Where the web UI is put together: Blazor rendered on the server
-/// (static, no interactivity), the owner's sign-in, and what both
-/// need. Every path outside the API's (<see cref="IsUiPath"/>) is
-/// the web UI's, and every page needs the owner signed in unless it
-/// says otherwise.
+/// (static pages, with interactive parts where a page updates in
+/// place), the owner's sign-in, and what both need. Every path
+/// outside the API's (<see cref="IsUiPath"/>) is the web UI's, and
+/// every page needs the owner signed in unless it says otherwise.
 /// </summary>
 public static class WebUi
 {
@@ -83,7 +83,13 @@ public static class WebUi
                 options.Cookie.Name = "__Host-nudge-antiforgery";
                 options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
             });
-        services.AddRazorComponents();
+        // Interactive Server: the parts of a page that update in
+        // place run on the server, over a WebSocket (the circuit).
+        services.AddRazorComponents().AddInteractiveServerComponents();
+        services.AddScoped<InPlaceCircuit>();
+        services.AddScoped<
+            Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler>(
+            provider => provider.GetRequiredService<InPlaceCircuit>());
         services.AddHttpContextAccessor();
         services.AddScoped<UiQueries>();
         services.AddScoped<WebWrites>();
@@ -98,7 +104,10 @@ public static class WebUi
         // The stylesheet and Blazor's script; the sign-in pages use
         // them too, and they are public in the repository anyway.
         app.MapStaticAssets().AllowAnonymous();
+        // The circuit's endpoints (under /_blazor) take the pages'
+        // conventions, so they too need the owner signed in.
         app.MapRazorComponents<App>()
+            .AddInteractiveServerRenderMode()
             .RequireAuthorization(OwnerAuthentication.Policy);
         app.MapOwnerSignIn();
 

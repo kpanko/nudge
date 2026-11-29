@@ -43,6 +43,22 @@ public sealed class UiOperationTests : IAsyncLifetime
         return _host.CreateItemAsync($$"""{"title":"{{title}}"}""");
     }
 
+    /// <summary>The forms on the inbox and next actions update in
+    /// place and post nothing (see InPlaceWriteTests); a list whose
+    /// rows still post their forms is waiting for.</summary>
+    private Task<Guid> WaitingItemAsync(string title = "Hear back from Sam")
+    {
+        return _host.CreateItemAsync(
+            $$"""{"title":"{{title}}","list":"waitingFor"}""");
+    }
+
+    /// <summary>The capture form on every page but the inbox.
+    /// </summary>
+    private const string Capture = Nudge.Web.Components.Shared.QuickAdd.FormName;
+
+    /// <summary>A static page with the capture form.</summary>
+    private const string CapturePage = "/waiting";
+
     private Task<Guid> WeeklyAsync()
     {
         return _host.CreateItemAsync(
@@ -156,14 +172,14 @@ public sealed class UiOperationTests : IAsyncLifetime
     [Fact]
     public async Task Capture_PutsTheItemInTheInbox_AndUndoTakesItOut()
     {
-        var inbox = await UiPage.OpenAsync(_host, "/inbox");
+        var page = await UiPage.OpenAsync(_host, CapturePage);
 
-        var reply = await inbox.SubmitAsync(
-            "capture",
+        var reply = await page.SubmitAsync(
+            Capture,
             ("title", "  Book the dentist  "));
 
         AssertWebChange(reply, "Create item");
-        var after = await UiPage.OpenAsync(_host, PathOf(reply));
+        var after = await UiPage.OpenAsync(_host, "/inbox");
         Assert.Contains("Book the dentist", after.Texts("li.item > a"));
 
         await UndoFromNoticeAsync(reply);
@@ -172,46 +188,24 @@ public sealed class UiOperationTests : IAsyncLifetime
             (await UiPage.OpenAsync(_host, "/inbox")).Texts("li.item > a"));
     }
 
-    [Fact]
-    public async Task Process_MovesTheItemOutOfTheInbox_AndUndoBringsItBack()
-    {
-        var id = await InboxItemAsync();
-        var project = await _host.CreateAsync("/api/projects", "House");
-        var inbox = await UiPage.OpenAsync(_host, "/inbox");
-
-        var before = await _host.ItemJsonAsync(id);
-        var reply = await inbox.SubmitAsync(
-            $"process-{id:N}",
-            ("list", "WaitingFor"),
-            ("projectId", project.ToString()),
-            ("deferUntil", "2026-11-16"));
-
-        AssertWebChange(reply, "Edit item");
-        var item = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!;
-        Assert.Equal("waitingFor", item["list"]!.GetValue<string>());
-        Assert.Equal(project.ToString(), item["projectId"]!.GetValue<string>());
-        Assert.Equal("2026-11-16", item["deferUntil"]!.GetValue<string>());
-        Assert.Empty(
-            (await UiPage.OpenAsync(_host, "/inbox")).Texts("li.item > a"));
-
-        await UndoFromNoticeAsync(reply);
-        Assert.Equal(before, await _host.ItemJsonAsync(id));
-    }
+    // Processing from the inbox updates in place and posts no form:
+    // Process_MovesTheItemOutOfTheInbox_AndUndoBringsItBack is in
+    // InPlaceWriteTests.
 
     [Fact]
     public async Task Complete_FromAList_FinishesTheItem_AndUndoReopensIt()
     {
-        var id = await InboxItemAsync();
+        var id = await WaitingItemAsync();
         var before = await _host.ItemJsonAsync(id);
-        var inbox = await UiPage.OpenAsync(_host, "/inbox");
+        var list = await UiPage.OpenAsync(_host, "/waiting");
 
-        var reply = await inbox.SubmitAsync($"complete-{id:N}");
+        var reply = await list.SubmitAsync($"complete-{id:N}");
 
         AssertWebChange(reply, "Complete item");
         var item = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!;
         Assert.NotNull(item["completedAt"]);
         Assert.Empty(
-            (await UiPage.OpenAsync(_host, "/inbox")).Texts("li.item > a"));
+            (await UiPage.OpenAsync(_host, "/waiting")).Texts("li.item > a"));
 
         await UndoFromNoticeAsync(reply);
         Assert.Equal(before, await _host.ItemJsonAsync(id));
@@ -403,13 +397,13 @@ public sealed class UiOperationTests : IAsyncLifetime
     [Fact]
     public async Task SameFormSentTwice_IsCarriedOutOnce()
     {
-        var inbox = await UiPage.OpenAsync(_host, "/inbox");
-        var fields = inbox.Fields("capture");
+        var page = await UiPage.OpenAsync(_host, CapturePage);
+        var fields = page.Fields(Capture);
         fields["title"] = "Buy stamps";
         var changes = _host.Count("Changes");
 
-        var first = await inbox.SendAsync(fields);
-        var second = await inbox.SendAsync(fields);
+        var first = await page.SendAsync(fields);
+        var second = await page.SendAsync(fields);
 
         Assert.Equal(changes + 1, _host.Count("Changes"));
         Assert.Equal(PathOf(first), PathOf(second));
@@ -418,8 +412,10 @@ public sealed class UiOperationTests : IAsyncLifetime
             "Buy stamps");
     }
 
+    // Processing, which also took its form away, is in place now and
+    // posts no form.
     public static IEnumerable<object[]> FormsThatGoAway =>
-        new[] { "process", "complete", "delete" }
+        new[] { "complete", "delete" }
             .Select(form => new object[] { form });
 
     /// <summary>The page and form for a write after which the form
@@ -427,11 +423,10 @@ public sealed class UiOperationTests : IAsyncLifetime
     private async Task<(UiPage Page, string Form)> FormThatGoesAwayAsync(
         string kind)
     {
-        var id = await InboxItemAsync();
+        var id = await WaitingItemAsync();
         return kind switch
         {
-            "process" => (await UiPage.OpenAsync(_host, "/inbox"), $"process-{id:N}"),
-            "complete" => (await UiPage.OpenAsync(_host, "/inbox"), $"complete-{id:N}"),
+            "complete" => (await UiPage.OpenAsync(_host, "/waiting"), $"complete-{id:N}"),
             _ => (await UiPage.OpenAsync(_host, $"/items/{id}"), "delete"),
         };
     }
@@ -480,7 +475,7 @@ public sealed class UiOperationTests : IAsyncLifetime
     [Fact]
     public async Task SameFormSentTwice_WithoutTheToken_IsRefused()
     {
-        var (page, form) = await FormThatGoesAwayAsync("process");
+        var (page, form) = await FormThatGoesAwayAsync("complete");
         var fields = page.Fields(form);
         await page.SendAsync(fields);
 
@@ -496,7 +491,7 @@ public sealed class UiOperationTests : IAsyncLifetime
     [Fact]
     public async Task SameFormSentTwice_WithoutTheCookie_SendsToSignIn()
     {
-        var (page, form) = await FormThatGoesAwayAsync("process");
+        var (page, form) = await FormThatGoesAwayAsync("complete");
         var fields = page.Fields(form);
         await page.SendAsync(fields);
         var changes = _host.Count("Changes");
@@ -537,14 +532,14 @@ public sealed class UiOperationTests : IAsyncLifetime
         var api = await _host.Client.SendAsync(message);
         Assert.Equal(HttpStatusCode.Created, api.StatusCode);
         var changes = _host.Count("Changes");
-        var inbox = await UiPage.OpenAsync(_host, "/inbox");
+        var form = await UiPage.OpenAsync(_host, CapturePage);
 
-        var reply = await inbox.SubmitAsync(
-            "capture",
+        var reply = await form.SubmitAsync(
+            Capture,
             ("title", "Buy stamps"),
             ("key", hex));
 
-        var page = await UiPage.FromAsync(_host, "/inbox", reply);
+        var page = await UiPage.FromAsync(_host, CapturePage, reply);
         Assert.Contains(
             page.Texts("[role=alert]"),
             text => text.Contains("already sent", StringComparison.Ordinal));
@@ -557,7 +552,7 @@ public sealed class UiOperationTests : IAsyncLifetime
     [Fact]
     public async Task Replay_WithAnotherTarget_IsNotFollowed()
     {
-        var (page, form) = await FormThatGoesAwayAsync("process");
+        var (page, form) = await FormThatGoesAwayAsync("complete");
         var fields = page.Fields(form);
         await page.SendAsync(fields);
 
@@ -613,14 +608,14 @@ public sealed class UiOperationTests : IAsyncLifetime
     [Fact]
     public async Task SameKey_WithOtherValues_IsRefusedOnThePage()
     {
-        var inbox = await UiPage.OpenAsync(_host, "/inbox");
-        var fields = inbox.Fields("capture");
-        await inbox.SendAsync(fields, ("title", "Buy stamps"));
+        var form = await UiPage.OpenAsync(_host, CapturePage);
+        var fields = form.Fields(Capture);
+        await form.SendAsync(fields, ("title", "Buy stamps"));
         var changes = _host.Count("Changes");
 
-        var reply = await inbox.SendAsync(fields, ("title", "Buy envelopes"));
+        var reply = await form.SendAsync(fields, ("title", "Buy envelopes"));
 
-        var page = await UiPage.FromAsync(_host, "/inbox", reply);
+        var page = await UiPage.FromAsync(_host, CapturePage, reply);
         Assert.Contains(
             page.Texts(".error"),
             text => text.Contains("already sent", StringComparison.Ordinal));
@@ -630,11 +625,11 @@ public sealed class UiOperationTests : IAsyncLifetime
     [Fact]
     public async Task Form_WithoutTheAntiforgeryToken_IsRefused()
     {
-        var inbox = await UiPage.OpenAsync(_host, "/inbox");
+        var page = await UiPage.OpenAsync(_host, CapturePage);
         var changes = _host.Count("Changes");
 
-        var reply = await inbox.SubmitAsync(
-            "capture",
+        var reply = await page.SubmitAsync(
+            Capture,
             ("title", "Buy stamps"),
             ("__RequestVerificationToken", null));
 
@@ -649,13 +644,13 @@ public sealed class UiOperationTests : IAsyncLifetime
         // Two sessions of the owner on the same app, so the token can
         // be read; it is refused for not belonging to this session's
         // antiforgery cookie.
-        var inbox = await UiPage.OpenAsync(_host, "/inbox");
-        var fields = inbox.Fields("capture");
+        var page = await UiPage.OpenAsync(_host, CapturePage);
+        var fields = page.Fields(Capture);
         var first = new Dictionary<string, string>(_host.Cookies);
         _host.Cookies.Clear();
         await _host.SignInAsync();
-        var token = (await UiPage.OpenAsync(_host, "/inbox"))
-            .Fields("capture")["__RequestVerificationToken"];
+        var token = (await UiPage.OpenAsync(_host, CapturePage))
+            .Fields(Capture)["__RequestVerificationToken"];
         Assert.NotEqual(fields["__RequestVerificationToken"], token);
         _host.Cookies.Clear();
         foreach (var (name, value) in first)
@@ -663,7 +658,7 @@ public sealed class UiOperationTests : IAsyncLifetime
             _host.Cookies[name] = value;
         }
 
-        var reply = await inbox.SendAsync(
+        var reply = await page.SendAsync(
             fields,
             ("title", "Buy stamps"),
             ("__RequestVerificationToken", token));
@@ -675,16 +670,16 @@ public sealed class UiOperationTests : IAsyncLifetime
     [Fact]
     public async Task Refusal_IsShownOnThePage_AndNothingIsWritten()
     {
-        var inbox = await UiPage.OpenAsync(_host, "/inbox");
+        var form = await UiPage.OpenAsync(_host, CapturePage);
         var changes = _host.Count("Changes");
 
-        var reply = await inbox.SubmitAsync("capture", ("title", "   "));
+        var reply = await form.SubmitAsync(Capture, ("title", "   "));
 
         Assert.StartsWith(
             "text/html",
             reply.Content.Headers.ContentType!.ToString(),
             StringComparison.Ordinal);
-        var page = await UiPage.FromAsync(_host, "/inbox", reply);
+        var page = await UiPage.FromAsync(_host, CapturePage, reply);
         var error = Assert.Single(page.Texts("[role=alert]"));
         Assert.StartsWith("Title:", error, StringComparison.Ordinal);
         Assert.Equal(changes, _host.Count("Changes"));
@@ -702,31 +697,9 @@ public sealed class UiOperationTests : IAsyncLifetime
         Assert.NotEmpty(shown.Texts("[role=alert]"));
     }
 
-    // Processing changes only what the owner changes: a project and
-    // a defer date the item already has are shown, and kept.
-    [Fact]
-    public async Task Process_KeepsTheProjectAndDeferDateItHas()
-    {
-        var project = await _host.CreateAsync("/api/projects", "House");
-        var id = await _host.CreateItemAsync(
-            $$"""
-            {"title":"Fix the gate","projectId":"{{project}}",
-             "deferUntil":"2026-11-20"}
-            """);
-        var inbox = await UiPage.OpenAsync(_host, "/inbox");
-        var fields = inbox.Fields($"process-{id:N}");
-        Assert.Equal(project.ToString(), fields["projectId"]);
-        Assert.Equal("2026-11-20", fields["deferUntil"]);
-
-        AssertWebChange(
-            await inbox.SendAsync(fields, ("list", "NextAction")),
-            "Edit item");
-
-        var item = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!;
-        Assert.Equal("nextAction", item["list"]!.GetValue<string>());
-        Assert.Equal(project.ToString(), item["projectId"]!.GetValue<string>());
-        Assert.Equal("2026-11-20", item["deferUntil"]!.GetValue<string>());
-    }
+    // Processing keeps the project and defer date an item has:
+    // Process_KeepsTheProjectAndDeferDateItHas is a browser test now
+    // (InPlaceTests), as the inbox updates in place.
 
     // A due time with seconds, as the API can set it, survives a
     // reschedule of the date from the item's page.
@@ -815,10 +788,10 @@ public sealed class UiOperationTests : IAsyncLifetime
     [Fact]
     public async Task UndoNotice_SentForAnotherChange_IsNotAReplay()
     {
-        var inbox = await UiPage.OpenAsync(_host, "/inbox");
-        var first = PathOf(await inbox.SubmitAsync("capture", ("title", "One")));
-        inbox = await UiPage.OpenAsync(_host, "/inbox");
-        var second = PathOf(await inbox.SubmitAsync("capture", ("title", "Two")));
+        var page = await UiPage.OpenAsync(_host, CapturePage);
+        var first = PathOf(await page.SubmitAsync(Capture, ("title", "One")));
+        page = await UiPage.OpenAsync(_host, CapturePage);
+        var second = PathOf(await page.SubmitAsync(Capture, ("title", "Two")));
         var notice = await UiPage.OpenAsync(_host, first);
         var fields = notice.Fields("undo-notice");
         AssertWebChange(await notice.SendAsync(fields), "Undo change");
@@ -836,13 +809,21 @@ public sealed class UiOperationTests : IAsyncLifetime
 
     // The first named M1 regression test, from the web UI: one
     // completion moves a repeating item on by exactly one occurrence,
-    // however often the form is sent.
+    // however often the form is sent. From a project's page, whose
+    // rows post their forms; next actions update in place, where
+    // InPlaceWriteTests and InPlaceTests repeat it.
     [Fact]
     public async Task CompletingARepeatingItem_AdvancesItExactlyOnce()
     {
+        var project = await _host.CreateAsync("/api/projects", "Garden");
         var id = await WeeklyAsync();
-        var next = await UiPage.OpenAsync(_host, "/next");
-        var fields = next.Fields($"complete-none{id:N}");
+        await _host.ApiAsync(
+            "PATCH",
+            $"/api/items/{id}",
+            $$"""{"projectId":"{{project}}"}""");
+        var path = $"/projects/{project}";
+        var next = await UiPage.OpenAsync(_host, path);
+        var fields = next.Fields($"complete-{id:N}");
         Assert.Equal("2026-11-13", fields["occurrence"]);
 
         var first = await next.SendAsync(fields);
@@ -853,7 +834,7 @@ public sealed class UiOperationTests : IAsyncLifetime
 
         AssertWebChange(first, "Complete item");
         Assert.Equal(PathOf(first), PathOf(again));
-        var refused = await UiPage.FromAsync(_host, "/next", stale);
+        var refused = await UiPage.FromAsync(_host, path, stale);
         Assert.Contains(
             refused.Texts("[role=alert]"),
             text => text.Contains("not the current one", StringComparison.Ordinal));

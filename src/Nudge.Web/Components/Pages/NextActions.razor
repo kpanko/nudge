@@ -11,23 +11,8 @@
     are left out until their day.
 </p>
 
-@if (_groups.Count == 0)
-{
-    <p class="empty">No next actions.</p>
-}
-
-@foreach (var group in _groups)
-{
-    <section class="group">
-        <h2>@(group.Context?.Name ?? "No context")</h2>
-        <ul class="items">
-            @foreach (var item in group.Items)
-            {
-                <ItemRow Item="item" Scope="@ScopeOf(group)" />
-            }
-        </ul>
-    </section>
-}
+@* Updates in place; see NextActionsLive. *@
+<NextActionsLive @rendermode="InteractiveServer" />
 
 <ActionForm Name="new-context"
             Action="CreateContextAsync"
@@ -40,20 +25,6 @@
 </ActionForm>
 
 @code {
-    private IReadOnlyList<ContextGroup> _groups = [];
-
-    /// <summary>An item under two contexts is listed twice; each
-    /// listing's forms are named apart.</summary>
-    private static string ScopeOf(ContextGroup group)
-    {
-        return group.Context?.Id.ToString("N") ?? "none";
-    }
-
-    protected override async Task OnInitializedAsync()
-    {
-        _groups = await Queries.NextActionsAsync();
-    }
-
     private Task<WebWriteResult> CreateContextAsync(
         IFormCollection form,
         string key)

@@ -96,8 +96,8 @@ the owner's phone before building the real app.
       that use
 
 **Tasks:**
-- [ ] Turn on Interactive Server and a reconnect state
-- [ ] Inbox and next actions interactive, with an Undo bar
+- [x] Turn on Interactive Server and a reconnect state
+- [x] Inbox and next actions interactive, with an Undo bar
 - [ ] Item details edited in place (no per-section Save buttons)
 - [ ] Quick add with date words (supersedes PR #19's script)
 

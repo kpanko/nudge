@@ -1367,3 +1367,62 @@ replace some `WebApplicationFactory` page tests. PR #19's highlight
 script is to be redone as part of an interactive quick-add.
 
 ---
+
+## 2026-11-29 How the inbox and next actions update in place
+
+**Context:** The first M3.5 pull request turns on Interactive Server
+(decision above) for the inbox and next actions. Blazor's circuit
+has no request, and the writes, the notice and the tests were all
+built around posted forms.
+
+**Decision:**
+- Only the lists are interactive: `InboxLive` and `NextActionsLive`
+  are islands with `@rendermode InteractiveServer` inside the static
+  pages. The layout, header capture, sign-out, notice and every
+  other page stay static and post their forms as before.
+- `WebWrites` keeps every write. A scoped `InPlaceCircuit` (a
+  `CircuitHandler`) tells it the write comes from a circuit; then the
+  owner is the circuit's user, checked on every write (not the owner:
+  refused, nothing written), the change is recorded as `web`, and the
+  idempotency key is kept with a fingerprint of the API write itself
+  (method, path, body), since there is no posted form. A key is made
+  per row (or per capture, or per Undo bar) as shown, and renewed
+  after a write that succeeded.
+- The islands read in a scope of their own on each load, so no
+  circuit holds a database context between reads. (`ItemFacts`
+  still injects `UiQueries`, so a circuit-scoped context is created
+  but never queried.)
+- The circuit's endpoints under `/_blazor` take the pages'
+  `RequireAuthorization`: not signed in, they redirect to sign-in.
+- The notice a page is opened with (`?change=`, from a static form)
+  stays the layout's; the island's own Undo bar shows only writes
+  made in place, and CSS hides the layout's once it appears.
+- A repeating item's row ignores Complete for 2 seconds after one,
+  because the row is shown again at once on the next occurrence and
+  the second click of a double click would complete that too. A
+  browser test double-clicks and fails without the hold.
+- Before the circuit connects, the buttons and the capture field are
+  disabled (Blazor replaces the server-rendered markup when it
+  connects, which would lose typing); the capture gets the focus
+  back once it is live.
+- Reconnect: a bar at the top says "Connection lost.
+  Reconnecting...", or "Could not reconnect" with a Reload button;
+  an unhandled error shows "Something went wrong" with Reload.
+
+**Alternatives considered:** The whole app interactive (global
+render mode): the layout, sign-out, header capture and the replay
+middleware all depend on the request, and every page would need
+rework at once. No prerendering: the lists would be empty until the
+circuit connects, and the HTTP tests could not read them. A fresh
+key per click: a double click would then be two writes, with only
+the busy flag between them.
+
+**Consequences:** Tests that posted the inbox or next actions forms
+over HTTP now post the same forms on static pages (the waiting
+list's rows, the header capture, a project's rows), or were
+replaced: `InPlaceWriteTests` drives `WebWrites` as a circuit does
+(including the first named M1 regression test), and the browser
+tests in `InPlaceTests` drive the pages. An Organize row opened
+before the circuit connects closes again when it connects.
+
+---
