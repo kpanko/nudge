@@ -4,6 +4,24 @@
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
+- M3.5, first pull request: PR #20, "M3.5: inbox and next actions
+  update in place" (branch `ccr-78cb3944-cdn66b`), opened on
+  2026-11-29, not merged. Interactive Server islands for the inbox
+  and next actions; writes stay in `WebWrites`; reconnect bar; Undo
+  bar. 931 tests passed locally, browser tests included; CI not yet
+  seen. An Opus first review found two double-click bugs and four
+  smaller points, all fixed in d9586e2 except two recorded in the PR
+  description. The design is in DECISIONS.md on the branch
+  (2026-11-29, "How the inbox and next actions update in place");
+  the first two M3.5 tasks are ticked there.
+  https://github.com/kpanko/nudge/pull/20
+  - Not verified: a real phone, the deployed app behind Fly's proxy
+    (long-polling fallback, what a deploy restart shows), and
+    CodeRabbit (not run).
+  - Choices for the owner to confirm: after a write the list's
+    buttons ignore clicks for 1 s (double-click guard); signing out
+    in another tab does not reach an open inbox tab until it
+    reconnects; the list is briefly blank when the circuit connects.
 - M1. All six tasks are on main: PR #6 was merged on 2026-11-15
   with a merge commit (359a633), which brought #2, #3, #4 and #5
   with it. M1 is `done` as of 2026-11-15: the owner approved the
@@ -252,13 +270,10 @@ approve it.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-0. M3.5, first pull request (agreed with the owner on 2026-11-29
-   for the next session): turn on Interactive Server with a
-   reconnect state, and make the inbox and next actions update in
-   place (complete, organize, capture) with an Undo bar. Writes stay
-   in `WebWrites`. Then the owner merges, approves the deploy and
-   starts using the app; after a few days decide whether the Todoist
-   import (M4) comes next. Leave PR #19 open but unmerged: M3.5's
+0. M3.5: the owner reviews and merges PR #20, approves the deploy
+   and starts using the inbox and next actions; after a few days
+   decide whether the Todoist import (M4) comes next, or the next
+   M3.5 task (item details edited in place). Leave PR #19 open but unmerged: M3.5's
    quick-add task replaces its script, and its two review findings
    are under "Blockers / Open Questions".
 1. M2 (on hold until the web UI is settled): review and merge PR #8 (merging starts the gated deploy
