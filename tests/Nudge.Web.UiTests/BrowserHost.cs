@@ -100,6 +100,22 @@ internal sealed class BrowserHost : IAsyncDisposable
     /// </summary>
     public IServiceProvider Services => _app.Services;
 
+    /// <summary>
+    /// Waits until a page that updates in place works in place: its
+    /// circuit is up and its list read (it renders a hidden
+    /// <c>data-live</c> marker then). Until then Blazor may still draw
+    /// the list again from nothing, and an element found before is
+    /// gone.
+    /// </summary>
+    public static Task WaitUntilLiveAsync(Microsoft.Playwright.IPage page)
+    {
+        return page.Locator("[data-live]").WaitForAsync(
+            new Microsoft.Playwright.LocatorWaitForOptions
+            {
+                State = Microsoft.Playwright.WaitForSelectorState.Attached,
+            });
+    }
+
     public static async Task<BrowserHost> StartAsync()
     {
         var host = new BrowserHost();

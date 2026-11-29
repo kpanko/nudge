@@ -214,6 +214,7 @@ public sealed class InPlaceTests
             new BrowserTypeLaunchOptions { Headless = true });
         var page = await OpenAsync(browser, host);
         await page.GotoAsync("/next");
+        await BrowserHost.WaitUntilLiveAsync(page);
         var row = Row(page, "Water the ferns");
         var complete = Button(row, "Complete");
         await Expect(complete).ToBeEnabledAsync();
@@ -252,6 +253,7 @@ public sealed class InPlaceTests
             new BrowserTypeLaunchOptions { Headless = true });
         var page = await OpenAsync(browser, host);
         await page.GotoAsync("/next");
+        await BrowserHost.WaitUntilLiveAsync(page);
         var top = page.Locator("li.item").First;
         var title = (await top.Locator("a").InnerTextAsync()).Trim();
         var other = title == "Invented one" ? "Invented two" : "Invented one";

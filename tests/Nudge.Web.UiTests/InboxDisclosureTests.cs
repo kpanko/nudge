@@ -40,7 +40,7 @@ public sealed class InboxDisclosureTests
     public static async Task OpenInboxAsync(IPage page)
     {
         await page.GotoAsync("/inbox");
-        await Expect(page.GetByLabel("Capture")).ToBeEnabledAsync();
+        await BrowserHost.WaitUntilLiveAsync(page);
     }
 
     private static async Task ExpectClosedAsync(ILocator row)

@@ -48,6 +48,11 @@ public abstract class InPlaceView : ComponentBase
     /// from nothing, once the circuit is up.</summary>
     protected bool Loaded { get; private set; }
 
+    /// <summary>The circuit is up and the list read: the page now
+    /// works in place. Each list then renders a hidden marker,
+    /// <c>data-live</c>, that the browser tests wait for.</summary>
+    protected bool Connected => RendererInfo.IsInteractive && Loaded;
+
     /// <summary>A write is running.</summary>
     protected bool Busy { get; private set; }
 

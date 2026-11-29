@@ -92,6 +92,11 @@ else if (Loaded)
 
 <UndoBar Change="Notice" Ready="Ready" Undo="UndoAsync" />
 
+@if (Connected)
+{
+    <span hidden data-live></span>
+}
+
 @code {
     private static readonly ItemState[] Lists =
     [
