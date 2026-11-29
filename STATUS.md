@@ -151,6 +151,18 @@ approve it.
      account, and check that another account is refused.
 
 ## Recently Completed
+- Web UI design review (2026-11-29). The owner had not used the web
+  UI. The session ran the app locally on invented data through the
+  browser tests' fake Google (a scratch test, not committed) and
+  screenshotted every page at desktop and phone width. Observations
+  shared with the owner: the inbox leads with Complete rather than
+  processing; no Today or upcoming view; the item page is seven
+  separate forms; date fields follow the browser locale (mm/dd/yyyy)
+  while labels read "Wed 2 Dec"; Missed and Changes sit in the main
+  nav; at phone width the nav scrolls off screen and chips wrap
+  into tall boxes. Outcome: the owner chose an interactive web UI
+  (DECISIONS.md 2026-11-29, milestone M3.5) and will refine features
+  from daily use.
 - Web UI improvements (2026-11-23 and 2026-11-24): six stacked pull
   requests, #13 to #18, merged on 2026-11-24 by merging #18 with a
   merge commit (a158067), and deployed with the owner's approval.
@@ -240,24 +252,16 @@ approve it.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-0. 2026-11-29: the owner has not used the web UI yet and wants to
-   settle its design before any phone work (M2 and M5 wait). That
-   session ran the app locally on invented data and screenshotted
-   every page for review. The owner then chose to make the web UI
-   interactive like an app (Blazor Interactive Server; DECISIONS.md
-   2026-11-29) and to refine it from daily use rather than fix the
-   features up front. New milestone M3.5 in MILESTONES.md.
-   Fable is no longer available to the owner: design calls are made
-   by the owner with Opus, so do not wait for a Fable review.
-   PR #19, "Read and highlight date words in a capture" (typing
-   "every friday ..." or "tomorrow ..." sets the due date or the
-   repeat rule), is open and was not tracked here before. CI
-   passes; not merged. Reviewed in that session: no blocking bugs;
-   a highlight shows for "every friday " with no title though the
-   server keeps it as a title, and nothing tells the owner a date
-   was read when the script is absent. On hold: M3.5 redoes it.
-   https://github.com/kpanko/nudge/pull/19
-1. M2: review and merge PR #8 (merging starts the gated deploy
+0. M3.5, first pull request (agreed with the owner on 2026-11-29
+   for the next session): turn on Interactive Server with a
+   reconnect state, and make the inbox and next actions update in
+   place (complete, organize, capture) with an Undo bar. Writes stay
+   in `WebWrites`. Then the owner merges, approves the deploy and
+   starts using the app; after a few days decide whether the Todoist
+   import (M4) comes next. Leave PR #19 open but unmerged: M3.5's
+   quick-add task replaces its script, and its two review findings
+   are under "Blockers / Open Questions".
+1. M2 (on hold until the web UI is settled): review and merge PR #8 (merging starts the gated deploy
    job, though nothing in the server changed), then sideload the
    APK and run the checklist on the phone, filling in the results
    table in the spike's README. When the three open M2 criteria
@@ -273,6 +277,17 @@ approve it.
    nothing reads it until then.
 
 ## Blockers / Open Questions
+- PR #19 review findings (2026-11-29, not posted on GitHub): (a)
+  `capture.js` highlights "every friday " with a trailing space and
+  no title, while the server saves it as a plain title; (b) a
+  refused header capture re-shows the title but may lose the
+  backspace dismissal, so a resend could read the date words
+  (untested); (c) without the script, "Monday meeting notes" becomes
+  "meeting notes" due Monday and the notice only says "Create item";
+  (d) a weekday name means today when it is that day, the owner's
+  choice; (e) never tried on a phone keyboard. The owner asked
+  CodeRabbit to review it; its comments were not read in that
+  session.
 - No blockers.
 - Decided on 2026-11-15: the owner chose a merge commit for #6,
   so commit 11a1267, which wrote the APK's full path on the dev
