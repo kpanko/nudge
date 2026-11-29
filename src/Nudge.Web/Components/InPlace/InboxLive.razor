@@ -11,23 +11,24 @@
                required
                autofocus
                autocomplete="off"
-               disabled="@(!RendererInfo.IsInteractive)"
+               disabled="@(!RendererInfo.IsInteractive || !Loaded)"
                @bind="_title"
                @bind:event="oninput"
                @ref="_capture" />
     </label>
-    <button type="submit" disabled="@(!Ready)">Add to inbox</button>
+    <button type="submit" disabled="@(!Live)">Add to inbox</button>
     @if (_captureError is not null)
     {
         <p class="error" role="alert">@_captureError</p>
     }
 </form>
 
-@if (_items.Count == 0)
+@* Nothing until the list is read; see InPlaceView.Loaded. *@
+@if (Loaded && _items.Count == 0)
 {
     <p class="empty">The inbox is empty.</p>
 }
-else
+else if (Loaded)
 {
     <ul class="items">
         @foreach (var item in _items)
@@ -112,6 +113,7 @@ else
     private string _captureKey = WebWrites.NewKey();
     private string? _captureError;
     private ElementReference _capture;
+    private bool _focused;
 
     /// <summary>A row's controls, as strings, as a form's fields are;
     /// read the same way as the static inbox read its form.</summary>
@@ -174,8 +176,9 @@ else
     /// the focus once it opens.</summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && RendererInfo.IsInteractive)
+        if (RendererInfo.IsInteractive && Loaded && !_focused)
         {
+            _focused = true;
             await _capture.FocusAsync();
         }
     }
@@ -185,6 +188,11 @@ else
     /// it still holds what was sent.</summary>
     private async Task CaptureAsync()
     {
+        if (!Live)
+        {
+            return;
+        }
+
         var sent = _title;
         var result = await WriteAsync(
             () => Writes.CaptureAsync(_captureKey, sent.Trim()));
@@ -216,6 +224,11 @@ else
     /// project, and put off until a date, all as one change.</summary>
     private async Task ProcessAsync(Item item)
     {
+        if (!Ready)
+        {
+            return;
+        }
+
         var state = Organizing(item);
         if (!Words.TryEnum<ItemState>(state.List, out var list)
             || !Words.TryGuid(state.ProjectId, out var projectId)

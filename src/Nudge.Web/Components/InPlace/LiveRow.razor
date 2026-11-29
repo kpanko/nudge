@@ -3,7 +3,7 @@
    markup as ItemRow, whose forms post the page instead. *@
 <li class="item">
     <form class="inline" @onsubmit="CompleteAsync">
-        <button type="submit" class="complete" disabled="@(!CanComplete)">
+        <button type="submit" class="complete" disabled="@(!Ready)">
             Complete
         </button>
         @if (_error is not null)
@@ -43,17 +43,6 @@
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
-    /// <summary>How long a repeating item's row ignores Complete
-    /// after one, in milliseconds. It is shown again at once, on its
-    /// next occurrence, so the second click of a double click could
-    /// land on that one: a completion advances it once.</summary>
-    public const int RepeatHoldMilliseconds = 2000;
-
-    private long _heldUntil;
-
-    private bool CanComplete =>
-        Ready && Environment.TickCount64 >= _heldUntil;
-
     private DateOnly? Occurrence => Item.Recurrence is null
         ? null
         : Item.OccurrenceDate;
@@ -71,35 +60,15 @@
 
     private async Task CompleteAsync()
     {
-        if (!CanComplete)
+        if (!Ready)
         {
             return;
         }
 
-        var repeating = Item.Recurrence is not null;
         var result = await Complete(_key, Occurrence);
         if (result?.Error is { } error)
         {
             _error = error;
-        }
-        else if (result is not null && repeating)
-        {
-            _heldUntil = Environment.TickCount64 + RepeatHoldMilliseconds;
-            _ = ReleaseAsync();
-        }
-    }
-
-    /// <summary>Draws the button again once the hold is over, unless
-    /// the page has gone meanwhile.</summary>
-    private async Task ReleaseAsync()
-    {
-        await Task.Delay(RepeatHoldMilliseconds);
-        try
-        {
-            await InvokeAsync(StateHasChanged);
-        }
-        catch (ObjectDisposedException)
-        {
         }
     }
 }

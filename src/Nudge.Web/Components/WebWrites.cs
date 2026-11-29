@@ -46,6 +46,8 @@ public sealed class WebWrites(
     ChangeSource source,
     InPlaceCircuit circuit,
     AuthenticationStateProvider authentication,
+    IConfiguration configuration,
+    Nudge.Web.Auth.OwnerSignIn signIn,
     ILogger<WebWrites> logger)
 {
     /// <summary>What a form's key is: 32 hexadecimal digits, as a
@@ -470,7 +472,8 @@ public sealed class WebWrites(
 
     /// <summary>
     /// A write from an interactive page. The circuit's user is the one
-    /// it was opened with; it must still be the owner. The fingerprint
+    /// it was opened with; it must still be the owner the configuration
+    /// allows now. The fingerprint
     /// is the API write's: the same key sent again with the same write
     /// is carried out once, and with another write it is refused.
     /// Nothing cancels it once begun, as nothing aborts a request.
@@ -489,8 +492,15 @@ public sealed class WebWrites(
                 "The page is out of date. Reload it and try again.");
         }
 
+        // Read again, as the cookie is on every request: an owner
+        // changed in the configuration shuts out an open circuit too.
+        // (Signing out in another tab does not reach it: the cookie
+        // holds no state on the server.)
         var user = (await authentication.GetAuthenticationStateAsync()).User;
-        if (!Nudge.Web.Auth.OwnerAuthentication.IsOwner(user))
+        if (!Nudge.Web.Auth.OwnerAuthentication.StillAllowed(
+                user,
+                configuration,
+                signIn))
         {
             return (null, "You are signed out. Reload the page to sign in.");
         }

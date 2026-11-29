@@ -11,13 +11,30 @@ namespace Nudge.Web.Components;
 /// too), and after a write reads again and shows the change in its
 /// Undo bar. A change the page was opened with (<c>?change=</c>, from
 /// a write on a static page) is the layout's notice, as on every
-/// page, until the first write here. One write at a time: a click while one is running is
-/// ignored, so a double click cannot send two.
+/// page, until the first write here.
 /// </summary>
+/// <remarks>
+/// One write at a time: a click while one runs is ignored. After a
+/// write, the buttons wait <see cref="HoldMilliseconds"/> before they
+/// take another click, because the list has moved under the pointer
+/// (the next row up into the place of a completed one, the Undo bar's
+/// own Undo in place of the last, a repeating item on its next
+/// occurrence): the second click of a double click would land on
+/// that. The capture does not wait, so that one item can be typed
+/// after another.
+/// </remarks>
 public abstract class InPlaceView : ComponentBase
 {
+    /// <summary>How long the buttons wait after a write.</summary>
+    public const int HoldMilliseconds = 1000;
+
+    private long _heldUntil;
+
     [Inject]
     private IServiceScopeFactory Scopes { get; set; } = default!;
+
+    [Inject]
+    private ILogger<InPlaceView> Logger { get; set; } = default!;
 
     [Inject]
     protected WebWrites Writes { get; set; } = default!;
@@ -26,32 +43,46 @@ public abstract class InPlaceView : ComponentBase
     /// </summary>
     protected Change? Notice { get; private set; }
 
+    /// <summary>The list has been read. Until then it shows nothing:
+    /// the page is first sent rendered on the server, and drawn again,
+    /// from nothing, once the circuit is up.</summary>
+    protected bool Loaded { get; private set; }
+
     /// <summary>A write is running.</summary>
     protected bool Busy { get; private set; }
 
-    /// <summary>Whether the controls work yet: not until the circuit
-    /// is up, as the page is first sent rendered on the server.
-    /// </summary>
-    protected bool Ready => RendererInfo.IsInteractive && !Busy;
+    /// <summary>Whether the capture works: the circuit is up, the
+    /// list read, and no write running.</summary>
+    protected bool Live =>
+        RendererInfo.IsInteractive && Loaded && !Busy;
 
-    protected override Task OnInitializedAsync()
+    /// <summary>Whether the buttons work: as <see cref="Live"/>, and
+    /// not just after a write.</summary>
+    protected bool Ready =>
+        Live && Environment.TickCount64 >= _heldUntil;
+
+    protected override async Task OnInitializedAsync()
     {
-        return ReadAsync(LoadAsync);
+        await ReadAsync(LoadAsync);
+        Loaded = true;
     }
 
     /// <summary>Reads what the list shows.</summary>
     protected abstract Task LoadAsync(UiQueries queries);
 
     /// <summary>
-    /// Carries out one write, unless one is running. After a change,
-    /// the list is read again and the Undo bar shows the change.
+    /// Carries out one write, unless one is running. Afterwards the
+    /// list is read again, refused or not (a refusal may come from a
+    /// change made elsewhere), and the Undo bar shows the change. An
+    /// error that is not a refusal is shown as one, and logged, rather
+    /// than ending the circuit.
     /// </summary>
-    /// <returns>The result, or null if another write was running.
+    /// <returns>The result, or null if the write was not sent.
     /// </returns>
     protected async Task<WebWriteResult?> WriteAsync(
         Func<Task<WebWriteResult>> write)
     {
-        if (Busy)
+        if (Busy || !Loaded)
         {
             return null;
         }
@@ -62,8 +93,26 @@ public abstract class InPlaceView : ComponentBase
         StateHasChanged();
         try
         {
-            var result = await write();
+            WebWriteResult result;
+            try
+            {
+                result = await write();
+            }
+            catch (Exception e)
+            {
+                Logger.LogError(e, "A write made in place failed.");
+                result = WebWriteResult.Invalid(
+                    "Something went wrong. See the Changes page for"
+                    + " whether it was saved.");
+            }
+
             if (result.Error is null)
+            {
+                _heldUntil = Environment.TickCount64 + HoldMilliseconds;
+                _ = ReleaseAsync();
+            }
+
+            try
             {
                 await ReadAsync(
                     async queries =>
@@ -75,6 +124,17 @@ public abstract class InPlaceView : ComponentBase
 
                         await LoadAsync(queries);
                     });
+            }
+            catch (Exception e)
+            {
+                Logger.LogError(e, "The list could not be read again.");
+                return result.Error is null
+                    ? result with
+                    {
+                        Error = "Done, but the list could not be read"
+                            + " again. Reload the page.",
+                    }
+                    : result;
             }
 
             return result;
@@ -91,6 +151,20 @@ public abstract class InPlaceView : ComponentBase
     {
         var change = Notice!.Id;
         return WriteAsync(() => Writes.UndoAsync(key, change));
+    }
+
+    /// <summary>Draws the buttons again once the hold is over, unless
+    /// the page has gone meanwhile.</summary>
+    private async Task ReleaseAsync()
+    {
+        await Task.Delay(HoldMilliseconds);
+        try
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+        }
     }
 
     private async Task ReadAsync(Func<UiQueries, Task> read)

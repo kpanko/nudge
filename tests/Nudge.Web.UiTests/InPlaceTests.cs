@@ -222,7 +222,7 @@ public sealed class InPlaceTests
 
         await Expect(page.Locator(".notice")).ToContainTextAsync("Complete item");
         await Expect(row).ToContainTextAsync("Fri 9 Jan 2099");
-        // Past the hold, so that a second completion would have shown.
+        // Past the list's hold, so a second completion would show.
         await Expect(complete).ToBeEnabledAsync();
         var item = await ReadAsync(
             host,
@@ -235,6 +235,88 @@ public sealed class InPlaceTests
             await ReadAsync(
                 host,
                 db => db.Changes.CountAsync(c => c.Description == "Complete item")));
+    }
+
+    // A double click on Complete completes the row clicked, not the
+    // one that moves up into its place.
+    [PlaywrightFact]
+    public async Task DoubleClickOnComplete_CompletesOneItem()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        await SeedAsync(
+            host,
+            new Item("Invented one") { State = ItemState.NextAction },
+            new Item("Invented two") { State = ItemState.NextAction });
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host);
+        await page.GotoAsync("/next");
+        var top = page.Locator("li.item").First;
+        var title = (await top.Locator("a").InnerTextAsync()).Trim();
+        var other = title == "Invented one" ? "Invented two" : "Invented one";
+        var complete = Button(top, "Complete");
+        await Expect(complete).ToBeEnabledAsync();
+
+        // Two clicks at one spot, as slow as a double click can be
+        // (here the first write is long done by the second), when the
+        // row below has moved up into it.
+        var box = (await complete.BoundingBoxAsync())!;
+        var x = box.X + (box.Width / 2);
+        var y = box.Y + (box.Height / 2);
+        await page.Mouse.ClickAsync(x, y);
+        await Expect(Row(page, title)).ToHaveCountAsync(0);
+        var moved = (await Button(Row(page, other), "Complete")
+            .BoundingBoxAsync())!;
+        Assert.True(
+            Math.Abs(moved.Y - box.Y) < 1,
+            "the other row did not move up under the pointer");
+        await page.Mouse.ClickAsync(x, y);
+
+        // Time for a second write to land, had the click been taken.
+        await page.WaitForTimeoutAsync(1500);
+        await Expect(Row(page, other)).ToHaveCountAsync(1);
+        Assert.Equal(
+            [title],
+            await ReadAsync(
+                host,
+                db => db.Items
+                    .Where(i => i.CompletedAt != null)
+                    .Select(i => i.Title)
+                    .ToListAsync()));
+    }
+
+    // A double click on Undo takes the change back once; the bar's
+    // own Undo, which takes its place, is not clicked too.
+    [PlaywrightFact]
+    public async Task DoubleClickOnUndo_UndoesOnce()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        await SeedAsync(host, new Item("Invented errand"));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host);
+        await InboxDisclosureTests.OpenInboxAsync(page);
+        var row = Row(page, "Invented errand");
+        await Button(row, "Complete").ClickAsync();
+        var notice = page.Locator(".notice");
+        await Expect(notice).ToContainTextAsync("Complete item");
+        var undo = Button(notice, "Undo");
+        await Expect(undo).ToBeEnabledAsync();
+
+        await undo.DblClickAsync();
+
+        // Time for a second write to land, had the click been taken.
+        await page.WaitForTimeoutAsync(1500);
+        await Expect(notice).ToContainTextAsync("Undone");
+        await Expect(row).ToHaveCountAsync(1);
+        await Expect(undo).ToBeEnabledAsync();
+        Assert.Equal(
+            1,
+            await ReadAsync(
+                host,
+                db => db.Changes.CountAsync(c => c.Description == "Undo change")));
     }
 
     // The bar of a write the page was opened with (from a static page,

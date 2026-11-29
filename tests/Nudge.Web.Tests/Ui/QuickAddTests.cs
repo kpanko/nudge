@@ -66,7 +66,8 @@ public sealed class QuickAddTests : IAsyncLifetime
 
         // The inbox's own capture updates in place, so it is a form
         // that posts nothing, with no handler name.
-        Assert.Single(page.Document.QuerySelectorAll("form.capture"));
+        Assert.Single(
+            page.Document.QuerySelectorAll("form.capture input[name=title]"));
         Assert.False(page.HasForm(Form));
         Assert.Single(page.Document.QuerySelectorAll("input[name=title]"));
         Assert.Single(page.Document.QuerySelectorAll("[autofocus]"));

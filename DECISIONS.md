@@ -1382,8 +1382,13 @@ built around posted forms.
   other page stay static and post their forms as before.
 - `WebWrites` keeps every write. A scoped `InPlaceCircuit` (a
   `CircuitHandler`) tells it the write comes from a circuit; then the
-  owner is the circuit's user, checked on every write (not the owner:
-  refused, nothing written), the change is recorded as `web`, and the
+  owner is the circuit's user, read once when it connected, and
+  checked on every write against the configuration as it is then,
+  with the cookie's own rule (`OwnerAuthentication.StillAllowed`):
+  an owner changed in the configuration shuts out an open circuit
+  (refused, nothing written). Signing out in another tab does not
+  reach an open circuit, as the cookie holds no state on the server;
+  the change is recorded as `web`, and the
   idempotency key is kept with a fingerprint of the API write itself
   (method, path, body), since there is no posted form. A key is made
   per row (or per capture, or per Undo bar) as shown, and renewed
@@ -1397,14 +1402,23 @@ built around posted forms.
 - The notice a page is opened with (`?change=`, from a static form)
   stays the layout's; the island's own Undo bar shows only writes
   made in place, and CSS hides the layout's once it appears.
-- A repeating item's row ignores Complete for 2 seconds after one,
-  because the row is shown again at once on the next occurrence and
-  the second click of a double click would complete that too. A
-  browser test double-clicks and fails without the hold.
-- Before the circuit connects, the buttons and the capture field are
-  disabled (Blazor replaces the server-rendered markup when it
-  connects, which would lose typing); the capture gets the focus
-  back once it is live.
+- After a write, the list's buttons ignore clicks for 1 second,
+  because the list moves under the pointer: the next row up into a
+  completed one's place, the Undo bar's own Undo in place of the
+  last, a repeating item on its next occurrence. The second click of
+  a double click would land on that. The capture does not wait.
+  Three browser tests (complete, a repeating item, Undo) fail
+  without the hold.
+- The list is read again after every write, refused or not, since a
+  refusal may come from a change made elsewhere. An error that is
+  not a refusal is logged and shown in the list ("See the Changes
+  page for whether it was saved") rather than ending the circuit.
+- Before the circuit connects and the list is read, the buttons and
+  the capture field are disabled (Blazor replaces the server-rendered
+  markup when it connects, which would lose typing); the capture gets
+  the focus back once it is live. Until the list is read it shows
+  nothing, so the circuit's first render is briefly blank rather than
+  "The inbox is empty".
 - Reconnect: a bar at the top says "Connection lost.
   Reconnecting...", or "Could not reconnect" with a Reload button;
   an unhandled error shows "Something went wrong" with Reload.

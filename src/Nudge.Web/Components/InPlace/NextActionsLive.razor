@@ -3,7 +3,7 @@
 @* The next actions by context, updating in place: complete without
    a page load, with the Undo bar. An item under two contexts is
    listed under both. *@
-@if (_groups.Count == 0)
+@if (Loaded && _groups.Count == 0)
 {
     <p class="empty">No next actions.</p>
 }

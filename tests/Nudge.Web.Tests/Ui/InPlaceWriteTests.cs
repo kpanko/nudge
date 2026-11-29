@@ -46,12 +46,16 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
                     new Claim(
                         OwnerAuthentication.EmailClaim,
                         WebUiHost.OwnerEmail),
+                    new Claim(
+                        OwnerAuthentication.SubjectClaim,
+                        WebUiHost.OwnerSubject),
                 ],
                 OwnerAuthentication.IdentityType));
     }
 
     /// <summary>A circuit's scope: open, with this user.</summary>
-    private async Task<AsyncServiceScope> CircuitAsync(ClaimsPrincipal? user = null)
+    private async Task<AsyncServiceScope> CircuitAsync(
+        ClaimsPrincipal? user = null)
     {
         var scope = _host.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
@@ -305,6 +309,25 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
         Assert.Equal(0, _host.Count("Items"));
     }
 
+    // The circuit's user was read when it connected; the owner the
+    // configuration allows is read again on every write, as it is for
+    // the cookie on every request.
+    [Fact]
+    public async Task OwnerChangedWhileConnected_IsRefused()
+    {
+        await using var scope = await CircuitAsync();
+        var writes = scope.ServiceProvider.GetRequiredService<WebWrites>();
+        _host.Services
+            .GetRequiredService<Microsoft.Extensions.Configuration
+                .IConfiguration>()[OwnerSignIn.EmailSetting] =
+            "new-owner@example.test";
+
+        var result = await writes.CaptureAsync(WebWrites.NewKey(), "Buy stamps");
+
+        Assert.Contains("signed out", result.Error, StringComparison.Ordinal);
+        Assert.Equal(0, _host.Count("Items"));
+    }
+
     // The first named M1 regression test, from a page that updates in
     // place: one completion moves a repeating item on by exactly one
     // occurrence, however often it is sent, and a completion of the
@@ -342,6 +365,7 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
     [Theory]
     [InlineData("/_blazor/negotiate?negotiateVersion=1")]
     [InlineData("/_blazor/initializers")]
+    [InlineData("/_blazor?id=not-a-connection")]
     public async Task Circuit_NeedsTheOwner(string path)
     {
         var anonymous = path.Contains("negotiate", StringComparison.Ordinal)
