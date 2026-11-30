@@ -15,7 +15,8 @@ namespace Nudge.Web.Components;
 /// </summary>
 /// <remarks>
 /// One write at a time: a click while one runs is ignored. After a
-/// write, the buttons wait <see cref="HoldMilliseconds"/> before they
+/// write, refused or not, from when the list is drawn again, the
+/// buttons wait <see cref="HoldMilliseconds"/> before they
 /// take another click, because the list has moved under the pointer
 /// (the next row up into the place of a completed one, the Undo bar's
 /// own Undo in place of the last, a repeating item on its next
@@ -111,12 +112,6 @@ public abstract class InPlaceView : ComponentBase
                     + " whether it was saved.");
             }
 
-            if (result.Error is null)
-            {
-                _heldUntil = Environment.TickCount64 + HoldMilliseconds;
-                _ = ReleaseAsync();
-            }
-
             try
             {
                 await ReadAsync(
@@ -146,9 +141,21 @@ public abstract class InPlaceView : ComponentBase
         }
         finally
         {
+            // From when the list is drawn again, refused or not, since
+            // it may have moved either way.
+            _heldUntil = Environment.TickCount64 + HoldMilliseconds;
+            _ = ReleaseAsync();
             Busy = false;
             StateHasChanged();
         }
+    }
+
+    /// <summary>Whether the write was carried out: without an error,
+    /// or with a change and an error from reading the list again
+    /// afterwards. Its key is then used up.</summary>
+    protected static bool Carried(WebWriteResult result)
+    {
+        return result.Error is null || result.ChangeId is not null;
     }
 
     /// <summary>Takes back the change in the Undo bar.</summary>

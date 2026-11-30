@@ -207,7 +207,7 @@ else if (Loaded)
         }
 
         _captureError = result.Error;
-        if (result.Error is null)
+        if (Carried(result))
         {
             _captureKey = WebWrites.NewKey();
             if (_title == sent)
@@ -262,7 +262,7 @@ else if (Loaded)
 
         state.Error = result.Error;
         state.Open = result.Error is not null;
-        if (result.Error is null)
+        if (Carried(result))
         {
             // Still in the inbox if it was put back on it.
             state.Key = WebWrites.NewKey();

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Nudge.Core;
+using Nudge.Web.Components;
 using Nudge.Web.Data;
 using static Microsoft.Playwright.Assertions;
 
@@ -246,46 +247,68 @@ public sealed class InPlaceTests
         await using var host = await BrowserHost.StartAsync();
         await SeedAsync(
             host,
-            new Item("Invented one") { State = ItemState.NextAction },
-            new Item("Invented two") { State = ItemState.NextAction });
+            Enumerable.Range(1, 6)
+                .Select(
+                    n => new Item($"Invented {n}")
+                    {
+                        State = ItemState.NextAction,
+                    })
+                .ToArray());
         using var playwright = await Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync(
             new BrowserTypeLaunchOptions { Headless = true });
         var page = await OpenAsync(browser, host);
         await page.GotoAsync("/next");
-        await BrowserHost.WaitUntilLiveAsync(page);
-        var top = page.Locator("li.item").First;
-        var title = (await top.Locator("a").InnerTextAsync()).Trim();
-        var other = title == "Invented one" ? "Invented two" : "Invented one";
-        var complete = Button(top, "Complete");
-        await Expect(complete).ToBeEnabledAsync();
 
-        // Two clicks at one spot, as slow as a double click can be
-        // (here the first write is long done by the second), when the
-        // row below has moved up into it.
-        var box = (await complete.BoundingBoxAsync())!;
-        var x = box.X + (box.Width / 2);
-        var y = box.Y + (box.Height / 2);
-        await page.Mouse.ClickAsync(x, y);
-        await Expect(Row(page, title)).ToHaveCountAsync(0);
-        var moved = (await Button(Row(page, other), "Complete")
-            .BoundingBoxAsync())!;
-        Assert.True(
-            Math.Abs(moved.Y - box.Y) < 1,
-            "the other row did not move up under the pointer");
-        await page.Mouse.ClickAsync(x, y);
+        // The second click proves something only if it comes within the
+        // hold, counted from when the row went; a slow runner may miss
+        // that, and the pair is tried again on the next two rows.
+        const int Within = InPlaceView.HoldMilliseconds / 2;
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            await BrowserHost.WaitUntilLiveAsync(page);
+            var rows = page.Locator("li.item");
+            var title = (await rows.Nth(0).Locator("a").InnerTextAsync()).Trim();
+            var other = (await rows.Nth(1).Locator("a").InnerTextAsync()).Trim();
+            var complete = Button(rows.Nth(0), "Complete");
+            await Expect(complete).ToBeEnabledAsync();
 
-        // Time for a second write to land, had the click been taken.
-        await page.WaitForTimeoutAsync(1500);
-        await Expect(Row(page, other)).ToHaveCountAsync(1);
-        Assert.Equal(
-            [title],
-            await ReadAsync(
+            // Two clicks at one spot, as slow as a double click can be
+            // (the first write is done by the second), when the row
+            // below has moved up into it.
+            var box = (await complete.BoundingBoxAsync())!;
+            var x = box.X + (box.Width / 2);
+            var y = box.Y + (box.Height / 2);
+            await page.Mouse.ClickAsync(x, y);
+            await Expect(Row(page, title)).ToHaveCountAsync(0);
+            var gone = System.Diagnostics.Stopwatch.StartNew();
+            var moved = (await Button(Row(page, other), "Complete")
+                .BoundingBoxAsync())!;
+            Assert.True(
+                Math.Abs(moved.Y - box.Y) < 1,
+                "the other row did not move up under the pointer");
+            await page.Mouse.ClickAsync(x, y);
+            var late = gone.ElapsedMilliseconds >= Within;
+
+            // Time for a second write to land, had the click been taken.
+            await page.WaitForTimeoutAsync(1500);
+            var done = await ReadAsync(
                 host,
                 db => db.Items
                     .Where(i => i.CompletedAt != null)
                     .Select(i => i.Title)
-                    .ToListAsync()));
+                    .ToListAsync());
+            Assert.Contains(title, done);
+            if (!late)
+            {
+                Assert.DoesNotContain(other, done);
+                return;
+            }
+
+            await page.ReloadAsync();
+        }
+
+        Assert.Fail($"No second click came within {Within} ms in 3 tries.");
     }
 
     // A double click on Undo takes the change back once; the bar's

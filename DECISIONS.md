@@ -1402,8 +1402,9 @@ built around posted forms.
 - The notice a page is opened with (`?change=`, from a static form)
   stays the layout's; the island's own Undo bar shows only writes
   made in place, and CSS hides the layout's once it appears.
-- After a write, the list's buttons ignore clicks for 1 second,
-  because the list moves under the pointer: the next row up into a
+- After a write, refused or not, the list's buttons ignore clicks
+  for 1 second from when the list is drawn again, because the list
+  moves under the pointer: the next row up into a
   completed one's place, the Undo bar's own Undo in place of the
   last, a repeating item on its next occurrence. The second click of
   a double click would land on that. The capture does not wait.
