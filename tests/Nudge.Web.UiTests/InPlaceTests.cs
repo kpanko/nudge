@@ -261,9 +261,11 @@ public sealed class InPlaceTests
         await page.GotoAsync("/next");
 
         // The second click proves something only if it comes within the
-        // hold, counted from when the row went; a slow runner may miss
-        // that, and the pair is tried again on the next two rows.
-        const int Within = InPlaceView.HoldMilliseconds / 2;
+        // hold. The hold starts after the first click (once the list is
+        // drawn again), so time counted from just before the first click
+        // is an upper bound. A slow runner may miss it, and the pair is
+        // tried again on the next two rows.
+        const int Within = InPlaceView.HoldMilliseconds - 100;
         for (var attempt = 1; attempt <= 3; attempt++)
         {
             await BrowserHost.WaitUntilLiveAsync(page);
@@ -279,16 +281,16 @@ public sealed class InPlaceTests
             var box = (await complete.BoundingBoxAsync())!;
             var x = box.X + (box.Width / 2);
             var y = box.Y + (box.Height / 2);
+            var clicked = System.Diagnostics.Stopwatch.StartNew();
             await page.Mouse.ClickAsync(x, y);
             await Expect(Row(page, title)).ToHaveCountAsync(0);
-            var gone = System.Diagnostics.Stopwatch.StartNew();
             var moved = (await Button(Row(page, other), "Complete")
                 .BoundingBoxAsync())!;
             Assert.True(
                 Math.Abs(moved.Y - box.Y) < 1,
                 "the other row did not move up under the pointer");
             await page.Mouse.ClickAsync(x, y);
-            var late = gone.ElapsedMilliseconds >= Within;
+            var late = clicked.ElapsedMilliseconds >= Within;
 
             // Time for a second write to land, had the click been taken.
             await page.WaitForTimeoutAsync(1500);
