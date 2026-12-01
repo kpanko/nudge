@@ -1475,3 +1475,29 @@ and commit are public through `/healthz` and the sign-in pages;
 the repository is public, so this tells nothing new.
 
 ---
+
+## 2026-12-01 Deploys need no approval; Markdown-only changes skip CI
+
+**Context:** Every push to main, STATUS.md updates included, started
+a deploy that waited for the owner to approve the `production`
+environment. The owner found the approvals annoying, and
+`production` is the only environment, so the owner turned the
+approval off in GitHub.
+
+**Decision:** A push to main deploys as soon as the tests pass.
+The CI workflow ignores pushes and pull requests that change only
+Markdown files (`paths-ignore: '**.md'`), since the app does not use
+them: project-doc updates neither run tests nor deploy.
+
+**Alternatives considered:** Keeping the approval and leaving doc
+runs unapproved, as before: the owner's call was that it is not
+worth the clicks. Ignoring only STATUS.md: the other docs are just
+as unused by the app.
+
+**Consequences:** Merging a pull request is deploying it. A push
+that mixes Markdown with anything else still runs in full. If a
+check is ever made required for merging, a Markdown-only pull
+request would wait for it forever; the check would then need a
+job that always runs.
+
+---

@@ -4,10 +4,10 @@
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
-- M3.5, PR #20 merged (c79743d) on 2026-12-01; its deploy waits for
-  the owner's approval. Any deploy run on main from c79743d on
-  carries it; the commits after it change STATUS.md only. Not yet
-  seen on the deployed app. After deploying, the owner uses the
+- M3.5, PR #20 merged (c79743d) on 2026-12-01 and deployed with
+  PR #21: on 2026-12-01 `/healthz` on the deployed app answered
+  version 0.1.100, commit 0ef0eac (CI run 100). The in-place lists
+  themselves were not looked at on the deployed app. Next the owner uses the
   inbox and next actions for a few days and reports what feels
   wrong; that decides the rest of M3.5. The M3.5 acceptance
   criteria are left for the owner to tick after that use.
@@ -65,8 +65,6 @@
   under "Blockers / Open Questions" and the DECISIONS.md entries of
   2026-11-16 explain the design; each pull request description has
   what was checked and its review comments.
-- Deploy jobs for STATUS.md-only commits on main (5608b0d, c26fcc5,
-  dd6e2c1 and later) wait for approval and need not be approved.
 - PR #12, "Add a verify skill that drives the real app", is open
   and was not tracked here before 2026-11-24. Not looked at in that
   session.
@@ -82,12 +80,10 @@
   https://github.com/kpanko/nudge/pull/7
 
 ### The deploy
-The merge to main started a deploy that waits for approval of the
-`production` environment. Startup then applies the five migrations
-to the production database at `/data/nudge.db`, which is empty so
-far. An older run on main, from 2026-11-13, is also waiting for
-approval; it is for the commit before the merge, so do not
-approve it.
+Since 2026-12-01 every push to main that changes more than Markdown
+deploys as soon as its tests pass: the owner turned off the
+approval of the `production` environment. Startup applies any
+pending migrations to the production database at `/data/nudge.db`.
 
 ### Must be done by hand
 - Done on 2026-11-15: the owner's time zone is staged as a Fly
@@ -306,9 +302,8 @@ approve it.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-0. M3.5: the owner approves the deploy of the newest run on main,
-   which carries PR #20 and PR #21 (the version stamp; the corner
-   then shows which build is live) and starts using the inbox and next actions; after a few days
+0. M3.5: PR #20 and PR #21 (the version stamp) are deployed; the
+   owner starts using the inbox and next actions; after a few days
    decide whether the Todoist import (M4) comes next, or the next
    M3.5 task (item details edited in place). Leave PR #19 open but unmerged: M3.5's
    quick-add task replaces its script, and its two review findings
@@ -707,9 +702,10 @@ approve it.
   MCP tools are retired; use `gh api` (REST only, no `gh pr` or
   GraphQL). Review threads are under
   `repos/kpanko/nudge/pulls/{n}/ccr/`.
-- Every push to main starts a CI and deploy run that cancels the
-  older pending one, STATUS.md-only commits included. Push doc
-  updates before the owner approves a deploy, or after it finishes.
+- A push to main or a pull request that changes only Markdown
+  files starts no CI run (`paths-ignore: '**.md'` in ci.yml), so doc
+  updates neither test nor deploy. Any other push to main tests and
+  then deploys at once.
 - Browser tests run in cloud sessions too: `NUDGE_PLAYWRIGHT=1
   dotnet test` finds the pre-installed Chromium. Tests that act on
   the inbox or next actions must wait for `BrowserHost
@@ -720,10 +716,12 @@ approve it.
 - Cloud sessions are told to push only to their own `claude/...`
   branch unless the owner says otherwise. On 2026-11-24 the owner
   said to push review fixes to the pull request branches themselves.
-- Deploys wait for the owner's approval of `production`; Claude's
-  GitHub tools cannot approve them. A newer run on main cancels an
-  older pending one, so do not push to main while a deploy the
-  owner wants is waiting.
+- Deploys no longer wait for approval (turned off by the owner on
+  2026-12-01; `production` is the only environment). A merge to
+  main is a deploy: merge only what may go live.
+- To see what is deployed: the corner of any web UI page, or
+  `curl https://nudge-gtd.fly.dev/healthz` (`version` is
+  0.1.<CI run number>, `commit` the deployed commit).
 - What was and was not checked:
   - For the web UI (PRs #9, #10 and #11), on 2026-11-16:
     - `dotnet build` (warnings are errors) and `dotnet test` pass:
@@ -1039,8 +1037,8 @@ approve it.
 - MAUI and Android workloads are installed for .NET 9; the .NET 10
   workloads have not been checked.
 - `dotnet workload list` hangs on this machine; avoid it.
-- Pushes to main deploy after approval of the `production`
-  environment in GitHub Actions. The local
+- Pushes to main deploy from GitHub Actions once the tests pass
+  (no approval since 2026-12-01). The local
   flyctl is old and failed to allocate IPs on first deploy; they
   were allocated by hand.
 - Backup restore, rehearsed on the production machine on
