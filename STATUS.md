@@ -4,6 +4,17 @@
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
+- M3.5 "Quick add with date words", branch `quick-add-date-words`
+  (from main at 6e10898), built and tested locally on 2026-12-01;
+  not pushed, no pull request yet. It supersedes PR #19, which is
+  to be closed unmerged: `CapturePhrase` and its tests are carried
+  over, `capture.js` is replaced by `CaptureBox.razor` and
+  `CaptureBox.razor.js`, used by the inbox (in place) and the
+  header's quick-add (still a posted form). Both CodeRabbit findings
+  on #19 are fixed and tested (see DECISIONS.md, 2026-12-01). The
+  choices to confirm are under "Blockers / Open Questions".
+  - Not verified: a phone keyboard (Gboard and others, IME
+    composition), and the deployed app.
 - M3.5, PR #20 merged (c79743d) on 2026-12-01 and deployed with
   PR #21: on 2026-12-01 `/healthz` on the deployed app answered
   version 0.1.100, commit 0ef0eac (CI run 100). The in-place lists
@@ -305,9 +316,9 @@ pending migrations to the production database at `/data/nudge.db`.
 0. M3.5: PR #20 and PR #21 (the version stamp) are deployed; the
    owner starts using the inbox and next actions; after a few days
    decide whether the Todoist import (M4) comes next, or the next
-   M3.5 task (item details edited in place). Leave PR #19 open but unmerged: M3.5's
-   quick-add task replaces its script, and its two review findings
-   are under "Blockers / Open Questions".
+   M3.5 task (item details edited in place). The quick-add task is
+   built on branch `quick-add-date-words`: push it, open its pull
+   request, and close PR #19 unmerged once that is merged.
 1. M2 (on hold until the web UI is settled): review and merge PR #8 (merging starts the gated deploy
    job, though nothing in the server changed), then sideload the
    APK and run the checklist on the phone, filling in the results
@@ -324,17 +335,35 @@ pending migrations to the production database at `/data/nudge.db`.
    nothing reads it until then.
 
 ## Blockers / Open Questions
-- PR #19 review findings (2026-11-29, not posted on GitHub): (a)
-  `capture.js` highlights "every friday " with a trailing space and
-  no title, while the server saves it as a plain title; (b) a
-  refused header capture re-shows the title but may lose the
-  backspace dismissal, so a resend could read the date words
-  (untested); (c) without the script, "Monday meeting notes" becomes
-  "meeting notes" due Monday and the notice only says "Create item";
-  (d) a weekday name means today when it is that day, the owner's
-  choice; (e) never tried on a phone keyboard. The owner asked
-  CodeRabbit to review it; its comments were not read in that
-  session.
+- PR #19 review findings (2026-11-29), and how branch
+  `quick-add-date-words` answers them: (a) the highlight and the
+  saved item disagreed on a line ending in spaces: fixed, one
+  pattern decides both, with a table test; (b) a refused capture
+  could lose the dismissal: fixed, kept through a refusal in the
+  inbox and the header, with a form test and a browser test; (c)
+  "Monday meeting notes" saved as "meeting notes" due Monday with
+  only "Create item" shown: the change now reads "Create item
+  'meeting notes', due Mon 7 Dec"; (d) a weekday name means today
+  when it is that day: kept, the owner's choice; (e) never tried
+  on a phone keyboard: still not.
+- Choices on branch `quick-add-date-words` for the owner to confirm
+  (2026-12-01; see DECISIONS.md):
+  - The highlight is drawn by a script beside a shared
+    `CaptureBox` component, and the dismissed words are held by the
+    page's component (in place) or the posted hidden field.
+  - The header's quick-add stays a posted form, not an interactive
+    island with its own Undo bar as approved: about 25 form tests
+    and the replay middleware are built on it. Moving it is its own
+    task.
+  - Date words with no title after them yet are marked as pending
+    (dotted underline) and can be dismissed then; they are read as
+    a date only once a title follows.
+  - The change log names the title of a capture with date words
+    ("Create item 'meeting notes', due Mon 7 Dec"); other captures
+    are still "Create item".
+  - The screen-reader hint ("Date: friday. Backspace to keep it as
+    text.") is kept.
+  - A weekday name means today when today is that day (kept).
 - No blockers.
 - Decided on 2026-11-15: the owner chose a merge commit for #6,
   so commit 11a1267, which wrote the APK's full path on the dev
