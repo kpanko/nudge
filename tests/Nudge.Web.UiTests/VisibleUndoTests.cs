@@ -61,6 +61,8 @@ public sealed class VisibleUndoTests
         var page = await context.NewPageAsync();
         await page.GotoAsync("/next");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Next actions");
+        // The rows are drawn again as the page goes live.
+        await BrowserHost.WaitUntilLiveAsync(page);
 
         var errands = page.Locator(
             "li.item",
@@ -153,6 +155,7 @@ public sealed class VisibleUndoTests
             });
         var page = await context.NewPageAsync();
         await page.GotoAsync("/next?change=1");
+        await BrowserHost.WaitUntilLiveAsync(page);
         var notice = page.Locator(".notice");
         await Expect(notice).ToBeVisibleAsync();
         await page.EvaluateAsync(

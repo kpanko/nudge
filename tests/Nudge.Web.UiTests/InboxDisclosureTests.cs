@@ -34,6 +34,15 @@ public sealed class InboxDisclosureTests
             new LocatorGetByRoleOptions { Name = "Process", Exact = true });
     }
 
+    /// <summary>Opens the inbox and waits until it updates in place:
+    /// the capture is closed until then, and the rows are drawn again
+    /// as it opens, which would close a row opened before.</summary>
+    public static async Task OpenInboxAsync(IPage page)
+    {
+        await page.GotoAsync("/inbox");
+        await BrowserHost.WaitUntilLiveAsync(page);
+    }
+
     private static async Task ExpectClosedAsync(ILocator row)
     {
         await Expect(row.Locator("select[name=list]")).ToBeHiddenAsync();
@@ -83,7 +92,7 @@ public sealed class InboxDisclosureTests
             new BrowserTypeLaunchOptions { Headless = true });
         await using var context = await PhoneAsync(browser, host);
         var page = await context.NewPageAsync();
-        await page.GotoAsync("/inbox");
+        await OpenInboxAsync(page);
         await Expect(page.Locator("h1")).ToHaveTextAsync("Inbox");
 
         var first = Row(page, First);
@@ -137,7 +146,7 @@ public sealed class InboxDisclosureTests
             new BrowserTypeLaunchOptions { Headless = true });
         await using var context = await PhoneAsync(browser, host);
         var page = await context.NewPageAsync();
-        await page.GotoAsync("/inbox");
+        await OpenInboxAsync(page);
 
         var row = Row(page, First);
         await Summary(row).ClickAsync();
@@ -162,14 +171,22 @@ public sealed class InboxDisclosureTests
             new BrowserTypeLaunchOptions { Headless = true });
         await using var context = await PhoneAsync(browser, host);
         var page = await context.NewPageAsync();
-        await page.GotoAsync("/inbox");
+        await OpenInboxAsync(page);
 
         var row = Row(page, First);
         await Summary(row).ClickAsync();
 
         // A date field cannot hold a bad date, so make it a text field.
+        // The page reads a field when it changes, as typing would tell
+        // it.
         await row.Locator("input[name=deferUntil]").EvaluateAsync(
-            "e => { e.type = 'text'; e.value = 'soon'; }");
+            """
+            e => {
+              e.type = 'text';
+              e.value = 'soon';
+              e.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            """);
         await Process(row).ClickAsync();
 
         var error = row.Locator(".error");

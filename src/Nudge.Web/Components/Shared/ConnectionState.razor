@@ -1,0 +1,22 @@
+@* What the browser shows when the connection behind a page that
+   updates in place drops (Blazor sets these classes on the element
+   with this id): reconnecting, or a reload when it cannot. The pages
+   that do not update in place need no connection and are not
+   affected. *@
+<div id="components-reconnect-modal" class="connection">
+    <p class="connection-retrying">
+        Connection lost. Reconnecting...
+    </p>
+    <p class="connection-failed">
+        Could not reconnect.
+        <button type="button" onclick="location.reload()">Reload</button>
+    </p>
+</div>
+
+@* An error in an interactive part ends its connection: say so. *@
+<div id="blazor-error-ui" class="connection">
+    <p>
+        Something went wrong.
+        <button type="button" onclick="location.reload()">Reload</button>
+    </p>
+</div>

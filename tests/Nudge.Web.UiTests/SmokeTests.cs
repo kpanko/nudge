@@ -62,6 +62,11 @@ public sealed class SmokeTests
         await Nav(page, link).ClickAsync();
         await Expect(page.Locator("h1")).ToHaveTextAsync(heading);
         await Expect(page.Locator("h1")).Not.ToHaveTextAsync("Not found");
+        if (heading is "Inbox" or "Next actions")
+        {
+            // Their lists are drawn again as the page goes live.
+            await BrowserHost.WaitUntilLiveAsync(page);
+        }
     }
 
     private static async Task ExpectNoticeAsync(
@@ -153,6 +158,7 @@ public sealed class SmokeTests
         // which sends it straight back, signed in, to the inbox.
         await page.GotoAsync("/");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Inbox");
+        await BrowserHost.WaitUntilLiveAsync(page);
         await page.EvaluateAsync("() => { window.nudgeSmoke = 'kept'; }");
 
         // A context to give the item.

@@ -284,22 +284,37 @@ public static class OwnerAuthentication
         OwnerSignIn atStartup)
     {
         var principal = context.Principal;
-        var current = OwnerSignIn.From(
-            context.HttpContext.RequestServices
-                .GetRequiredService<IConfiguration>());
         if (principal is not null
-            && atStartup.Configured
-            && IsOwner(principal)
-            && current.Allows(
-                principal.FindFirstValue(EmailClaim),
-                true,
-                principal.FindFirstValue(SubjectClaim)))
+            && StillAllowed(
+                principal,
+                context.HttpContext.RequestServices
+                    .GetRequiredService<IConfiguration>(),
+                atStartup))
         {
             return;
         }
 
         context.RejectPrincipal();
         await context.HttpContext.SignOutAsync(CookieScheme);
+    }
+
+    /// <summary>
+    /// Whether a user signed in as the owner is still allowed in by the
+    /// configuration as it is now: the cookie's check on every request,
+    /// and a circuit's on every write made in place, whose user was
+    /// read once, when it connected.
+    /// </summary>
+    public static bool StillAllowed(
+        ClaimsPrincipal user,
+        IConfiguration configuration,
+        OwnerSignIn atStartup)
+    {
+        return atStartup.Configured
+            && IsOwner(user)
+            && OwnerSignIn.From(configuration).Allows(
+                user.FindFirstValue(EmailClaim),
+                true,
+                user.FindFirstValue(SubjectClaim));
     }
 
     private static ILogger Logger(HttpContext http)

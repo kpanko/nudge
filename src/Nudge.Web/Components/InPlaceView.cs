@@ -1,0 +1,187 @@
+using Microsoft.AspNetCore.Components;
+using Nudge.Web.Data;
+
+namespace Nudge.Web.Components;
+
+/// <summary>
+/// A list that updates in place (an interactive part of a page, run
+/// in a circuit): it reads what it shows in a scope of its own each
+/// time, so the circuit holds no database context between reads,
+/// writes through <see cref="WebWrites"/> (which opens its own scope
+/// too), and after a write reads again and shows the change in its
+/// Undo bar. A change the page was opened with (<c>?change=</c>, from
+/// a write on a static page) is the layout's notice, as on every
+/// page, until the first write here.
+/// </summary>
+/// <remarks>
+/// One write at a time: a click while one runs is ignored. After a
+/// write, refused or not, from when the list is drawn again, the
+/// buttons wait <see cref="HoldMilliseconds"/> before they
+/// take another click, because the list has moved under the pointer
+/// (the next row up into the place of a completed one, the Undo bar's
+/// own Undo in place of the last, a repeating item on its next
+/// occurrence): the second click of a double click would land on
+/// that. The capture does not wait, so that one item can be typed
+/// after another.
+/// </remarks>
+public abstract class InPlaceView : ComponentBase
+{
+    /// <summary>How long the buttons wait after a write.</summary>
+    public const int HoldMilliseconds = 1000;
+
+    private long _heldUntil;
+
+    [Inject]
+    private IServiceScopeFactory Scopes { get; set; } = default!;
+
+    [Inject]
+    private ILogger<InPlaceView> Logger { get; set; } = default!;
+
+    [Inject]
+    protected WebWrites Writes { get; set; } = default!;
+
+    /// <summary>The change the Undo bar offers to take back.
+    /// </summary>
+    protected Change? Notice { get; private set; }
+
+    /// <summary>The list has been read. Until then it shows nothing:
+    /// the page is first sent rendered on the server, and drawn again,
+    /// from nothing, once the circuit is up.</summary>
+    protected bool Loaded { get; private set; }
+
+    /// <summary>The circuit is up and the list read: the page now
+    /// works in place. Each list then renders a hidden marker,
+    /// <c>data-live</c>, that the browser tests wait for.</summary>
+    protected bool Connected => RendererInfo.IsInteractive && Loaded;
+
+    /// <summary>A write is running.</summary>
+    protected bool Busy { get; private set; }
+
+    /// <summary>Whether the capture works: the circuit is up, the
+    /// list read, and no write running.</summary>
+    protected bool Live =>
+        RendererInfo.IsInteractive && Loaded && !Busy;
+
+    /// <summary>Whether the buttons work: as <see cref="Live"/>, and
+    /// not just after a write.</summary>
+    protected bool Ready =>
+        Live && Environment.TickCount64 >= _heldUntil;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReadAsync(LoadAsync);
+        Loaded = true;
+    }
+
+    /// <summary>Reads what the list shows.</summary>
+    protected abstract Task LoadAsync(UiQueries queries);
+
+    /// <summary>
+    /// Carries out one write, unless one is running. Afterwards the
+    /// list is read again, refused or not (a refusal may come from a
+    /// change made elsewhere), and the Undo bar shows the change. An
+    /// error that is not a refusal is shown as one, and logged, rather
+    /// than ending the circuit.
+    /// </summary>
+    /// <returns>The result, or null if the write was not sent.
+    /// </returns>
+    protected async Task<WebWriteResult?> WriteAsync(
+        Func<Task<WebWriteResult>> write)
+    {
+        if (Busy || !Loaded)
+        {
+            return null;
+        }
+
+        // Drawn here as well as by the component whose event it was:
+        // a row's button is the row's, and the list must redraw.
+        Busy = true;
+        StateHasChanged();
+        try
+        {
+            WebWriteResult result;
+            try
+            {
+                result = await write();
+            }
+            catch (Exception e)
+            {
+                Logger.LogError(e, "A write made in place failed.");
+                result = WebWriteResult.Invalid(
+                    "Something went wrong. See the Changes page for"
+                    + " whether it was saved.");
+            }
+
+            try
+            {
+                await ReadAsync(
+                    async queries =>
+                    {
+                        if (result.ChangeId is { } id)
+                        {
+                            Notice = await queries.ChangeAsync(id);
+                        }
+
+                        await LoadAsync(queries);
+                    });
+            }
+            catch (Exception e)
+            {
+                Logger.LogError(e, "The list could not be read again.");
+                return result.Error is null
+                    ? result with
+                    {
+                        Error = "Done, but the list could not be read"
+                            + " again. Reload the page.",
+                    }
+                    : result;
+            }
+
+            return result;
+        }
+        finally
+        {
+            // From when the list is drawn again, refused or not, since
+            // it may have moved either way.
+            _heldUntil = Environment.TickCount64 + HoldMilliseconds;
+            _ = ReleaseAsync();
+            Busy = false;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Whether the write was carried out: without an error,
+    /// or with a change and an error from reading the list again
+    /// afterwards. Its key is then used up.</summary>
+    protected static bool Carried(WebWriteResult result)
+    {
+        return result.Error is null || result.ChangeId is not null;
+    }
+
+    /// <summary>Takes back the change in the Undo bar.</summary>
+    protected Task<WebWriteResult?> UndoAsync(string key)
+    {
+        var change = Notice!.Id;
+        return WriteAsync(() => Writes.UndoAsync(key, change));
+    }
+
+    /// <summary>Draws the buttons again once the hold is over, unless
+    /// the page has gone meanwhile.</summary>
+    private async Task ReleaseAsync()
+    {
+        await Task.Delay(HoldMilliseconds);
+        try
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private async Task ReadAsync(Func<UiQueries, Task> read)
+    {
+        await using var scope = Scopes.CreateAsyncScope();
+        await read(scope.ServiceProvider.GetRequiredService<UiQueries>());
+    }
+}
