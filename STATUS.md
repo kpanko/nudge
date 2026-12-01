@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-11-29
+**Last updated:** 2026-12-01
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
@@ -24,10 +24,11 @@
   - Not verified: a real phone, the deployed app behind Fly's proxy
     (long-polling fallback, what a deploy restart shows), and
     CodeRabbit (not run).
-  - Choices for the owner to confirm: after a write the list's
+  - Confirmed by the owner on 2026-12-01: after a write the list's
     buttons ignore clicks for 1 s (double-click guard); signing out
     in another tab does not reach an open inbox tab until it
     reconnects; the list is briefly blank when the circuit connects.
+    All three stay as they are.
 - M1. All six tasks are on main: PR #6 was merged on 2026-11-15
   with a merge commit (359a633), which brought #2, #3, #4 and #5
   with it. M1 is `done` as of 2026-11-15: the owner approved the
