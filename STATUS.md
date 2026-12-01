@@ -1,23 +1,9 @@
 # Status
 
-**Last updated:** 2026-11-30
+**Last updated:** 2026-12-01
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
-- Version stamp, PR #21 (branch `version-in-corner`), opened on
-  2026-11-30, not merged. Every web UI page shows
-  "v0.1.<CI run> · <commit>" in the bottom right corner, and
-  `/healthz` returns `version` and `commit`, so the owner can tell
-  which build is deployed. Design in DECISIONS.md under 2026-11-30.
-  https://github.com/kpanko/nudge/pull/21
-  - Checked: 916 tests passed locally; a local publish with the
-    deploy's arguments showed the right version in the corner and
-    in `/healthz`.
-  - Not verified: the Docker image (Docker Desktop was not running),
-    the real deploy, a phone screen. CI had not finished when this
-    was written.
-  - After the merge and deploy: `curl https://nudge-gtd.fly.dev/healthz`
-    should show the deploy run's number and the merge commit.
 - M3.5, PR #20 merged (c79743d) on 2026-12-01; its deploy waits for
   the owner's approval. Any deploy run on main from c79743d on
   carries it; the commits after it change STATUS.md only. Not yet
@@ -174,6 +160,22 @@ approve it.
      account, and check that another account is refused.
 
 ## Recently Completed
+- Version stamp, PR #21 "Show the app's version in the corner of
+  the web UI", merged on 2026-12-01 (fadddab) at the owner's request.
+  https://github.com/kpanko/nudge/pull/21
+  - Every web UI page shows "v0.1.<CI run> · <commit>" in the bottom
+    right corner (full commit on hover); `/healthz` returns `version`
+    and `commit`. The deploy job passes `github.run_number` and
+    `github.sha` to the Docker build. Design in DECISIONS.md,
+    2026-11-30.
+  - CodeRabbit's one comment (the hover tooltip could not show
+    because of `pointer-events: none`) was fixed in e001185 and
+    answered on the pull request. CI passed at e001185.
+  - Not verified: the Docker image built with the new build args,
+    the deployed app, a phone screen. The first deploy from main
+    after fadddab is the first to carry it; check it with
+    `curl https://nudge-gtd.fly.dev/healthz`, which should show
+    that deploy run's number and the deployed commit.
 - M3.5 first pull request, PR #20 "M3.5: inbox and next actions
   update in place" (2026-11-29 to 2026-12-01, merged by the owner).
   https://github.com/kpanko/nudge/pull/20
@@ -304,8 +306,9 @@ approve it.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-0. M3.5: the owner approves the deploy of PR #20 (the newest run on
-   main) and starts using the inbox and next actions; after a few days
+0. M3.5: the owner approves the deploy of the newest run on main,
+   which carries PR #20 and PR #21 (the version stamp; the corner
+   then shows which build is live) and starts using the inbox and next actions; after a few days
    decide whether the Todoist import (M4) comes next, or the next
    M3.5 task (item details edited in place). Leave PR #19 open but unmerged: M3.5's
    quick-add task replaces its script, and its two review findings
