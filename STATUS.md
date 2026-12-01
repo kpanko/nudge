@@ -6,7 +6,10 @@
 ## In Progress
 - M3.5, first pull request: PR #20, "M3.5: inbox and next actions
   update in place" (branch `ccr-78cb3944-cdn66b`), opened on
-  2026-11-29, not merged. Interactive Server islands for the inbox
+  2026-11-29, merged by the owner on 2026-12-01 (c79743d). Its deploy
+  waits for the owner's approval; any deploy run on main from c79743d
+  on carries it (9598d1f is a STATUS.md-only commit on top). Not yet
+  seen on the deployed app. Interactive Server islands for the inbox
   and next actions; writes stay in `WebWrites`; reconnect bar; Undo
   bar. 931 tests passed locally, browser tests included. CI failed
   once (a browser test acted on a row before the page went live) and
@@ -277,8 +280,8 @@ approve it.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-0. M3.5: the owner reviews and merges PR #20, approves the deploy
-   and starts using the inbox and next actions; after a few days
+0. M3.5: the owner approves the deploy of PR #20 and starts using
+   the inbox and next actions; after a few days
    decide whether the Todoist import (M4) comes next, or the next
    M3.5 task (item details edited in place). Leave PR #19 open but unmerged: M3.5's
    quick-add task replaces its script, and its two review findings
