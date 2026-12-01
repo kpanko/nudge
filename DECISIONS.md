@@ -1441,3 +1441,37 @@ tests in `InPlaceTests` drive the pages. An Organize row opened
 before the circuit connects closes again when it connects.
 
 ---
+
+## 2026-11-30 The app shows its version: 0.1.<CI run> and the commit
+
+**Context:** The owner could not tell which build was deployed.
+Deploys wait for approval, and runs for STATUS.md-only commits are
+often left unapproved, so "the latest main" is not a safe guess.
+
+**Decision:** The version is `VersionPrefix` in
+Directory.Build.props, `0.1.$(NudgeBuildNumber)`. The deploy job
+passes the CI run number (`github.run_number`) and the commit
+(`github.sha`) to `flyctl deploy` as Docker build args; the
+Dockerfile hands them to `dotnet publish` as `NudgeBuildNumber` and
+`SourceRevisionId`, which the SDK joins into the informational
+version (`0.1.57+<sha>`). `.git` is not in the Docker build
+context, so the build cannot find the commit itself. A local build
+is `0.1.0`, with the commit the SDK finds in the checkout.
+
+The web UI shows it in the bottom right corner of every page,
+signed in or not ("v0.1.57 · 1a2b3c4", the full commit on hover),
+below the Undo and connection bars and not clickable. `/healthz`
+returns `version` and `commit` too, for checking with curl.
+
+**Alternatives considered:** A version bumped by hand: it would be
+forgotten, and two deploys could show the same number. The commit
+alone: it identifies a build but does not say which of two is
+newer. The run number does both; the first two parts can be raised
+by hand for a release that deserves it.
+
+**Consequences:** Run numbers count every CI run, pull requests
+included, so deployed versions rise but skip numbers. The version
+and commit are public through `/healthz` and the sign-in pages;
+the repository is public, so this tells nothing new.
+
+---

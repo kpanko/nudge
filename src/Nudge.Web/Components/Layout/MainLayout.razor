@@ -40,6 +40,10 @@
     }
 </main>
 
+<footer class="version" title="@AppVersion.Current.Commit">
+    @AppVersion.Current.Display
+</footer>
+
 @code {
     [CascadingParameter]
     private HttpContext? HttpContext { get; set; }

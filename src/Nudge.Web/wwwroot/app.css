@@ -873,3 +873,21 @@ html:has(.notice) {
         grid-row: 1;
     }
 }
+
+/* Which build is running, in the bottom right corner of every page.
+   Below the Undo bar and the connection bar, and never in the way of
+   a click. */
+.version {
+    position: fixed;
+    right: var(--space-2);
+    bottom: var(--space-1);
+    z-index: 0;
+    pointer-events: none;
+    color: var(--muted);
+    font-size: 0.75rem;
+}
+
+/* Room for it below the end of the page. */
+body {
+    padding-bottom: var(--space-4);
+}

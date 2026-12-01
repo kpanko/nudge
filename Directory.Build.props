@@ -1,5 +1,11 @@
 <Project>
   <PropertyGroup>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The app's version, shown in the corner of the web UI and in
+         /healthz. The last part is the CI run that built it, passed
+         in by the deploy job (0 for a local build); raise the first
+         two by hand when a release deserves it. -->
+    <NudgeBuildNumber Condition="'$(NudgeBuildNumber)' == ''">0</NudgeBuildNumber>
+    <VersionPrefix>0.1.$(NudgeBuildNumber)</VersionPrefix>
   </PropertyGroup>
 </Project>
