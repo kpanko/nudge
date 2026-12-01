@@ -1,9 +1,23 @@
 # Status
 
-**Last updated:** 2026-12-01
+**Last updated:** 2026-11-30
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
+- Version stamp, PR #21 (branch `version-in-corner`), opened on
+  2026-11-30, not merged. Every web UI page shows
+  "v0.1.<CI run> · <commit>" in the bottom right corner, and
+  `/healthz` returns `version` and `commit`, so the owner can tell
+  which build is deployed. Design in DECISIONS.md under 2026-11-30.
+  https://github.com/kpanko/nudge/pull/21
+  - Checked: 916 tests passed locally; a local publish with the
+    deploy's arguments showed the right version in the corner and
+    in `/healthz`.
+  - Not verified: the Docker image (Docker Desktop was not running),
+    the real deploy, a phone screen. CI had not finished when this
+    was written.
+  - After the merge and deploy: `curl https://nudge-gtd.fly.dev/healthz`
+    should show the deploy run's number and the merge commit.
 - M3.5, PR #20 merged (c79743d) on 2026-12-01; its deploy waits for
   the owner's approval. Any deploy run on main from c79743d on
   carries it; the commits after it change STATUS.md only. Not yet
