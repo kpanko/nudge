@@ -1,9 +1,15 @@
 name: CI
 
+# A change to Markdown files alone (STATUS.md and the other project
+# docs) is neither built nor deployed: the app does not use them.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
   pull_request:
+    paths-ignore:
+      - '**.md'
 
 jobs:
   test:
