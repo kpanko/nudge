@@ -11,8 +11,15 @@
   over, `capture.js` is replaced by `CaptureBox.razor` and
   `CaptureBox.razor.js`, used by the inbox (in place) and the
   header's quick-add (still a posted form). Both CodeRabbit findings
-  on #19 are fixed and tested (see DECISIONS.md, 2026-12-01). The
-  choices to confirm are under "Blockers / Open Questions".
+  on #19 are fixed and tested (see DECISIONS.md, 2026-12-01). An
+  independent review of ffcf263 found four more, all fixed in the
+  next commit: the page and server disagreed on some non-ASCII
+  input (U+0085, U+FEFF, the Kelvin sign); a refused web write
+  logged the change description, which can now name a title; a
+  dismissal held as a plain prefix ("every week" covered
+  "every weekday"); and a backspace in an IME composition or that
+  could not be cancelled was taken as a dismissal. The choices to
+  confirm are under "Blockers / Open Questions".
   - Not verified: a phone keyboard (Gboard and others, IME
     composition), and the deployed app.
 - M3.5, PR #20 merged (c79743d) on 2026-12-01 and deployed with

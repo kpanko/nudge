@@ -44,6 +44,18 @@ public static class CapturePhrase
     // read a little differently.
     private const string Gap = "[ \\t]+";
 
+    // The first character of a title: anything that neither .NET nor
+    // JavaScript counts as white space. Listed out, as the two \s
+    // differ (\u0085 is only .NET's, \uFEFF only JavaScript's), and a
+    // title .NET would trim to nothing must not look like one.
+    private const string TitleStart =
+        @"[^\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A"
+        + @"\u2028\u2029\u202F\u205F\u3000\uFEFF]";
+
+    /// <summary>What both sides trim off a capture: spaces and tabs
+    /// only, as JavaScript's and .NET's trims differ.</summary>
+    private static readonly char[] Blanks = [' ', '\t'];
+
     private const string Phrase =
         "^(?:every" + Gap + "(?:day|weekday|month|year|"
         + Days
@@ -54,22 +66,25 @@ public static class CapturePhrase
         + ")";
 
     /// <summary>The opening date words, followed by a title. Valid in
-    /// both .NET and JavaScript; the page reads it with the "i" flag
-    /// after leaving out leading spaces.</summary>
-    public const string Words = Phrase + "(?=" + Gap + "\\S)";
+    /// both .NET and JavaScript, with no flags: it is matched, on both
+    /// sides, against the text with leading spaces and tabs left out
+    /// and only A to Z lowered (<see cref="AsciiLower"/>), so that no
+    /// other letter folds to one of its letters (the Kelvin sign to
+    /// k, as .NET's IgnoreCase would).</summary>
+    public const string Words = Phrase + "(?=" + Gap + TitleStart + ")";
 
     /// <summary>Date words with only spaces after them, so far: not a
     /// date yet, since a capture with no title is read as a plain
     /// title. The page marks them as pending, apart from
     /// <see cref="Words"/>, so that a backspace can dismiss them
-    /// before the title is typed.</summary>
-    public const string PendingWords = Phrase + "(?=" + Gap + "$)";
+    /// before the title is typed. The end is written as "no character
+    /// at all", which both engines read alike, unlike $.</summary>
+    public const string PendingWords =
+        Phrase + "(?=" + Gap + "(?![\\s\\S]))";
 
     private const string Weekdays = "MO,TU,WE,TH,FR";
 
-    private const RegexOptions Options =
-        RegexOptions.IgnoreCase
-        | RegexOptions.CultureInvariant;
+    private const RegexOptions Options = RegexOptions.CultureInvariant;
 
     private static readonly Regex Opening = new(Words, Options);
 
@@ -89,23 +104,55 @@ public static class CapturePhrase
         DateOnly today)
     {
         return Read(
-            form["title"].ToString().Trim(),
+            Trim(form["title"].ToString()),
             today,
             form[PlainField].ToString());
     }
 
+    /// <summary>A capture as both sides read it: spaces and tabs
+    /// trimmed, and nothing else.</summary>
+    public static string Trim(string text)
+    {
+        return text.Trim(Blanks);
+    }
+
+    /// <summary>A to Z lowered, every other character as it is, so
+    /// that the length and places stay the same.</summary>
+    public static string AsciiLower(string text)
+    {
+        return string.Create(
+            text.Length,
+            text,
+            (span, source) =>
+            {
+                for (var i = 0; i < source.Length; i++)
+                {
+                    var c = source[i];
+                    span[i] = c is >= 'A' and <= 'Z' ? (char)(c + 32) : c;
+                }
+            });
+    }
+
     /// <summary>Whether <paramref name="dismissed"/>, the opening words
-    /// the owner said are not a date, still opens the text. Once the
-    /// text no longer starts with them, the dismissal is over.
-    /// </summary>
+    /// the owner said are not a date, still open the text as whole
+    /// words: followed by the end, a space or a tab. Once they do not,
+    /// the dismissal is over; "every week" dismissed does not cover
+    /// "every weekday".</summary>
     public static bool StillDismissed(
         string text,
         string? dismissed)
     {
-        return !string.IsNullOrWhiteSpace(dismissed)
-            && text.TrimStart().StartsWith(
-                dismissed.Trim(),
-                StringComparison.OrdinalIgnoreCase);
+        if (dismissed is null)
+        {
+            return false;
+        }
+
+        var words = AsciiLower(Trim(dismissed));
+        var start = AsciiLower(text.TrimStart(Blanks));
+        return words.Length > 0
+            && start.StartsWith(words, StringComparison.Ordinal)
+            && (start.Length == words.Length
+                || start[words.Length] is ' ' or '\t');
     }
 
     /// <summary>Reads a trimmed captured line, as a plain title if its
@@ -125,14 +172,14 @@ public static class CapturePhrase
         string text,
         DateOnly today)
     {
-        var opening = Opening.Match(text);
+        var opening = Opening.Match(AsciiLower(text));
         if (!opening.Success)
         {
             return CapturedText.Plain(text);
         }
 
         var phrase = opening.Value;
-        var title = text[phrase.Length..].Trim();
+        var title = Trim(text[phrase.Length..]);
         var repeating = Repeating.Match(phrase);
         if (repeating.Success)
         {

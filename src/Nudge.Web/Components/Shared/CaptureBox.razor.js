@@ -19,38 +19,64 @@
     const selector = "input[data-capture-words]";
     const components = new WeakMap();
 
+    // As the server reads a capture (CapturePhrase): only spaces and
+    // tabs are trimmed, and only A to Z lowered, so that no other
+    // character trims or folds differently here and there.
+    function leadingBlanks(text) {
+        return /^[ \t]*/.exec(text)[0].length;
+    }
+
+    function asciiLower(text) {
+        return text.replace(
+            /[A-Z]/g,
+            c => String.fromCharCode(c.charCodeAt(0) + 32));
+    }
+
     // The words read as a date, or, with only spaces after them so
     // far, the words that will be once a title follows (pending).
     function opening(input) {
         const value = input.value;
-        const start = value.length - value.trimStart().length;
-        const rest = value.slice(start);
-        const words = new RegExp(input.dataset.captureWords, "i");
-        const pending = new RegExp(input.dataset.capturePending, "i");
+        const start = leadingBlanks(value);
+        const rest = asciiLower(value.slice(start));
+        const words = new RegExp(input.dataset.captureWords);
+        const pending = new RegExp(input.dataset.capturePending);
         let match = words.exec(rest);
         const isPending = !match;
         if (isPending) {
             match = pending.exec(rest);
         }
 
-        return match
-            ? {
-                start,
-                end: start + match[0].length,
-                text: match[0],
-                pending: isPending,
-            }
-            : null;
+        if (!match) {
+            return null;
+        }
+
+        const end = start + match[0].length;
+        return {
+            start,
+            end,
+            text: value.slice(start, end),
+            pending: isPending,
+        };
     }
 
+    // Still dismissed while the text starts with the words as whole
+    // words: followed by the end, a space or a tab.
     function dismissedWords(input) {
-        const words = (input.dataset.captureDismissed ?? "").trim();
+        const raw = input.dataset.captureDismissed ?? "";
+        const words = raw
+            .slice(leadingBlanks(raw))
+            .replace(/[ \t]+$/, "");
         if (!words) {
             return null;
         }
 
-        const text = input.value.trimStart().toLowerCase();
-        if (text.startsWith(words.toLowerCase())) {
+        const value = input.value;
+        const text = asciiLower(value.slice(leadingBlanks(value)));
+        const lower = asciiLower(words);
+        if (text.startsWith(lower)
+            && (text.length === lower.length
+                || text[lower.length] === " "
+                || text[lower.length] === "\t")) {
             return words;
         }
 
@@ -139,7 +165,11 @@
     // for its backspace, but does say it deletes backwards.
     document.addEventListener("beforeinput", event => {
         const input = event.target;
+        // A backspace that cannot be cancelled, or one inside an IME
+        // composition, goes through as typed, and nothing is kept.
         if (event.inputType !== "deleteContentBackward"
+            || !event.cancelable
+            || event.isComposing
             || !input.matches?.(selector)
             || input.selectionStart !== input.selectionEnd
             || dismissedWords(input)) {
@@ -150,7 +180,7 @@
         const caret = input.selectionStart;
         if (date
             && caret >= date.end
-            && input.value.slice(date.end, caret).trim() === "") {
+            && /^[ \t]*$/.test(input.value.slice(date.end, caret))) {
             event.preventDefault();
             dismiss(input, date.text);
         }

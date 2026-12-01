@@ -110,10 +110,26 @@ public sealed class CapturePhraseTests : IAsyncLifetime
         Assert.Null(read.Repeat);
     }
 
-    // The page highlights with this pattern, on the text as typed less
-    // its leading spaces, and the server reads the text trimmed: the
-    // words highlighted must be exactly the words read as a date,
-    // trailing spaces or not. No words: the whole line is the title.
+    /// <summary>The words the page highlights as a date, as
+    /// CaptureBox.razor.js finds them: on the text less its leading
+    /// spaces and tabs, with only A to Z lowered; or null.</summary>
+    private static string? Highlighted(
+        string typed,
+        string pattern)
+    {
+        var rest = typed.TrimStart(' ', '\t');
+        var match = System.Text.RegularExpressions.Regex.Match(
+            CapturePhrase.AsciiLower(rest),
+            pattern);
+        return match.Success ? rest[..match.Length] : null;
+    }
+
+    // The page highlights with this pattern, and the server reads the
+    // text with CapturePhrase.Trim: the words highlighted must be
+    // exactly the words read as a date, trailing spaces or not. No
+    // words: the whole line is the title. This runs the pattern in
+    // .NET only; CaptureHighlightTests types the same kind of lines
+    // in the browser.
     [Theory]
     [InlineData("every friday eat a snack", "every friday")]
     [InlineData("every week on friday eat", "every week on friday")]
@@ -121,6 +137,7 @@ public sealed class CapturePhraseTests : IAsyncLifetime
     [InlineData("every 2 weeks on monday pay", "every 2 weeks on monday")]
     [InlineData("every 3 months oil it", "every 3 months")]
     [InlineData("Tomorrow call the bank", "Tomorrow")]
+    [InlineData("EVERY  Friday eat", "EVERY  Friday")]
     [InlineData("friday night dinner", "friday")]
     [InlineData("  friday night dinner  ", "friday")]
     [InlineData("every week on friday task", "every week on friday")]
@@ -134,29 +151,34 @@ public sealed class CapturePhraseTests : IAsyncLifetime
     [InlineData("fridays off", null)]
     [InlineData("every weekly chat", null)]
     [InlineData("   ", null)]
+    // Characters one side counts as white space or folds to a
+    // letter, and the other does not.
+    [InlineData("\u0085friday buy", null)]
+    [InlineData("\uFEFFfriday buy", null)]
+    [InlineData("friday \u0085", null)]
+    [InlineData("friday \uFEFF", null)]
+    [InlineData("friday \u00A0buy", null)]
+    [InlineData("every wee\u212A buy", null)]
+    [InlineData("\u212Aday off", null)]
     public void Words_AreWhatReadTakesOffTheTitle(
         string typed,
         string? words)
     {
-        var match = System.Text.RegularExpressions.Regex.Match(
-            typed.TrimStart(),
-            CapturePhrase.Words,
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        var read = CapturePhrase.Read(typed.Trim(), Today);
+        var shown = Highlighted(typed, CapturePhrase.Words);
+        var read = CapturePhrase.Read(CapturePhrase.Trim(typed), Today);
 
+        Assert.Equal(words, shown);
         if (words is null)
         {
-            Assert.False(match.Success);
-            Assert.Equal(typed.Trim(), read.Title);
+            Assert.Equal(CapturePhrase.Trim(typed), read.Title);
             Assert.Null(read.Due);
             Assert.Null(read.Repeat);
             return;
         }
 
-        Assert.Equal(words, match.Value);
         Assert.True(read.Due is not null || read.Repeat is not null);
         Assert.Equal(
-            typed.TrimStart()[words.Length..].Trim(),
+            CapturePhrase.Trim(typed.TrimStart(' ', '\t')[words.Length..]),
             read.Title);
     }
 
@@ -165,32 +187,27 @@ public sealed class CapturePhraseTests : IAsyncLifetime
     // title, but there to be dismissed before the title is typed.
     [Theory]
     [InlineData("friday ", "friday")]
-    [InlineData("every 3 months ", "every 3 months")]
+    [InlineData("Every 3 Months ", "Every 3 Months")]
     [InlineData("tomorrow\t ", "tomorrow")]
     public void PendingWords_AreDateWordsWithNoTitleYet(
         string typed,
         string words)
     {
-        var match = System.Text.RegularExpressions.Regex.Match(
-            typed,
-            CapturePhrase.PendingWords,
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-
-        Assert.Equal(words, match.Value);
-        Assert.DoesNotMatch(
-            new System.Text.RegularExpressions.Regex(
-                CapturePhrase.Words,
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase),
-            typed);
+        Assert.Equal(words, Highlighted(typed, CapturePhrase.PendingWords));
+        Assert.Null(Highlighted(typed, CapturePhrase.Words));
         Assert.Equal(
-            typed.Trim(),
-            CapturePhrase.Read(typed.Trim(), Today).Title);
+            CapturePhrase.Trim(typed),
+            CapturePhrase.Read(CapturePhrase.Trim(typed), Today).Title);
     }
 
     [Theory]
     [InlineData("friday night dinner", "friday", true)]
     [InlineData("  Friday night dinner", "friday", true)]
     [InlineData("every week on call", "every week", true)]
+    [InlineData("every week", "every week", true)]
+    [InlineData("every week\tcall", "every week", true)]
+    [InlineData("every weekday standup", "every week", false)]
+    [InlineData("fridays off", "friday", false)]
     [InlineData("thursday night dinner", "friday", false)]
     [InlineData("friday night dinner", "", false)]
     [InlineData("friday night dinner", null, false)]

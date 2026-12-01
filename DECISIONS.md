@@ -1526,9 +1526,21 @@ capture could lose the dismissal of its date words. The M3.5 task
   matches and parses only those. The pattern requires spaces or
   tabs and then a non-space character after the words, so
   "every week on friday " (no title) highlights and saves
-  "every week" with the title "on friday". A table test checks the
-  highlight against `Read`, trailing spaces included. Spaces and
-  tabs only, not `\s`, which .NET and JavaScript read differently.
+  "every week" with the title "on friday".
+- Both sides read the text the same way, since .NET and JavaScript
+  differ on white space and letter case: only spaces and tabs are
+  trimmed (`CapturePhrase.Trim`, and the script's own trim), the
+  gaps between words are spaces and tabs, a title starts with a
+  character neither counts as white space (listed out, as their
+  `\s` differ on U+0085 and U+FEFF), and the pattern is matched
+  without a case flag against the text with only A to Z lowered,
+  so no other letter folds to one (the Kelvin sign to k).
+- Tests: a table test in `CapturePhraseTests` checks the highlight
+  against `Read`, trailing spaces and those characters included,
+  but it runs the pattern in .NET only. The script's side is
+  covered by browser tests in `CaptureHighlightTests`, which type
+  the same kind of lines, pending words and the odd characters
+  included, and check what is highlighted.
 - Words with only spaces after them so far (`PendingWords`) are
   marked as pending (a dotted underline, not the accent), and a
   backspace can dismiss them before the title is typed; they are
@@ -1536,14 +1548,19 @@ capture could lose the dismissal of its date words. The M3.5 task
 - One component, `CaptureBox`, with a script beside it
   (`CaptureBox.razor.js`), loaded on every page. A backspace is
   seen as `beforeinput` with `deleteContentBackward` (phone
-  keyboards send no key name for it), and the overlay is drawn in
+  keyboards send no key name for it), and only when the event can
+  be cancelled and is not part of an IME composition; otherwise
+  the keystroke goes through and nothing is kept. The overlay is
+  drawn in
   the browser, so the highlight never waits for the server. The
   words dismissed are kept on the field (`data-capture-dismissed`)
   and rendered back by the server: in place, the inbox's
   `InboxLive` holds them (the script calls `Dismiss`); on the
   header's quick-add they go in the hidden `plainTitle` field, now
   the words rather than `1`. A dismissal lasts while the text
-  starts with those words, and is dropped only after a successful
+  starts with those words as whole words (followed by the end, a
+  space or a tab, so "every week" dismissed does not cover
+  "every weekday standup"), and is dropped only after a successful
   capture, so a refusal keeps the text and the dismissal.
 - The header's quick-add stays a static posted form for now. The
   approved design made it an interactive island with its own Undo
@@ -1570,6 +1587,8 @@ first letter instead, and dismissing would hardly ever work.
 the words are still read, with no highlight and no way to dismiss
 them; a title that really starts with such a word then needs Undo.
 The change log's description of a capture with a date names its
-title.
+title; it is app data, shown to the owner. The server log never
+gets it: a refused web write is logged by its method and path, not
+its description.
 
 ---

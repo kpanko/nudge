@@ -216,7 +216,7 @@ else if (Loaded)
 
         var sent = _title;
         var captured = CapturePhrase.Read(
-            sent.Trim(),
+            CapturePhrase.Trim(sent),
             Today(),
             _dismissed);
         var result = await WriteAsync(

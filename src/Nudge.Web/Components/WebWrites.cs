@@ -480,10 +480,13 @@ public sealed class WebWrites(
         {
             if (problem.Cause is not null)
             {
+                // The method and path, not the description, which can
+                // name an item's title (see CaptureDescription).
                 logger.LogWarning(
                     problem.Cause,
-                    "{Description} from the web UI was refused: {Problem}",
-                    description,
+                    "{Method} {Path} from the web UI was refused: {Problem}",
+                    method,
+                    path,
                     problem.Detail ?? problem.Title);
             }
 

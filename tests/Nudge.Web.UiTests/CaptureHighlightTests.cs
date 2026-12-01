@@ -129,6 +129,71 @@ public sealed class CaptureHighlightTests
             page.Locator(".notice.in-place"));
     }
 
+    // The browser's side of CapturePhraseTests' table: the same kind
+    // of lines, typed into the box, highlight the words the server
+    // reads as a date (or none), and mark words with no title yet as
+    // pending. Expected values are the .NET pattern's.
+    [PlaywrightFact]
+    public async Task Highlight_AgreesWithTheServer()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        await PhoneLayoutTests.SeedAsync(host);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host);
+        await page.GotoAsync("/projects");
+        var field = page.GetByLabel("Capture to inbox");
+        var date = page.Locator(".capture-date:not(.pending)");
+        var pending = page.Locator(".capture-date.pending");
+
+        foreach (var (typed, words, waiting) in new (string, string?, string?)[]
+        {
+            ("every week on friday task", "every week on friday", null),
+            ("every week on friday ", "every week", null),
+            ("  EVERY  Friday eat", "EVERY  Friday", null),
+            ("every friday ", null, "every friday"),
+            ("tomorrow\t ", null, "tomorrow"),
+            ("fridays off", null, null),
+            ("\u0085friday buy", null, null),
+            ("\uFEFFfriday buy", null, null),
+            ("friday \u0085", null, null),
+            ("friday \uFEFF", null, null),
+            ("friday \u00A0buy", null, null),
+            ("every wee\u212A buy", null, null),
+        })
+        {
+            await field.FillAsync(typed);
+
+            if (words is null)
+            {
+                await Expect(date).ToHaveCountAsync(0);
+            }
+            else
+            {
+                await Expect(date).ToHaveTextAsync(words);
+            }
+
+            if (waiting is null)
+            {
+                await Expect(pending).ToHaveCountAsync(0);
+            }
+            else
+            {
+                await Expect(pending).ToHaveTextAsync(waiting);
+            }
+        }
+
+        // A dismissal covers whole words only: "every week" dismissed
+        // does not keep "every weekday" as text.
+        await field.FillAsync("");
+        await field.PressSequentiallyAsync("every week ");
+        await field.PressAsync("Backspace");
+        await Expect(pending).ToHaveCountAsync(0);
+        await field.FillAsync("every weekday standup");
+        await Expect(date).ToHaveTextAsync("every weekday");
+    }
+
     // A refusal keeps the text and its dismissal, so that sending it
     // again keeps the words as text. The refusal here is an owner
     // changed in the configuration, which shuts out an open page.
