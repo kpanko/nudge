@@ -1,4 +1,6 @@
 @inherits InPlaceView
+@inject TimeProvider Clock
+@inject OwnerTimeZone Zone
 
 @* The inbox, updating in place: capture, complete and organize
    without a page load, each with the Undo bar. The capture keeps the
@@ -6,15 +8,13 @@
 <form class="capture" @onsubmit="CaptureAsync">
     <label>
         Capture
-        <input type="text"
-               name="title"
-               required
-               autofocus
-               autocomplete="off"
-               disabled="@(!RendererInfo.IsInteractive || !Loaded)"
-               @bind="_title"
-               @bind:event="oninput"
-               @ref="_capture" />
+        <CaptureBox @bind-Value="_title"
+                    @bind-Dismissed="_dismissed"
+                    required
+                    autofocus
+                    autocomplete="off"
+                    disabled="@(!RendererInfo.IsInteractive || !Loaded)"
+                    @ref="_capture" />
     </label>
     <button type="submit" disabled="@(!Live)">Add to inbox</button>
     @if (_captureError is not null)
@@ -115,9 +115,14 @@ else if (Loaded)
     private readonly Dictionary<Guid, OrganizeState> _organize = [];
 
     private string _title = "";
+
+    /// <summary>The opening words the owner said are not a date: kept
+    /// through a refusal, and dropped with the text it was sent with.
+    /// </summary>
+    private string? _dismissed;
     private string _captureKey = WebWrites.NewKey();
     private string? _captureError;
-    private ElementReference _capture;
+    private CaptureBox _capture = default!;
     private bool _focused;
 
     /// <summary>A row's controls, as strings, as a form's fields are;
@@ -137,6 +142,15 @@ else if (Loaded)
         public bool Open { get; set; }
 
         public string? Error { get; set; }
+    }
+
+    /// <summary>The owner's today, as <see cref="UiQueries.Today"/>
+    /// has it, without a database context in the circuit.</summary>
+    private DateOnly Today()
+    {
+        return DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTime(Clock.GetUtcNow(), Zone.Zone)
+                .DateTime);
     }
 
     /// <summary>A date field's value as sent, like a form's field.
@@ -190,7 +204,9 @@ else if (Loaded)
 
     /// <summary>The field follows the typing (oninput), so what is
     /// typed while a capture is saved is kept: it is cleared only if
-    /// it still holds what was sent.</summary>
+    /// it still holds what was sent, and its dismissal with it. A
+    /// refusal keeps both, so a resend reads the words as before.
+    /// </summary>
     private async Task CaptureAsync()
     {
         if (!Live)
@@ -199,8 +215,15 @@ else if (Loaded)
         }
 
         var sent = _title;
+        var captured = CapturePhrase.Read(
+            sent.Trim(),
+            Today(),
+            _dismissed);
         var result = await WriteAsync(
-            () => Writes.CaptureAsync(_captureKey, sent.Trim()));
+            () => Writes.CaptureAsync(
+                _captureKey,
+                captured,
+                Today()));
         if (result is null)
         {
             return;
@@ -213,6 +236,7 @@ else if (Loaded)
             if (_title == sent)
             {
                 _title = "";
+                _dismissed = null;
             }
         }
     }
