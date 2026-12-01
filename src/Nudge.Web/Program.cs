@@ -91,7 +91,12 @@ app.MapGet(
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT 1;";
         command.ExecuteScalar();
-        return Results.Ok(new { status = "ok" });
+        return Results.Ok(new
+        {
+            status = "ok",
+            version = AppVersion.Current.Number,
+            commit = AppVersion.Current.Commit,
+        });
     })
     // Fly's health check.
     .AllowAnonymous();
