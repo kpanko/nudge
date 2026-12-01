@@ -121,6 +121,58 @@ public sealed class WebWrites(
             ItemEndpoints.CreateAsync);
     }
 
+    /// <summary>Captures a line its date words were read from: the
+    /// change names the title and due date, so that words read as a
+    /// date by mistake are seen in the Undo bar or notice.</summary>
+    public Task<WebWriteResult> CaptureAsync(
+        string key,
+        CapturedText captured,
+        DateOnly today)
+    {
+        if (captured.Due is null && captured.Repeat is null)
+        {
+            return CaptureAsync(key, captured.Title);
+        }
+
+        return RunAsync<ItemCreate, ItemView>(
+            key,
+            "POST",
+            "/api/items",
+            CaptureDescription(captured, today),
+            new ItemCreate
+            {
+                Title = captured.Title,
+                Due = captured.Due,
+                Repeat = captured.Repeat,
+            },
+            ["title", "due", "repeat"],
+            [],
+            ItemEndpoints.CreateAsync);
+    }
+
+    /// <summary>"Create item 'meeting notes', due Mon 7 Dec", and the
+    /// repeat in words when there is one.</summary>
+    public static string CaptureDescription(
+        CapturedText captured,
+        DateOnly today)
+    {
+        var due = captured.Due?.Date ?? captured.Repeat?.Start;
+        var text = $"Create item '{captured.Title}'";
+        if (due is { } date)
+        {
+            text += $", due {Plain.Absolute(date, today)}";
+        }
+
+        if (captured.Repeat is { } repeat
+            && Plain.RuleWords(RecurrenceRule.Parse(repeat.Rule))
+                is { Length: > 0 } words)
+        {
+            text += ", " + char.ToLowerInvariant(words[0]) + words[1..];
+        }
+
+        return text;
+    }
+
     /// <summary>Edits an item; only the properties named in
     /// <paramref name="present"/> (in JSON) are changed.</summary>
     public Task<WebWriteResult> EditAsync(
