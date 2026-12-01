@@ -875,14 +875,15 @@ html:has(.notice) {
 }
 
 /* Which build is running, in the bottom right corner of every page.
-   Below the Undo bar and the connection bar, and never in the way of
-   a click. */
+   Below the Undo bar and the connection bar. It takes the mouse, so
+   that hovering shows the full commit (its title); it is plain text,
+   and the body's padding keeps the end of the page clear of it. */
 .version {
     position: fixed;
     right: var(--space-2);
     bottom: var(--space-1);
     z-index: 0;
-    pointer-events: none;
+    cursor: default;
     color: var(--muted);
     font-size: 0.75rem;
 }
