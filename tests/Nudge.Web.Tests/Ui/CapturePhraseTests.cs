@@ -73,6 +73,28 @@ public sealed class CapturePhraseTests : IAsyncLifetime
         Assert.Equal(new DateOnly(2026, 12, 4), read.Repeat!.Start);
     }
 
+    // A weekday series never starts on a day its rule leaves out.
+    [Theory]
+    [InlineData(2026, 11, 28, 2026, 11, 30)]
+    [InlineData(2026, 11, 29, 2026, 11, 30)]
+    [InlineData(2026, 11, 25, 2026, 11, 25)]
+    public void EveryWeekday_StartsOnAWeekday(
+        int year,
+        int month,
+        int day,
+        int startYear,
+        int startMonth,
+        int startDay)
+    {
+        var read = CapturePhrase.Read(
+            "every weekday standup",
+            new DateOnly(year, month, day));
+
+        Assert.Equal(
+            new DateOnly(startYear, startMonth, startDay),
+            read.Repeat!.Start);
+    }
+
     [Theory]
     [InlineData("today", "2026-11-23")]
     [InlineData("Tomorrow", "2026-11-24")]

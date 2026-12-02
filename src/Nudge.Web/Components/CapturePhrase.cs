@@ -217,7 +217,9 @@ public static class CapturePhrase
             return unit switch
             {
                 "DAY" => ("FREQ=DAILY", today),
-                "WEEKDAY" => ($"FREQ=DAILY;BYDAY={Weekdays}", today),
+                "WEEKDAY" => (
+                    $"FREQ=DAILY;BYDAY={Weekdays}",
+                    FirstWeekday(today)),
                 "MONTH" => ("FREQ=MONTHLY", today),
                 _ => ("FREQ=YEARLY", today),
             };
@@ -250,6 +252,18 @@ public static class CapturePhrase
         return word.Equals("tomorrow", StringComparison.OrdinalIgnoreCase)
             ? today.AddDays(1)
             : NextOnOrAfter(today, Enum.Parse<DayOfWeek>(word, true));
+    }
+
+    // A weekday series captured at the weekend starts on Monday, so
+    // its first due date is one the rule allows.
+    private static DateOnly FirstWeekday(DateOnly today)
+    {
+        return today.DayOfWeek switch
+        {
+            DayOfWeek.Saturday => today.AddDays(2),
+            DayOfWeek.Sunday => today.AddDays(1),
+            _ => today,
+        };
     }
 
     private static DateOnly NextOnOrAfter(
