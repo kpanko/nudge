@@ -1501,3 +1501,94 @@ request would wait for it forever; the check would then need a
 job that always runs.
 
 ---
+
+## 2026-12-01 Captures read basic date words, shown and dismissed in place
+
+**Context:** "every friday eat a snack" was saved whole as a title,
+with no due date. PR #19 added date words to the static capture
+forms with a page script, `capture.js`, but the inbox became
+interactive in the meantime (decisions of 2026-11-29) and the PR no
+longer merged. Its review found two faults: the highlight and the
+saved item could disagree on a line ending in spaces, and a refused
+capture could lose the dismissal of its date words. The M3.5 task
+"Quick add with date words" rebuilds it on main and supersedes #19.
+
+**Decision:**
+- What is read is PR #19's, chosen by the owner on 2026-11-24: at
+  the start of the line and only with a title after it, every day,
+  weekday, week, month or year; every and a weekday name; every
+  week or 2 weeks, optionally on a weekday; every 3 or 6 months;
+  today, tomorrow and a weekday name. The words leave the title.
+  Repeats are on a fixed schedule. A weekday means the next one,
+  today included. The API takes titles literally, as before.
+- One pattern, `CapturePhrase.Words`, decides both what the page
+  highlights and what the server reads: `Read` takes the words it
+  matches and parses only those. The pattern requires spaces or
+  tabs and then a non-space character after the words, so
+  "every week on friday " (no title) highlights and saves
+  "every week" with the title "on friday".
+- Both sides read the text the same way, since .NET and JavaScript
+  differ on white space and letter case: only spaces and tabs are
+  trimmed (`CapturePhrase.Trim`, and the script's own trim), the
+  gaps between words are spaces and tabs, a title starts with a
+  character neither counts as white space (listed out, as their
+  `\s` differ on U+0085 and U+FEFF), and the pattern is matched
+  without a case flag against the text with only A to Z lowered,
+  so no other letter folds to one (the Kelvin sign to k).
+- Tests: a table test in `CapturePhraseTests` checks the highlight
+  against `Read`, trailing spaces and those characters included,
+  but it runs the pattern in .NET only. The script's side is
+  covered by browser tests in `CaptureHighlightTests`, which type
+  the same kind of lines, pending words and the odd characters
+  included, and check what is highlighted.
+- Words with only spaces after them so far (`PendingWords`) are
+  marked as pending (a dotted underline, not the accent), and a
+  backspace can dismiss them before the title is typed; they are
+  not read as a date until a title follows.
+- One component, `CaptureBox`, with a script beside it
+  (`CaptureBox.razor.js`), loaded on every page. A backspace is
+  seen as `beforeinput` with `deleteContentBackward` (phone
+  keyboards send no key name for it), and only when the event can
+  be cancelled and is not part of an IME composition; otherwise
+  the keystroke goes through and nothing is kept. The overlay is
+  drawn in
+  the browser, so the highlight never waits for the server. The
+  words dismissed are kept on the field (`data-capture-dismissed`)
+  and rendered back by the server: in place, the inbox's
+  `InboxLive` holds them (the script calls `Dismiss`); on the
+  header's quick-add they go in the hidden `plainTitle` field, now
+  the words rather than `1`. A dismissal lasts while the text
+  starts with those words as whole words (followed by the end, a
+  space or a tab, so "every week" dismissed does not cover
+  "every weekday standup"), and is dropped only after a successful
+  capture, so a refusal keeps the text and the dismissal.
+- The header's quick-add stays a static posted form for now. The
+  approved design made it an interactive island with its own Undo
+  bar, but some 25 form tests (antiforgery, replay, idempotency,
+  a capture from a page since deleted) use it as their static
+  form, and the replay middleware and `QuickAdd.PageIsGone` are
+  built around it. Moving it is left as its own task; the same
+  `CaptureBox` already works on it.
+- A capture whose words were read as a date is recorded as
+  "Create item 'meeting notes', due Mon 7 Dec" (with the repeat in
+  words when there is one), so a misread shows in the Undo bar and
+  the notice. A capture without date words is still "Create item".
+- The status line for screen readers is kept: "Date: friday.
+  Backspace to keep it as text."
+
+**Alternatives considered:** Highlighting by a round trip on every
+keystroke (the overlay would show stale text on a slow phone
+connection, and a server cannot cancel a backspace). A separate
+"pending" state left out, so that the highlight appears only with a
+title: then a backspace after the words would delete the title's
+first letter instead, and dismissing would hardly ever work.
+
+**Consequences:** The first script of the web UI's own. Without it
+the words are still read, with no highlight and no way to dismiss
+them; a title that really starts with such a word then needs Undo.
+The change log's description of a capture with a date names its
+title; it is app data, shown to the owner. The server log never
+gets it: a refused web write is logged by its method and path, not
+its description.
+
+---

@@ -1,0 +1,119 @@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* The capture box, on a static page (the header's quick-add, posted
+   as a form) or one that updates in place (the inbox). Its script,
+   CaptureBox.razor.js, highlights the opening date words as they are
+   typed, from CapturePhrase.Words, and a backspace right after them
+   says they are not a date. The words dismissed are rendered back
+   (data-capture-dismissed), so that a refusal or a redraw keeps
+   them: on a static page in the hidden field that is posted, in place
+   in the component that holds them (Dismissed). Without the script,
+   the server still reads the words. *@
+<span class="capture-field">
+    <input type="text"
+           name="title"
+           data-capture-words="@CapturePhrase.Words"
+           data-capture-pending="@CapturePhrase.PendingWords"
+           data-capture-dismissed="@(Blank(Dismissed) ? null : Dismissed)"
+           @bind:get="Value"
+           @bind:set="OnInputAsync"
+           @bind:event="oninput"
+           @ref="_input"
+           @attributes="Attributes" />
+    <span class="capture-mirror" aria-hidden="true"></span>
+    <span class="capture-status" role="status"></span>
+    <input type="hidden"
+           name="@CapturePhrase.PlainField"
+           value="@Dismissed" />
+</span>
+
+@code {
+    private ElementReference _input;
+    private DotNetObjectReference<CaptureBox>? _self;
+
+    /// <summary>The text in the box.</summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>The opening words the owner said are not a date, or
+    /// null.</summary>
+    [Parameter]
+    public string? Dismissed { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> DismissedChanged { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public Dictionary<string, object>? Attributes { get; set; }
+
+    public ValueTask FocusAsync()
+    {
+        return _input.FocusAsync();
+    }
+
+    /// <summary>Called by the script when a backspace dismisses the
+    /// opening words.</summary>
+    [JSInvokable]
+    public async Task Dismiss(string words)
+    {
+        Dismissed = words;
+        await DismissedChanged.InvokeAsync(words);
+    }
+
+    private static bool Blank(string? text)
+    {
+        return string.IsNullOrWhiteSpace(text);
+    }
+
+    /// <summary>Through @bind, whose handling of the field keeps fast
+    /// typing that a round trip to the server is still behind.
+    /// </summary>
+    private async Task OnInputAsync(string? text)
+    {
+        Value = text ?? "";
+        await ValueChanged.InvokeAsync(Value);
+        if (!Blank(Dismissed)
+            && !CapturePhrase.StillDismissed(Value, Dismissed))
+        {
+            Dismissed = null;
+            await DismissedChanged.InvokeAsync(null);
+        }
+    }
+
+    /// <summary>In place only: the script is told of the box once, to
+    /// send dismissals here, and asked to draw it again after every
+    /// render, since a value set by Blazor raises no input event.
+    /// </summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                _self = DotNetObjectReference.Create(this);
+                await JS.InvokeVoidAsync(
+                    "nudgeCapture.attach",
+                    _input,
+                    _self);
+            }
+            else
+            {
+                await JS.InvokeVoidAsync("nudgeCapture.refresh", _input);
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _self?.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}
