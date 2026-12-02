@@ -4,10 +4,13 @@
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
-- M3.5 "Quick add with date words", branch `quick-add-date-words`
-  (from main at 6e10898), built and tested locally on 2026-12-01;
-  not pushed, no pull request yet. It supersedes PR #19, which is
-  to be closed unmerged: `CapturePhrase` and its tests are carried
+- M3.5 "Quick add with date words", PR #23, merged on 2026-12-01
+  with a merge commit (160eef1) at the owner's request; CI passed at
+  9b81a39. Its deploy waits for the owner's approval; any deploy
+  run on main from 160eef1 on carries it. Not yet seen on the
+  deployed app. https://github.com/kpanko/nudge/pull/23
+  It supersedes PR #19, closed unmerged on 2026-12-01 with a
+  comment pointing to #23: `CapturePhrase` and its tests are carried
   over, `capture.js` is replaced by `CaptureBox.razor` and
   `CaptureBox.razor.js`, used by the inbox (in place) and the
   header's quick-add (still a posted form). Both CodeRabbit findings
@@ -18,8 +21,15 @@
   logged the change description, which can now name a title; a
   dismissal held as a plain prefix ("every week" covered
   "every weekday"); and a backspace in an IME composition or that
-  could not be cancelled was taken as a dismissal. The choices to
-  confirm are under "Blockers / Open Questions".
+  could not be cancelled was taken as a dismissal. CodeRabbit's one
+  comment on #23 (an "every weekday" capture at the weekend started
+  the series on a weekend day) is fixed in 9b81a39, answered and
+  resolved. The choices to confirm are under "Blockers / Open
+  Questions".
+  - One local run of Nudge.Web.Tests at 9b81a39 took 28 minutes
+    and had 2 failures (names not printed); the rerun passed all
+    901 in 5 minutes, and CI passed. Probably timeouts on a slow
+    machine, not confirmed.
   - Not verified: a phone keyboard (Gboard and others, IME
     composition), and the deployed app.
 - M3.5, PR #20 merged (c79743d) on 2026-12-01 and deployed with
@@ -174,6 +184,12 @@ pending migrations to the production database at `/data/nudge.db`.
      account, and check that another account is refused.
 
 ## Recently Completed
+- Quick add with date words, PR #23, merged on 2026-12-01 (160eef1);
+  PR #19 closed unmerged in its favour. See "In Progress".
+- Project allow rules in `.claude/settings.json` (32fad07, pushed
+  straight to main on 2026-12-01 at the owner's request): sessions
+  may run `git push` and `gh pr create`, `gh pr comment` and
+  `gh pr close` without asking. Merging still needs the owner.
 - Version stamp, PR #21 "Show the app's version in the corner of
   the web UI", merged on 2026-12-01 (fadddab) at the owner's request.
   https://github.com/kpanko/nudge/pull/21
@@ -323,9 +339,11 @@ pending migrations to the production database at `/data/nudge.db`.
 0. M3.5: PR #20 and PR #21 (the version stamp) are deployed; the
    owner starts using the inbox and next actions; after a few days
    decide whether the Todoist import (M4) comes next, or the next
-   M3.5 task (item details edited in place). The quick-add task is
-   built on branch `quick-add-date-words`: push it, open its pull
-   request, and close PR #19 unmerged once that is merged.
+   M3.5 task (item details edited in place). Approve the deploy of
+   PR #23 (quick add with date words), try it on a phone keyboard,
+   and confirm its choices (see "Blockers / Open Questions"). Moving
+   the header's quick-add to an interactive island is a possible
+   later task.
 1. M2 (on hold until the web UI is settled): review and merge PR #8 (merging starts the gated deploy
    job, though nothing in the server changed), then sideload the
    APK and run the checklist on the phone, filling in the results
@@ -342,8 +360,8 @@ pending migrations to the production database at `/data/nudge.db`.
    nothing reads it until then.
 
 ## Blockers / Open Questions
-- PR #19 review findings (2026-11-29), and how branch
-  `quick-add-date-words` answers them: (a) the highlight and the
+- PR #19 review findings (2026-11-29), and how PR #23 (merged)
+  answers them: (a) the highlight and the
   saved item disagreed on a line ending in spaces: fixed, one
   pattern decides both, with a table test; (b) a refused capture
   could lose the dismissal: fixed, kept through a refusal in the
@@ -353,7 +371,7 @@ pending migrations to the production database at `/data/nudge.db`.
   'meeting notes', due Mon 7 Dec"; (d) a weekday name means today
   when it is that day: kept, the owner's choice; (e) never tried
   on a phone keyboard: still not.
-- Choices on branch `quick-add-date-words` for the owner to confirm
+- Choices in PR #23 (merged) for the owner to confirm
   (2026-12-01; see DECISIONS.md):
   - The highlight is drawn by a script beside a shared
     `CaptureBox` component, and the dismissed words are held by the
