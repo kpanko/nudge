@@ -327,6 +327,7 @@ public sealed class RequestTests : IDisposable
             r => Assert.Equal(HttpStatusCode.Conflict, r.Status));
         var now = await _api.GetAsync($"/api/items/{item["id"]}");
         Assert.Equal("2026-11-27", now["due"]!["date"]!.GetValue<string>());
+        Assert.Equal(1, _api.Count("Completions"));
     }
 
     [Fact]

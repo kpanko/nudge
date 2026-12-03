@@ -65,6 +65,26 @@ public sealed class AcceptanceTests : IDisposable
         Assert.Equal(2, _api.Count("Changes"));
     }
 
+    // Beside the named test above: the same requests leave one
+    // record of the one completion.
+    [Fact]
+    public async Task CompletingARepeatingItemOnce_RecordsOneCompletion()
+    {
+        var id = Id(await _api.CreateWeeklyAsync());
+        var complete = new Request(
+            "POST",
+            $"/api/items/{id}/complete",
+            """{"occurrence":"2026-11-20"}""");
+
+        await _api.SendAsync(complete, "complete-20-nov");
+        await _api.SendAsync(complete, "complete-20-nov");
+        await _api.SendAsync(complete);
+
+        var row = Assert.Single(_api.Rows("Completions"));
+        Assert.Contains(id.ToUpperInvariant(), row);
+        Assert.Contains("2026-11-20", row);
+    }
+
     [Fact]
     public async Task CompletingAnItemThatDoesNotRepeat_Twice_IsRefused()
     {
@@ -218,5 +238,36 @@ public sealed class AcceptanceTests : IDisposable
             first.Json["data"]!.ToJsonString(),
             second.Json["data"]!.ToJsonString());
         Assert.Null(second.Json["change"]);
+        Assert.Equal(1, _api.Count("Completions"));
+    }
+
+    // The same occurrence completed early on another day is a second
+    // completion, not a repeat of the first request, and is recorded.
+    [Fact]
+    public async Task AfterCompletion_EarlyAgainOnAnotherDay_IsRecordedAgain()
+    {
+        var created = await _api.CreateItemAsync(
+            """
+            {
+              "title": "Change the water filter",
+              "due": { "date": "2026-11-27" },
+              "repeat": { "rule": "FREQ=WEEKLY;INTERVAL=2",
+                          "mode": "afterCompletion" }
+            }
+            """);
+        var id = Id(created);
+        var complete = new Request(
+            "POST",
+            $"/api/items/{id}/complete",
+            """{"occurrence":"2026-11-27"}""");
+
+        var first = await _api.SendAsync(complete);
+        _api.Clock.Now = _api.Clock.Now.AddDays(1);
+        var second = await _api.SendAsync(complete);
+
+        Assert.Equal(HttpStatusCode.OK, first.Status);
+        Assert.Equal(HttpStatusCode.OK, second.Status);
+        Assert.NotNull(second.Json["change"]);
+        Assert.Equal(2, _api.Count("Completions"));
     }
 }

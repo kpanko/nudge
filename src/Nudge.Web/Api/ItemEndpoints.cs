@@ -417,8 +417,52 @@ internal static class ItemEndpoints
                 + " name. Read it again before completing it.");
         }
 
+        if (await CompletedEarlierTodayAsync(write, item))
+        {
+            return WriteOutcome.Ok(() => ItemView.Of(item));
+        }
+
         Domain.Call(() => item.Complete(write.Now, write.Zone), "item");
         return WriteOutcome.Ok(() => ItemView.Of(item));
+    }
+
+    /// <summary>
+    /// Whether the current occurrence of an item that repeats after
+    /// completion was already completed today, in the owner's time
+    /// zone. That completion counted from today, so it gave the same
+    /// occurrence back and left the item as it was; completing it
+    /// again would change nothing but add a second record of the
+    /// same thing. Such a request is the first one sent again
+    /// without an idempotency key, and is answered without doing
+    /// anything.
+    /// </summary>
+    private static async Task<bool> CompletedEarlierTodayAsync(
+        Write<CompleteRequest> write,
+        Item item)
+    {
+        if (item.Recurrence?.Mode != RecurrenceMode.AfterCompletion
+            || item.OccurrenceDate is not { } occurrence)
+        {
+            return false;
+        }
+
+        var times = await write.Db.Completions
+            .AsNoTracking()
+            .Where(
+                completion => completion.ItemId == item.Id
+                    && completion.OccurrenceDate == occurrence)
+            .Select(completion => completion.CompletedAt)
+            .ToListAsync();
+        var today = LocalDay(write.Now, write.Zone);
+        return times.Any(at => LocalDay(at, write.Zone) == today);
+    }
+
+    private static DateOnly LocalDay(
+        DateTimeOffset at,
+        TimeZoneInfo zone)
+    {
+        return DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTime(at, zone).DateTime);
     }
 
     internal static async Task<WriteOutcome<ItemView>> DeleteAsync(

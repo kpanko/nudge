@@ -84,6 +84,69 @@ public class ItemTests
         Assert.Equal(Day(2026, 11, 27), weekly.DueDate);
     }
 
+    // The record keeps the occurrence the rule placed and the day it
+    // was actually due, which differ once it has been rescheduled.
+    [Fact]
+    public void Complete_RepeatingItem_RecordsTheOccurrenceAndItsDueDate()
+    {
+        var weekly = Repeating(
+            "FREQ=WEEKLY;BYDAY=FR",
+            RecurrenceMode.FixedSchedule,
+            Day(2026, 11, 13));
+        weekly.SetDue(Day(2026, 11, 16), new TimeOnly(9, 0));
+
+        var completion = weekly.Complete(November(16, 8), NewYork);
+
+        Assert.Equal(weekly.Id, completion.ItemId);
+        Assert.Equal(Day(2026, 11, 13), completion.OccurrenceDate);
+        Assert.Equal(Day(2026, 11, 16), completion.DueDate);
+        Assert.Equal(November(16, 8), completion.CompletedAt);
+        Assert.Equal(Day(2026, 11, 20), weekly.OccurrenceDate);
+    }
+
+    [Fact]
+    public void CompleteTwice_RecordsEachOccurrence()
+    {
+        var weekly = Repeating(
+            "FREQ=WEEKLY;BYDAY=FR",
+            RecurrenceMode.FixedSchedule,
+            Day(2026, 11, 13));
+
+        var first = weekly.Complete(November(13, 8), NewYork);
+        var second = weekly.Complete(November(13, 9), NewYork);
+
+        Assert.NotEqual(first.Id, second.Id);
+        Assert.Equal(Day(2026, 11, 13), first.OccurrenceDate);
+        Assert.Equal(Day(2026, 11, 20), second.OccurrenceDate);
+        Assert.Equal(Day(2026, 11, 20), second.DueDate);
+    }
+
+    [Fact]
+    public void Complete_OneOffItem_RecordsTheDueDateButNoOccurrence()
+    {
+        var item = new Item("Return the library books");
+        item.SetDue(Day(2026, 11, 14), new TimeOnly(17, 0));
+
+        var completion = item.Complete(November(13, 8), NewYork);
+
+        Assert.Null(completion.OccurrenceDate);
+        Assert.Equal(Day(2026, 11, 14), completion.DueDate);
+        Assert.Equal(November(13, 8), item.CompletedAt);
+    }
+
+    [Fact]
+    public void Complete_ItemWithNoDueDate_RecordsNeitherDate()
+    {
+        var item = new Item("Return the library books");
+
+        var completion = item.Complete(November(13, 8), NewYork);
+
+        Assert.Equal(item.Id, completion.ItemId);
+        Assert.Null(completion.OccurrenceDate);
+        Assert.Null(completion.DueDate);
+        Assert.Equal(November(13, 8), completion.CompletedAt);
+    }
+
     // Named regression test (MILESTONES.md M1). Do not weaken.
     [Fact]
     public void SettingDueDate_KeepsRepeatRule()
