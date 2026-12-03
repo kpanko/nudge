@@ -76,4 +76,23 @@ public class AppVersionTests(NudgeWebFactory factory)
         Assert.Contains("class=\"version\"", html);
         Assert.Contains(AppVersion.Current.Display, html);
     }
+
+    [Fact]
+    public async Task EveryPage_CarriesAHiddenUpdateNotice()
+    {
+        using var host = new WebUiHost();
+
+        var response = await host.GetAsync(
+            OwnerAuthentication.SignedOutPath);
+
+        var html = WebUtility.HtmlDecode(
+            await response.Content.ReadAsStringAsync());
+        Assert.Contains("id=\"update-notice\"", html);
+        Assert.Contains(
+            $"data-version=\"{AppVersion.Current.Number}\"",
+            html);
+        Assert.Contains("data-permanent", html);
+        Assert.Matches("id=\"update-notice\"[^>]*hidden", html);
+        Assert.Contains("version-check", html);
+    }
 }
