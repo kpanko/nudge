@@ -1,5 +1,7 @@
 @inherits InPlaceView
 @inject ItemEdits Edits
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
 
 @* An item's details, edited in place: each field saves on its own
    when it is changed (a text field when it loses the focus, or on
@@ -157,7 +159,7 @@ else if (_item is { } item)
             <input type="date"
                    name="date"
                    value="@_dueDate"
-                   @onchange="e => SaveDueAsync(Text(e), _dueTime)"
+                   @onchange="e => SaveDateAsync(Text(e))"
                    aria-label="Due date"
                    disabled="@(!Connected)" />
             @* The step before the value: the browser drops the seconds
@@ -166,7 +168,7 @@ else if (_item is { } item)
                    step="1"
                    name="time"
                    value="@_dueTime"
-                   @onchange="e => SaveDueAsync(_dueDate, Text(e))"
+                   @onchange="e => SaveTimeAsync(Text(e))"
                    aria-label="Due time"
                    disabled="@(!Connected)" />
             <span class="hint">A time needs a date. Empty to clear.</span>
@@ -389,6 +391,35 @@ else if (_item is { } item)
     [Parameter, EditorRequired]
     public Guid Id { get; set; }
 
+    /// <summary>The title last put on the browser tab.</summary>
+    private string? _tabTitle;
+
+    /// <summary>Keeps the browser tab's title in step with the item,
+    /// after a rename or an undo; the static page set the first.
+    /// </summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!RendererInfo.IsInteractive || _item is not { } item)
+        {
+            return;
+        }
+
+        var title = $"{item.Title} - Nudge";
+        if (title == _tabTitle)
+        {
+            return;
+        }
+
+        _tabTitle = title;
+        try
+        {
+            await JS.InvokeVoidAsync("nudgeTitle.set", title);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
     /// <summary>A section's state. While it has a refusal or saves
     /// waiting, reading the item again leaves its fields as they are,
     /// so nothing typed is lost.</summary>
@@ -550,7 +581,10 @@ else if (_item is { } item)
                         return null;
                     }
 
-                    if (unchanged(item))
+                    // Compared with the item as it is now: the page's
+                    // copy is stale if reading it after the last write
+                    // failed, or if it was changed elsewhere.
+                    if (await FreshAsync() is { } fresh && unchanged(fresh))
                     {
                         section.Error = null;
                         return null;
@@ -584,6 +618,23 @@ else if (_item is { } item)
                     StateHasChanged();
                 }
             });
+    }
+
+    /// <summary>The item read again, or null if it cannot be read (the
+    /// save is then sent, and its answer says what happened).
+    /// </summary>
+    private async Task<Item?> FreshAsync()
+    {
+        try
+        {
+            Item? fresh = null;
+            await ReadAsync(async queries => fresh = await queries.ItemAsync(Id));
+            return fresh;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Runs work once the work queued before it is done,
@@ -735,14 +786,31 @@ else if (_item is { } item)
             key => Edits.DeferAsync(key, Id, until));
     }
 
-    private Task SaveDueAsync(
-        string date,
-        string time)
+    /// <summary>The date was changed: it is sent as typed, even if
+    /// typed back to what was shown, and the time goes with it, the
+    /// stored one if the time field still shows it.</summary>
+    private Task SaveDateAsync(string date)
     {
         _dueDate = date;
+        return SaveDueAsync(date, _dueTime, null, _timeShown);
+    }
+
+    /// <summary>The time was changed: it is sent as typed, even if
+    /// typed back to what was shown, on the stored date if the date
+    /// field still shows it. Only emptying the date clears it.
+    /// </summary>
+    private Task SaveTimeAsync(string time)
+    {
         _dueTime = time;
-        var dateShown = _dateShown;
-        var timeShown = _timeShown;
+        return SaveDueAsync(_dueDate, time, _dateShown, null);
+    }
+
+    private Task SaveDueAsync(
+        string date,
+        string time,
+        string? dateShown,
+        string? timeShown)
+    {
         return SaveAsync(
             "due",
             item => date == Words.Date(item.DueDate)
@@ -782,8 +850,11 @@ else if (_item is { } item)
         var rule = _rule;
         var shown = _ruleShown;
         var mode = _mode;
-        var start = _start;
         var section = SectionOf("repeat");
+        // The start is read when the save's turn comes, so that one
+        // already sent and cleared is not sent again; and cleared
+        // after it only if no other was typed since.
+        var start = "";
         section.Drafting = preset.Length == 0
             || (preset == RepeatPresets.Custom
                 && (rule.Trim().Length == 0
@@ -797,6 +868,7 @@ else if (_item is { } item)
             "repeat",
             item =>
             {
+                start = _start;
                 var chosen = RepeatPresets.Resolve(preset, rule, shown);
                 return item.Recurrence is { } recurrence
                     && chosen.Value == recurrence.Rule.ToString()
@@ -804,7 +876,13 @@ else if (_item is { } item)
                     && start.Length == 0;
             },
             key => Edits.RepeatAsync(key, Id, preset, rule, shown, mode, start),
-            () => _start = "");
+            () =>
+            {
+                if (_start == start)
+                {
+                    _start = "";
+                }
+            });
     }
 
     /// <summary>Whether the item's rule is shown as Custom already;
@@ -859,7 +937,14 @@ else if (_item is { } item)
         return ActAsync(
             "add-reminder",
             key => Edits.AddReminderAsync(key, Id, reminder, minutes),
-            () => _minutes = "");
+            () =>
+            {
+                // Minutes typed since, for the next reminder, stay.
+                if (_minutes == minutes)
+                {
+                    _minutes = "";
+                }
+            });
     }
 
     private Task RemoveReminderAsync(Guid reminderId)

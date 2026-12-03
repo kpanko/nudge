@@ -872,6 +872,28 @@ public sealed class UiOperationTests : IAsyncLifetime
         Assert.Equal("10:30:00", due["time"]!.GetValue<string>());
     }
 
+    // A page opened with no due date, on which only a time is then
+    // set, keeps a due date set elsewhere since: only emptying the
+    // date clears it.
+    [Fact]
+    public async Task StalePage_SettingOnlyATime_KeepsADueDateSetElsewhere()
+    {
+        var id = await InboxItemAsync();
+        var page = await UiPage.OpenAsync(_host, $"/items/{id}");
+        await _host.ApiAsync(
+            "PUT",
+            $"/api/items/{id}/due",
+            """{"date":"2026-11-23"}""");
+
+        AssertWebChange(
+            await _inPlace.SubmitAsync(page, "due", ("time", "10:30")),
+            "Reschedule item");
+
+        var due = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!["due"]!;
+        Assert.Equal("2026-11-23", due["date"]!.GetValue<string>());
+        Assert.Equal("10:30:00", due["time"]!.GetValue<string>());
+    }
+
     // An empty title is refused, under the field, and the item keeps
     // the title it has.
     [Fact]

@@ -181,7 +181,8 @@ public abstract class InPlaceView : ComponentBase
         }
     }
 
-    private async Task ReadAsync(Func<UiQueries, Task> read)
+    /// <summary>Reads in a scope of its own.</summary>
+    protected async Task ReadAsync(Func<UiQueries, Task> read)
     {
         await using var scope = Scopes.CreateAsyncScope();
         await read(scope.ServiceProvider.GetRequiredService<UiQueries>());

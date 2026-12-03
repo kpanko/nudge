@@ -261,6 +261,19 @@ public sealed class PlainWordsTests
             RepeatPresets.Resolve("custom", " FREQ=YEARLY ", "").Value);
     }
 
+    // A rule refused under a preset can be emptied to use the preset.
+    [Fact]
+    public void RepeatResolve_WithTheRuleEmptied_UsesThePreset()
+    {
+        Assert.Equal(
+            "FREQ=DAILY",
+            RepeatPresets.Resolve("daily", "", "FREQ=YEARLY").Value);
+        Assert.Contains(
+            "empty the rule",
+            RepeatPresets.Resolve("daily", "FREQ=HOURLY", "FREQ=YEARLY").Error,
+            StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("daily", "FREQ=YEARLY", "")]
     [InlineData("custom", "  ", "")]

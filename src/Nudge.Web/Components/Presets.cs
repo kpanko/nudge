@@ -111,7 +111,8 @@ public static class RepeatPresets
 
     /// <summary>The rule a sent form asks for. The typed rule counts
     /// only under Custom; typed under a preset, it is refused rather
-    /// than dropped.</summary>
+    /// than dropped, and the refusal says how to go on. An emptied
+    /// rule is no rule typed, so the preset is used.</summary>
     public static Chosen<string> Resolve(
         string? preset,
         string? typed,
@@ -130,11 +131,12 @@ public static class RepeatPresets
             return new Chosen<string>(null, "Choose how often it repeats.");
         }
 
-        return rule == (shown?.Trim() ?? "")
+        return rule.Length == 0 || rule == (shown?.Trim() ?? "")
             ? new Chosen<string>(presetRule, null)
             : new Chosen<string>(
                 null,
-                "Choose Custom to use the rule you typed.");
+                "Choose Custom to use the rule you typed, or empty the"
+                + " rule to use this choice.");
     }
 }
 

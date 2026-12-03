@@ -625,4 +625,92 @@ public sealed class ItemDetailsTests
         await Expect(start).ToHaveValueAsync("");
         Assert.Equal(["Set repeat rule"], await WebChangesAsync(host));
     }
+
+    // A time changed and changed back before the first save is done
+    // is saved as typed: the last one made is the one kept.
+    [PlaywrightFact]
+    public async Task TimeChangedAndBack_KeepsTheLastTime()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = new Item("Invented call");
+        var nine = new TimeOnly(9, 0);
+        item.SetDue(new DateOnly(2099, 3, 2), nine);
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+        var time = Field(page, "due", "time");
+
+        await time.FillAsync("10:00");
+        await time.BlurAsync();
+        await time.FillAsync("09:00");
+        await time.BlurAsync();
+
+        await Expect(page.Locator(".notice.in-place"))
+            .ToContainTextAsync("Reschedule item");
+        await Task.Delay(1000);
+        Assert.Equal(nine, (await ItemAsync(host, item.Id)).DueTime);
+        Assert.Equal(
+            ["Reschedule item", "Reschedule item"],
+            await WebChangesAsync(host));
+        await Expect(time).ToHaveValueAsync("09:00");
+    }
+
+    // A rule refused under a preset is not dropped; emptying it, as
+    // the refusal says, saves the preset.
+    [PlaywrightFact]
+    public async Task RefusedRule_EmptiedAsTold_SavesThePreset()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = Weekly("Invented watering");
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+        var rule = Field(page, "repeat", "rule");
+        await page.Locator("[data-section='repeat'] summary").ClickAsync();
+        await rule.FillAsync("FREQ=DAILY");
+        await rule.PressAsync("Enter");
+        await Expect(Alert(page, "repeat")).ToContainTextAsync("empty the rule");
+
+        await Field(page, "repeat", "preset").SelectOptionAsync("monthly");
+        await Expect(Alert(page, "repeat")).ToContainTextAsync("Choose Custom");
+        await rule.FillAsync("");
+        await rule.PressAsync("Enter");
+
+        var saved = await SavedAsync(
+            host,
+            item.Id,
+            i => i.Recurrence?.Rule.ToString() == "FREQ=MONTHLY");
+        Assert.Equal("FREQ=MONTHLY", saved.Recurrence?.Rule.ToString());
+        await Expect(Alert(page, "repeat")).ToHaveCountAsync(0);
+        await Expect(rule).ToHaveValueAsync("FREQ=MONTHLY");
+        Assert.Equal(["Set repeat rule"], await WebChangesAsync(host));
+    }
+
+    // The browser tab's title follows the item, after a rename and
+    // after its undo.
+    [PlaywrightFact]
+    public async Task TabTitle_FollowsARename_AndItsUndo()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = new Item("Invented errand");
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+        await Expect(page).ToHaveTitleAsync("Invented errand - Nudge");
+        var notice = page.Locator(".notice.in-place");
+
+        await Field(page, "title", "title").FillAsync("Invented errand, renamed");
+        await Field(page, "title", "title").PressAsync("Enter");
+
+        await Expect(page).ToHaveTitleAsync("Invented errand, renamed - Nudge");
+        await Button(notice, "Undo").ClickAsync();
+        await Expect(notice).ToContainTextAsync("Undone: Undo change");
+        await Expect(page).ToHaveTitleAsync("Invented errand - Nudge");
+    }
 }

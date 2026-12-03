@@ -101,15 +101,17 @@ public sealed class ItemEdits(
     /// shown is the item's as it is now: a page left open does not put
     /// back a due date changed elsewhere, and the stored time is kept
     /// exactly, fractions of a second the field cannot show included.
-    /// A date emptied clears the due date; a time needs a date.
+    /// A shown value of null means that field was the one changed, so
+    /// it is taken as sent even if it equals what was shown. A date
+    /// emptied clears the due date; a time needs a date.
     /// </summary>
     public async Task<WebWriteResult> DueAsync(
         string key,
         Guid id,
         string date,
         string time,
-        string dateShown,
-        string timeShown)
+        string? dateShown,
+        string? timeShown)
     {
         var current = await ItemAsync(id);
         var dateKept = date == dateShown;
