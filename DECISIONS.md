@@ -1660,3 +1660,68 @@ was made since the item was read).
 **Consequences:** Stats and undo-last-completion can read
 `Completions` by item and time, which is indexed. A completion
 entry now appears beside the item's in every completing change.
+
+---
+
+## 2026-12-03 Item details are edited in place, field by field
+
+**Context:** The item page posted a form per section, each with its
+own Save button, and the Edit form sent all six of its fields on
+every save, so a page left open put back whatever had been changed
+elsewhere since. M3.5 asks for the details to be edited in place,
+as the inbox and next actions already are (decisions of
+2026-11-29).
+
+**Decision:** (the choices marked * are to confirm by the owner)
+- The details are an island, `ItemLive`, with
+  `@rendermode InteractiveServer` inside the static `ItemPage`,
+  built on `InPlaceView` like `InboxLive`: its own reads in a scope
+  of their own, writes through `WebWrites` (change log, `web`
+  source, undo, idempotency), the Undo bar, and fields disabled
+  until the circuit is up.
+- Each field saves on its own: selects, the checkbox and the date
+  and time fields on change; the title on losing the focus or on
+  Enter; the notes on losing the focus only *. Nothing is sent on
+  each keystroke. A field whose value is what the item already has
+  sends nothing.
+- An edit sends only the property it changes (a PATCH with that one
+  field), so a page left open no longer overwrites a field changed
+  elsewhere. The last write of a field wins; there is no
+  concurrency token.
+- Saves wait their turn and are sent in the order made; none is
+  dropped *. The Undo bar's undo, and the buttons, take their turn
+  in the same queue. The buttons keep the 1-second hold after a
+  write; the fields do not wait.
+- A refusal is shown under its field, and the field keeps what was
+  typed; reading the item again leaves such a field (or one with a
+  save still waiting) as it is. An empty title is refused, and the
+  item keeps its title *.
+- The due date and time save when either changes; a time needs a
+  date *, and an empty date clears the due date (the "Clear the due
+  date" button stays). A time left as shown keeps the stored time
+  exactly, as the form did. Setting the due date never touches the
+  repeat rule (the second named M1 regression test, kept).
+- Repeat: how often, the custom rule (on losing the focus or Enter)
+  and the mode each save the rule. Nothing is sent before there is
+  a rule (no choice yet, or Custom with no rule typed). "Starting"
+  is kept and sent only with the next rule change *, then cleared.
+- Complete is in place, with the hold and the Undo bar *.
+- Delete stays a form the page posts, outside the island *: the
+  item and the page go together, and the replay and idempotency
+  tests of a form whose page is gone keep using it.
+- The form handlers' reading of the fields moved to `ItemEdits`,
+  which the island calls. It reads the item's due time as it is
+  now, in a scope of its own, as the posted forms did.
+
+**Alternatives considered:** Saving text as it is typed, after a
+pause (more writes and undo entries, and a refusal mid-word). One
+Save button for the whole page (not in place). Disabling the other
+fields while a save runs (a quick Tab through the page would stall).
+
+**Consequences:** The HTTP tests that posted the item page's forms
+now make the same writes as the circuit does (`ItemInPlace`, from
+the fields the page was sent with), under the same names and with
+the same assertions; the notice's "Done:" text is checked through
+the change the Undo bar reads, and in the browser. Browser tests in
+`ItemDetailsTests` drive the page. Without the circuit the page
+shows the item but its fields are disabled; only Delete works.
