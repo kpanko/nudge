@@ -10,6 +10,7 @@
     window.nudgeVersionCheck = true;
 
     const every = 5 * 60 * 1000;
+    const deadline = 10 * 1000;
     let busy = false;
 
     async function check() {
@@ -18,11 +19,13 @@
             || document.visibilityState !== "visible") {
             return;
         }
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), deadline);
         busy = true;
         try {
             const response = await fetch(
                 "healthz",
-                { cache: "no-store" });
+                { cache: "no-store", signal: controller.signal });
             if (!response.ok) {
                 return;
             }
@@ -33,8 +36,9 @@
                 notice.hidden = false;
             }
         } catch {
-            // Offline or restarting: ask again later.
+            // Offline, restarting, or timed out: ask again later.
         } finally {
+            clearTimeout(timeout);
             busy = false;
         }
     }
