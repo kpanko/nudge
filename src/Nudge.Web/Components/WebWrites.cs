@@ -204,10 +204,10 @@ public sealed class WebWrites(
             new HashSet<string> { "deferUntil" });
     }
 
-    public Task<WebWriteResult> RescheduleAsync(
+    public Task<WebWriteResult> UpdateDueAsync(
         string key,
         Guid id,
-        DateOnly date,
+        DateOnly? date,
         TimeOnly? time)
     {
         return RunAsync<DueInput, ItemView>(
@@ -215,10 +215,10 @@ public sealed class WebWrites(
             "PUT",
             $"/api/items/{id}/due",
             "Reschedule item",
-            new DueInput { Date = date, Time = time },
-            time is null ? ["date"] : ["date", "time"],
+            new DueInput { Date = date.GetValueOrDefault(), Time = time },
+            date is null ? ["time"] : ["date"],
             Route(("id", id)),
-            ItemEndpoints.RescheduleAsync);
+            write => ItemEndpoints.RescheduleAsync(write, keepOmitted: true));
     }
 
     public Task<WebWriteResult> ClearDueAsync(

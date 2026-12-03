@@ -159,7 +159,7 @@ else if (_item is { } item)
             <input type="date"
                    name="date"
                    value="@_dueDate"
-                   @onchange="e => SaveDateAsync(Text(e))"
+                   @onchange="e => SaveDueDateAsync(Text(e))"
                    aria-label="Due date"
                    disabled="@(!Connected)" />
             @* The step before the value: the browser drops the seconds
@@ -168,7 +168,7 @@ else if (_item is { } item)
                    step="1"
                    name="time"
                    value="@_dueTime"
-                   @onchange="e => SaveTimeAsync(Text(e))"
+                   @onchange="e => SaveDueTimeAsync(Text(e))"
                    aria-label="Due time"
                    disabled="@(!Connected)" />
             <span class="hint">A time needs a date. Empty to clear.</span>
@@ -296,6 +296,7 @@ else if (_item is { } item)
                     <input type="number"
                            name="offsetMinutes"
                            @bind="_minutes"
+                           @bind:event="oninput"
                            disabled="@(!Connected)" />
                 </label>
             </details>
@@ -489,8 +490,6 @@ else if (_item is { } item)
         "repeat",
     ];
 
-    private string _dateShown = "";
-    private string _timeShown = "";
     private string _ruleShown = "";
 
     /// <summary>Sets a section's fields to what the item has.</summary>
@@ -522,8 +521,6 @@ else if (_item is { } item)
             case "due":
                 _dueDate = Words.Date(item.DueDate);
                 _dueTime = Words.TimeValue(item.DueTime);
-                _dateShown = _dueDate;
-                _timeShown = _dueTime;
                 break;
             case "repeat":
                 _preset = RepeatPresets.Selected(
@@ -557,15 +554,16 @@ else if (_item is { } item)
 
     /// <summary>
     /// Runs a write after the ones before it. The values it sends are
-    /// those of when it was made; whether it is needed at all is
-    /// decided when its turn comes, against the item as then read:
+    /// normally those of when it was made; starting a repeat uses
+    /// the draft available at its turn. Whether the write is needed
+    /// is decided at that turn, against a fresh read:
     /// a save that changes nothing is not sent, and clears the
     /// section's refusal. A refusal stays on the section; a write
     /// carried out renews its key.
     /// </summary>
     private Task SaveAsync(
         string name,
-        Func<Item, bool> unchanged,
+        Func<Item, bool>? unchanged,
         Func<string, Task<WebWriteResult>> write,
         Action? done = null)
     {
@@ -574,18 +572,19 @@ else if (_item is { } item)
         return InTurnAsync(
             async () =>
             {
+                Item? unchangedItem = null;
                 try
                 {
-                    if (_item is not { } item)
+                    if (_item is null)
                     {
                         return null;
                     }
 
-                    // Compared with the item as it is now: the page's
-                    // copy is stale if reading it after the last write
-                    // failed, or if it was changed elsewhere.
-                    if (await FreshAsync() is { } fresh && unchanged(fresh))
+                    // A failed read does not stop the write.
+                    if (unchanged is not null
+                        && await FreshAsync() is { } fresh && unchanged(fresh))
                     {
+                        unchangedItem = fresh;
                         section.Error = null;
                         return null;
                     }
@@ -610,7 +609,8 @@ else if (_item is { } item)
                     section.Waiting--;
                     section.HeldUntil = Environment.TickCount64
                         + HoldMilliseconds;
-                    if (!section.Held && _item is { } now && Shown.Contains(name))
+                    if (!section.Held && (unchangedItem ?? _item) is { } now
+                        && Shown.Contains(name))
                     {
                         Show(now, name);
                     }
@@ -786,42 +786,24 @@ else if (_item is { } item)
             key => Edits.DeferAsync(key, Id, until));
     }
 
-    /// <summary>The date was changed: it is sent as typed, even if
-    /// typed back to what was shown, and the time goes with it, the
-    /// stored one if the time field still shows it.</summary>
-    private Task SaveDateAsync(string date)
+    private Task SaveDueDateAsync(string date)
     {
         _dueDate = date;
-        return SaveDueAsync(date, _dueTime, null, _timeShown);
-    }
-
-    /// <summary>The time was changed: it is sent as typed, even if
-    /// typed back to what was shown, on the stored date if the date
-    /// field still shows it. Only emptying the date clears it.
-    /// </summary>
-    private Task SaveTimeAsync(string time)
-    {
-        _dueTime = time;
-        return SaveDueAsync(_dueDate, time, _dateShown, null);
-    }
-
-    private Task SaveDueAsync(
-        string date,
-        string time,
-        string? dateShown,
-        string? timeShown)
-    {
         return SaveAsync(
             "due",
-            item => date == Words.Date(item.DueDate)
-                && time == Words.TimeValue(item.DueTime),
-            key => Edits.DueAsync(
-                key,
-                Id,
-                date,
-                time,
-                dateShown,
-                timeShown));
+            item => date == Words.Date(item.DueDate),
+            key => Edits.DueAsync(key, Id, DueField.Date, date));
+    }
+
+    private Task SaveDueTimeAsync(string time)
+    {
+        _dueTime = time;
+        // The display omits fractions of a second, and a time edit
+        // needs the date as it is in the write transaction.
+        return SaveAsync(
+            "due",
+            unchanged: null,
+            key => Edits.DueAsync(key, Id, DueField.Time, time));
     }
 
     /// <summary>How often was changed: Custom just chosen, with the
@@ -851,10 +833,6 @@ else if (_item is { } item)
         var shown = _ruleShown;
         var mode = _mode;
         var section = SectionOf("repeat");
-        // The start is read when the save's turn comes, so that one
-        // already sent and cleared is not sent again; and cleared
-        // after it only if no other was typed since.
-        var start = "";
         section.Drafting = preset.Length == 0
             || (preset == RepeatPresets.Custom
                 && (rule.Trim().Length == 0
@@ -864,21 +842,25 @@ else if (_item is { } item)
             return Task.CompletedTask;
         }
 
+        var sentStart = "";
         return SaveAsync(
             "repeat",
             item =>
             {
-                start = _start;
                 var chosen = RepeatPresets.Resolve(preset, rule, shown);
                 return item.Recurrence is { } recurrence
                     && chosen.Value == recurrence.Rule.ToString()
                     && mode == recurrence.Mode.ToString()
-                    && start.Length == 0;
+                    && _start.Length == 0;
             },
-            key => Edits.RepeatAsync(key, Id, preset, rule, shown, mode, start),
+            key =>
+            {
+                sentStart = _start;
+                return Edits.RepeatAsync(key, Id, preset, rule, shown, mode, sentStart);
+            },
             () =>
             {
-                if (_start == start)
+                if (_start == sentStart)
                 {
                     _start = "";
                 }
@@ -905,7 +887,7 @@ else if (_item is { } item)
         Action? done = null)
     {
         return Connected && !DoubleClick(SectionOf(name))
-            ? SaveAsync(name, _ => false, write, done)
+            ? SaveAsync(name, unchanged: null, write, done)
             : Task.CompletedTask;
     }
 
@@ -939,7 +921,6 @@ else if (_item is { } item)
             key => Edits.AddReminderAsync(key, Id, reminder, minutes),
             () =>
             {
-                // Minutes typed since, for the next reminder, stay.
                 if (_minutes == minutes)
                 {
                     _minutes = "";

@@ -1684,17 +1684,18 @@ as the inbox and next actions already are (decisions of
   Enter; the notes on losing the focus only *. Nothing is sent on
   each keystroke. A field whose value is what the item already has
   sends nothing.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:0ae94d7b3d417362367f41e1efd06a56d14e98a9165c20f56f220af503e5cf6e -->
+
 - An edit sends only the property it changes (a PATCH with that one
-  field), so a page left open no longer overwrites a field changed
-  elsewhere. The last write of a field wins; there is no
-  concurrency token. Two writes send more than the field changed:
-  the due date and time go together, but the field not edited, if
-  it still shows what was shown, is the item's as it is now (so
-  changing only the time does not put back or clear a date changed
-  elsewhere); the field edited is sent as typed, even typed back to
-  what was shown; only emptying the date clears it; and a change of mode sends
-  the rule as the page shows it, which puts back a rule changed
-  elsewhere since the page was last drawn.
+  field). The last write of a field wins; there is no concurrency
+  token. Each due edit sends one field and keeps the other as it is
+  in the write transaction. Only an explicit date clear removes the
+  due date. A mode change sends the rule as the page shows it, which
+  puts back a rule changed elsewhere since the page was last drawn.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Saves wait their turn and are sent in the order made; none is
   dropped *. The buttons and the Undo bar's undo take their turn in
   the same queue: a click while a field is being saved waits, and
@@ -1733,9 +1734,15 @@ as the inbox and next actions already are (decisions of
 - Delete stays a form the page posts, outside the island *: the
   item and the page go together, and the replay and idempotency
   tests of a form whose page is gone keep using it.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:5c58db8988ea86c749ded128a276e7cb0d519b8c839930ad2d4fd289c8ca9f87 -->
+
 - The form handlers' reading of the fields moved to `ItemEdits`,
-  which the island calls. It reads the item's due time as it is
-  now, in a scope of its own, as the posted forms did.
+  which the island calls. Due edits read the unedited field inside
+  the same transaction that applies the change.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **Alternatives considered:** Saving text as it is typed, after a
 pause (more writes and undo entries, and a refusal mid-word). One
