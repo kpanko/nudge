@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Nudge.Core;
 
 namespace Nudge.Web.Data;
 
@@ -15,8 +16,8 @@ namespace Nudge.Web.Data;
 internal static class ChangeRecorder
 {
     /// <exception cref="InvalidOperationException">The save would
-    /// remove the row of an item, project or context, or alter the
-    /// change log itself.</exception>
+    /// remove the row of an item, project or context, alter or remove
+    /// a completion, or alter the change log itself.</exception>
     public static List<ChangeEntry> Capture(DbContext context)
     {
         context.ChangeTracker.DetectChanges();
@@ -34,6 +35,17 @@ internal static class ChangeRecorder
                 }
 
                 continue;
+            }
+
+            // The history of what was done. It is added to by
+            // completing an item and by nothing else; only an undo,
+            // which writes its own SQL, takes a row away.
+            if (tracked.Entity is Completion
+                && tracked.State is EntityState.Modified
+                    or EntityState.Deleted)
+            {
+                throw new InvalidOperationException(
+                    "Completions are only ever added to.");
             }
 
             // Bookkeeping about requests, not the owner's data. If it

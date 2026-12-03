@@ -183,4 +183,83 @@ public sealed class MigrationTests : IDisposable
             () => Execute(
                 "DELETE FROM Projects WHERE Name = 'House'"));
     }
+
+    // Completions made before the table existed cannot be recovered,
+    // so it starts empty; every row already there comes through, and
+    // the next completion is recorded.
+    [Fact]
+    public void CompletionHistory_StartsEmpty_AndKeepsTheRows()
+    {
+        using (var old = NewContext())
+        {
+            old.GetService<IMigrator>()
+                .Migrate("KeepTrackedDependentsOnProjectRemoval");
+        }
+
+        Execute(
+            """
+            INSERT INTO Items
+                (Id, Title, Notes, State, Priority,
+                 DoNotAutoReschedule, DueDate, RecurrenceRule,
+                 RecurrenceMode, RecurrenceAnchor, OccurrenceDate)
+            VALUES
+                ('33333333-3333-7333-8333-333333333333',
+                 'Water the plants', '', 'NextAction', 0, 0,
+                 '2026-11-20', 'FREQ=WEEKLY;BYDAY=FR', 'FixedSchedule',
+                 '2026-11-13', '2026-11-20');
+            INSERT INTO Items
+                (Id, Title, Notes, State, Priority,
+                 DoNotAutoReschedule, CompletedAt)
+            VALUES
+                ('66666666-6666-7666-8666-666666666666',
+                 'Buy a ladder', '', 'NextAction', 0, 0,
+                 '2026-11-12T13:00:00.0000000Z');
+            """);
+
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+        var at = new DateTimeOffset(2026, 11, 20, 13, 0, 0, TimeSpan.Zero);
+        using (var db = NewContext())
+        {
+            db.Database.Migrate();
+
+            Assert.Empty(db.Database.GetPendingMigrations());
+            Assert.False(db.Database.HasPendingModelChanges());
+            Assert.Empty(db.Completions.ToList());
+            Assert.Equal(2, db.Items.Count());
+
+            db.Items
+                .Single(i => i.Title == "Water the plants")
+                .Complete(at, zone);
+            db.SaveChanges();
+        }
+
+        using (var db = NewContext())
+        {
+            var completion = db.Completions.Single();
+            Assert.Equal(
+                Guid.Parse("33333333-3333-7333-8333-333333333333"),
+                completion.ItemId);
+            Assert.Equal(
+                new DateOnly(2026, 11, 20),
+                completion.OccurrenceDate);
+            Assert.Equal(at, completion.CompletedAt);
+        }
+
+        // A completion belongs to an item that exists, and the item
+        // cannot be removed from under it.
+        Assert.Throws<SqliteException>(
+            () => Execute(
+                """
+                INSERT INTO Completions (Id, ItemId, CompletedAt)
+                VALUES ('77777777-7777-7777-8777-777777777777',
+                        '88888888-8888-7888-8888-888888888888',
+                        '2026-11-20T13:00:00.0000000Z')
+                """));
+        Assert.Throws<SqliteException>(
+            () => Execute(
+                """
+                DELETE FROM Items
+                WHERE Id = '33333333-3333-7333-8333-333333333333'
+                """));
+    }
 }

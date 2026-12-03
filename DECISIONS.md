@@ -1619,3 +1619,44 @@ and loses project completion, next-action checks and cascade delete.
 recoverable, so it should land soon. Possible later additions,
 undecided: a `Kind` on contexts, and project state (active, someday,
 done) for the weekly review.
+
+## 2026-12-02 What a completion record holds, and how undo treats it
+
+**Context:** The `Completion` record decided above needed a shape,
+a way in that no write can skip, and a rule for undo, which
+otherwise only ever adds to the log.
+
+**Decision:**
+- A row holds the item, `OccurrenceDate` (the rule's day, null if
+  the item does not repeat), `DueDate` (the day it was due, which
+  differs once an occurrence is rescheduled; null if none) and
+  `CompletedAt` (UTC). No due time, no local day, no "finished"
+  flag and no source: each can be worked out, or is in the change
+  log already.
+- `Item.Complete` makes the row and returns it. Item keeps it in a
+  private field mapped as a navigation that is never loaded, so it
+  is saved in the same change as the item and the history is read
+  from `Completions`, not from the item.
+- Saving a changed or removed completion is refused. Undoing a
+  completion removes its row, as for any added row without
+  `DeletedAt`, and undoing that undo puts the same row back.
+- An after-completion item completed again on the same day, for the
+  same occurrence, is answered without completing it when doing so
+  would leave the item exactly as it is
+  (`CompletingWouldChangeNothing`):
+  the second is then the first request sent again without an
+  idempotency key. If the item was rescheduled, deferred or made to
+  repeat differently since, it is completed and recorded again. A
+  keyless retry that lands after the owner's midnight is not caught
+  and records a second row; accepted, since keyed retries cover it.
+
+**Alternatives considered:** Occurrence date only (loses whether
+it was done on time). Marking an undone completion instead of
+removing it (the table would hold completions that did not stand;
+the change log already keeps the trail). A public `Completions`
+list on Item (it would look like the history but hold only what
+was made since the item was read).
+
+**Consequences:** Stats and undo-last-completion can read
+`Completions` by item and time, which is indexed. A completion
+entry now appears beside the item's in every completing change.

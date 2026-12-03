@@ -33,6 +33,31 @@ namespace Nudge.Web.Data.Migrations
                     b.ToTable("ItemContexts");
                 });
 
+            modelBuilder.Entity("Nudge.Core.Completion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CompletedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("OccurrenceDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId", "CompletedAt");
+
+                    b.ToTable("Completions", (string)null);
+                });
+
             modelBuilder.Entity("Nudge.Core.Context", b =>
                 {
                     b.Property<Guid>("Id")
@@ -326,6 +351,15 @@ namespace Nudge.Web.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Nudge.Core.Completion", b =>
+                {
+                    b.HasOne("Nudge.Core.Item", null)
+                        .WithMany("_completions")
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Nudge.Core.Item", b =>
                 {
                     b.HasOne("Nudge.Core.Project", "Project")
@@ -383,6 +417,8 @@ namespace Nudge.Web.Data.Migrations
             modelBuilder.Entity("Nudge.Core.Item", b =>
                 {
                     b.Navigation("Reminders");
+
+                    b.Navigation("_completions");
                 });
 
             modelBuilder.Entity("Nudge.Web.Data.Change", b =>

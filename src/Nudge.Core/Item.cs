@@ -9,6 +9,12 @@ public sealed class Item
 {
     private readonly HashSet<Context> _contexts = [];
     private readonly List<Reminder> _reminders = [];
+
+    // The completions made through this object, which is how they
+    // reach the database: it is never loaded with the ones already
+    // stored, so it is not the item's history. Read that from the
+    // database's own list of completions.
+    private readonly List<Completion> _completions = [];
     private string _title;
     private ItemState _state = ItemState.Inbox;
     private Priority _priority;
@@ -205,14 +211,17 @@ public sealed class Item
     /// <summary>
     /// Completes the item. A repeating item moves on by exactly one
     /// occurrence and stays open; if the series has ended, or the
-    /// item does not repeat, it is finished for good.
+    /// item does not repeat, it is finished for good. Either way a
+    /// <see cref="Completion"/> records what was done, and is saved
+    /// with the item.
     /// </summary>
     /// <param name="at">When it was completed.</param>
     /// <param name="zone">The owner's time zone, which decides what
     /// day that was.</param>
+    /// <returns>The record of this completion.</returns>
     /// <exception cref="InvalidOperationException">The item is
     /// already finished.</exception>
-    public void Complete(
+    public Completion Complete(
         DateTimeOffset at,
         TimeZoneInfo zone)
     {
@@ -223,10 +232,17 @@ public sealed class Item
                 "The item is already completed.");
         }
 
+        var completion = new Completion(
+            Id,
+            OccurrenceDate,
+            DueDate,
+            at);
+        _completions.Add(completion);
+
         if (Recurrence is null || OccurrenceDate is not { } occurrence)
         {
             CompletedAt = at;
-            return;
+            return completion;
         }
 
         var completedOn = DateOnly.FromDateTime(
@@ -235,12 +251,41 @@ public sealed class Item
         if (next is not { } nextDay)
         {
             CompletedAt = at;
-            return;
+            return completion;
         }
 
         DeferUntil = NextDeferDate(occurrence, nextDay);
         OccurrenceDate = nextDay;
         DueDate = nextDay;
+        return completion;
+    }
+
+    /// <summary>
+    /// Whether completing the item at <paramref name="at"/> would
+    /// leave it exactly as it is: it repeats, the next occurrence
+    /// comes out as the current one (an after-completion item done
+    /// one interval early), and the due date and defer date would
+    /// not move either. <see cref="Complete"/> would still record a
+    /// completion.
+    /// </summary>
+    public bool CompletingWouldChangeNothing(
+        DateTimeOffset at,
+        TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        if (IsCompleted
+            || Recurrence is null
+            || OccurrenceDate is not { } occurrence)
+        {
+            return false;
+        }
+
+        var completedOn = DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTime(at, zone).DateTime);
+        return Recurrence.NextAfterCompletion(occurrence, completedOn)
+                == occurrence
+            && DueDate == occurrence
+            && NextDeferDate(occurrence, occurrence) == DeferUntil;
     }
 
     /// <summary>

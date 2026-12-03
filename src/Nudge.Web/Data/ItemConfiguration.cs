@@ -97,6 +97,18 @@ internal sealed class ItemConfiguration : IEntityTypeConfiguration<Item>
             .IsRequired()
             .OnDelete(DeleteBehavior.Cascade);
 
+        // The record of each completion. Item keeps only the ones
+        // made through it, in a field with no property, so this
+        // navigation is how they are saved and is never loaded. An
+        // item's row is never removed, and its history must not go
+        // with it if that were tried: ClientNoAction refuses.
+        builder
+            .HasMany<Completion>("_completions")
+            .WithOne()
+            .HasForeignKey(completion => completion.ItemId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.ClientNoAction);
+
         builder.Navigation(item => item.Project).AutoInclude();
         builder.Navigation(item => item.Contexts).AutoInclude();
         builder.Navigation(item => item.Reminders).AutoInclude();
