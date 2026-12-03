@@ -8,9 +8,9 @@ namespace Nudge.Web.UiTests;
 
 /// <summary>
 /// The repeat and reminder choices in a real browser at phone size,
-/// on invented data and with no script of the app's: a preset saves,
-/// the custom path saves, a rule that is no preset stays, and the
-/// page still fits.
+/// on invented data and with no script of the app's: a preset saves
+/// once chosen, the custom path saves once its rule is typed, a rule
+/// that is no preset stays, and the page still fits.
 /// </summary>
 public sealed class PlainLanguageTests
 {
@@ -99,12 +99,12 @@ public sealed class PlainLanguageTests
         await Expect(page.Locator("h1")).ToHaveTextAsync("Inbox");
 
         await page.GotoAsync($"/items/{id}");
+        await BrowserHost.WaitUntilLiveAsync(page);
         await ExpectFitsAsync(page);
         await Expect(page.Locator("input[name=rule]")).ToBeHiddenAsync();
 
         await page.Locator("select[name=preset]")
             .SelectOptionAsync("monthly");
-        await Button(page, "Set the repeat rule").ClickAsync();
         await Expect(page.Locator(".notice")).ToBeVisibleAsync();
         Assert.Equal("FREQ=MONTHLY", await StoredRuleAsync(host, id));
         await Expect(page.Locator(".facts").First)
@@ -112,11 +112,11 @@ public sealed class PlainLanguageTests
 
         await page.Locator("select[name=preset]")
             .SelectOptionAsync("custom");
-        await page.Locator("summary", new() { HasText = "Custom rule" })
-            .ClickAsync();
+        // Choosing Custom opens the rule; it saves once typed.
+        await Expect(page.Locator("input[name=rule]")).ToBeVisibleAsync();
         await ExpectFitsAsync(page);
         await page.Locator("input[name=rule]").FillAsync(NoPresetRule);
-        await Button(page, "Set the repeat rule").ClickAsync();
+        await page.Locator("input[name=rule]").PressAsync("Enter");
         await Expect(page.Locator(".facts").First)
             .ToContainTextAsync(NoPresetRule);
         Assert.Equal(NoPresetRule, await StoredRuleAsync(host, id));

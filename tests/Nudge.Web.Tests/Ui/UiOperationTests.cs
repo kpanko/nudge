@@ -16,7 +16,9 @@ namespace Nudge.Web.Tests.Ui;
 /// description, and its undo, from the notice shown after it, puts
 /// the item back as it was. A form sent twice is carried out once,
 /// one without the antiforgery token is refused, and a refusal is
-/// shown on the page.
+/// shown on the page. The item page is edited in place: its writes
+/// are made as its circuit makes them (see ItemInPlace), from the
+/// fields it was sent with, and taken back as its Undo bar does.
 /// </summary>
 public sealed class UiOperationTests : IAsyncLifetime
 {
@@ -26,6 +28,13 @@ public sealed class UiOperationTests : IAsyncLifetime
         new(2026, 11, 13, 17, 0, 0, TimeSpan.Zero);
 
     private readonly WebUiHost _host = new(now: Now);
+
+    private readonly ItemInPlace _inPlace;
+
+    public UiOperationTests()
+    {
+        _inPlace = new ItemInPlace(_host);
+    }
 
     public async Task InitializeAsync()
     {
@@ -101,6 +110,38 @@ public sealed class UiOperationTests : IAsyncLifetime
         return id;
     }
 
+    /// <summary>Checks that a write made in place was carried out,
+    /// and that its change is the newest, made by the web UI.
+    /// </summary>
+    private long AssertWebChange(
+        WebWriteResult result,
+        string description)
+    {
+        Assert.True(result.Error is null, result.Error);
+        var id = result.ChangeId!.Value;
+        var last = _host.LastChange()!.Value;
+        Assert.Equal(id, last.Id);
+        Assert.Equal("web", last.Source);
+        Assert.Equal(description, last.Description);
+        AssertLikeTheApi(description);
+        return id;
+    }
+
+    /// <summary>Undoes a change made in place with the Undo bar's
+    /// write, after checking the bar would show it as done, and checks
+    /// the undo is the web UI's too.</summary>
+    private async Task UndoInPlaceAsync(
+        long changeId,
+        string description)
+    {
+        var shown = await _inPlace.ShownAsync(changeId);
+        Assert.NotNull(shown);
+        Assert.Null(shown.Undoes);
+        Assert.Equal(description, shown.Description);
+
+        AssertWebChange(await _inPlace.UndoAsync(changeId), "Undo change");
+    }
+
     /// <summary>
     /// The newest web write was kept under the method and path of an
     /// API write endpoint whose description is the change's, so the
@@ -148,23 +189,23 @@ public sealed class UiOperationTests : IAsyncLifetime
         AssertWebChange(await page.SubmitAsync("undo-notice"), "Undo change");
     }
 
-    /// <summary>Does a write from the item's page, checks it, undoes
-    /// it, and checks the item is as it was.</summary>
+    /// <summary>Does a write from the item's page, in place, checks
+    /// it, undoes it, and checks the item is as it was.</summary>
     private async Task<JsonNode> WriteAndUndoAsync(
         Guid id,
-        string form,
+        string section,
         string description,
         params (string Name, string? Value)[] fields)
     {
         var before = await _host.ItemJsonAsync(id);
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
 
-        var reply = await page.SubmitAsync(form, fields);
+        var result = await _inPlace.SubmitAsync(page, section, fields);
 
-        AssertWebChange(reply, description);
+        var change = AssertWebChange(result, description);
         var after = await _host.ItemJsonAsync(id);
         Assert.NotEqual(before, after);
-        await UndoFromNoticeAsync(reply);
+        await UndoInPlaceAsync(change, description);
         Assert.Equal(before, await _host.ItemJsonAsync(id));
         return JsonNode.Parse(after ?? "null")!;
     }
@@ -291,26 +332,47 @@ public sealed class UiOperationTests : IAsyncLifetime
 
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
         AssertWebChange(
-            await page.SubmitAsync("due", ("date", "2026-11-20")),
+            await _inPlace.SubmitAsync(page, "due", ("date", "2026-11-20")),
             "Reschedule item");
         await WriteAndUndoAsync(id, "clear-due", "Clear due date");
     }
 
+    // Each field saves on its own, as its own change, with its own
+    // undo; taken back in turn, the item is as it was.
     [Fact]
     public async Task Edit_ChangesTheFields_AndUndoTakesThemBack()
     {
         var id = await InboxItemAsync();
+        var before = await _host.ItemJsonAsync(id);
+        var changes = new List<long>();
 
-        var after = await WriteAndUndoAsync(
-            id,
-            "edit",
-            "Edit item",
-            ("title", "Call the plumber about the tap"),
-            ("notes", "After nine."),
-            ("list", "NextAction"),
-            ("priority", "High"),
-            ("doNotAutoReschedule", "true"));
+        foreach (var (section, field, value) in new[]
+        {
+            ("title", "title", "Call the plumber about the tap"),
+            ("notes", "notes", "After nine."),
+            ("list", "list", "NextAction"),
+            ("priority", "priority", "High"),
+            ("do-not-auto-reschedule", "doNotAutoReschedule", "true"),
+        })
+        {
+            var page = await UiPage.OpenAsync(_host, $"/items/{id}");
+            var result = await _inPlace.SubmitAsync(
+                page,
+                section,
+                (field, value));
+            changes.Add(AssertWebChange(result, "Edit item"));
+        }
 
+        var written = await _host.ItemJsonAsync(id);
+        Assert.NotEqual(before, written);
+        var after = JsonNode.Parse(written!)!;
+        changes.Reverse();
+        foreach (var change in changes)
+        {
+            await UndoInPlaceAsync(change, "Edit item");
+        }
+
+        Assert.Equal(before, await _host.ItemJsonAsync(id));
         Assert.Equal(
             "Call the plumber about the tap",
             after["title"]!.GetValue<string>());
@@ -344,7 +406,9 @@ public sealed class UiOperationTests : IAsyncLifetime
             withReminder["reminders"]![0]!["offsetMinutes"]!.GetValue<int>());
 
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
-        AssertWebChange(await page.SubmitAsync("add-context"), "Add context to item");
+        AssertWebChange(
+            await _inPlace.SubmitAsync(page, "add-context"),
+            "Add context to item");
         var context = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!
             ["contextIds"]![0]!.GetValue<string>();
         await WriteAndUndoAsync(
@@ -691,10 +755,13 @@ public sealed class UiOperationTests : IAsyncLifetime
         var id = await InboxItemAsync();
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
 
-        var reply = await page.SubmitAsync("defer", ("deferUntil", "soon"));
+        var result = await _inPlace.SubmitAsync(
+            page,
+            "defer",
+            ("deferUntil", "soon"));
 
-        var shown = await UiPage.FromAsync(_host, $"/items/{id}", reply);
-        Assert.NotEmpty(shown.Texts("[role=alert]"));
+        Assert.False(string.IsNullOrEmpty(result.Error));
+        Assert.Null(result.ChangeId);
     }
 
     // Processing keeps the project and defer date an item has:
@@ -709,10 +776,10 @@ public sealed class UiOperationTests : IAsyncLifetime
         var id = await _host.CreateItemAsync(
             """{"title":"Call at the half","due":{"date":"2026-11-20","time":"09:30:45"}}""");
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
-        Assert.Equal("09:30:45", page.Fields("due")["time"]);
+        Assert.Equal("09:30:45", page.Section("due")["time"]);
 
         AssertWebChange(
-            await page.SubmitAsync("due", ("date", "2026-11-21")),
+            await _inPlace.SubmitAsync(page, "due", ("date", "2026-11-21")),
             "Reschedule item");
 
         var due = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!["due"]!;
@@ -732,7 +799,7 @@ public sealed class UiOperationTests : IAsyncLifetime
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
 
         AssertWebChange(
-            await page.SubmitAsync("due", ("date", "2026-11-21")),
+            await _inPlace.SubmitAsync(page, "due", ("date", "2026-11-21")),
             "Reschedule item");
 
         var due = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!["due"]!;
@@ -750,11 +817,77 @@ public sealed class UiOperationTests : IAsyncLifetime
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
 
         AssertWebChange(
-            await page.SubmitAsync("due", ("time", "10:15")),
+            await _inPlace.SubmitAsync(page, "due", ("time", "10:15")),
             "Reschedule item");
 
         var due = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!["due"]!;
         Assert.Equal("10:15:00", due["time"]!.GetValue<string>());
+    }
+
+    // A page left open edits only the field changed on it: the notes
+    // changed elsewhere since it was opened are not put back.
+    [Fact]
+    public async Task StalePage_EditingTheTitle_KeepsNotesChangedElsewhere()
+    {
+        var id = await InboxItemAsync();
+        var page = await UiPage.OpenAsync(_host, $"/items/{id}");
+        await _host.ApiAsync(
+            "PATCH",
+            $"/api/items/{id}",
+            """{"notes":"Changed elsewhere."}""");
+
+        AssertWebChange(
+            await _inPlace.SubmitAsync(
+                page,
+                "title",
+                ("title", "Call the plumber today")),
+            "Edit item");
+
+        var item = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!;
+        Assert.Equal("Call the plumber today", item["title"]!.GetValue<string>());
+        Assert.Equal("Changed elsewhere.", item["notes"]!.GetValue<string>());
+    }
+
+    // An empty title is refused, under the field, and the item keeps
+    // the title it has.
+    [Fact]
+    public async Task EmptyTitle_IsRefused_AndTheTitleIsKept()
+    {
+        var id = await InboxItemAsync();
+        var page = await UiPage.OpenAsync(_host, $"/items/{id}");
+        var changes = _host.Count("Changes");
+
+        var result = await _inPlace.SubmitAsync(page, "title", ("title", "   "));
+
+        Assert.Equal("Give the item a title.", result.Error);
+        Assert.Equal(changes, _host.Count("Changes"));
+        var item = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!;
+        Assert.Equal("Call the plumber", item["title"]!.GetValue<string>());
+    }
+
+    // A due time needs a due date; emptying the date clears the due
+    // date, time and all.
+    [Fact]
+    public async Task DueTime_NeedsADate_AndAnEmptyDateClearsIt()
+    {
+        var id = await InboxItemAsync();
+        var page = await UiPage.OpenAsync(_host, $"/items/{id}");
+        var changes = _host.Count("Changes");
+
+        var refused = await _inPlace.SubmitAsync(page, "due", ("time", "09:00"));
+
+        Assert.Contains("A time needs a date", refused.Error, StringComparison.Ordinal);
+        Assert.Equal(changes, _host.Count("Changes"));
+
+        await _host.ApiAsync(
+            "PUT",
+            $"/api/items/{id}/due",
+            """{"date":"2026-11-20","time":"09:00"}""");
+        page = await UiPage.OpenAsync(_host, $"/items/{id}");
+        AssertWebChange(
+            await _inPlace.SubmitAsync(page, "due", ("date", "")),
+            "Clear due date");
+        Assert.Null(JsonNode.Parse((await _host.ItemJsonAsync(id))!)!["due"]);
     }
 
     // A reminder's minutes count from the due time, or from midnight

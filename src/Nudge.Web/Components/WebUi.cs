@@ -93,6 +93,7 @@ public static class WebUi
         services.AddHttpContextAccessor();
         services.AddScoped<UiQueries>();
         services.AddScoped<WebWrites>();
+        services.AddScoped<ItemEdits>();
         services.AddOwnerAuthentication(signIn);
         return services;
     }
