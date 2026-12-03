@@ -427,20 +427,20 @@ internal static class ItemEndpoints
     }
 
     /// <summary>
-    /// Whether the current occurrence of an item that repeats after
-    /// completion was already completed today, in the owner's time
-    /// zone. That completion counted from today, so it gave the same
-    /// occurrence back and left the item as it was; completing it
-    /// again would change nothing but add a second record of the
-    /// same thing. Such a request is the first one sent again
-    /// without an idempotency key, and is answered without doing
-    /// anything.
+    /// Whether this request repeats a completion already made: the
+    /// current occurrence was completed earlier today, in the owner's
+    /// time zone, and completing it now would leave the item exactly
+    /// as it is. Then the request is the first one sent again without
+    /// an idempotency key, and is answered without doing anything.
+    /// If the item was rescheduled, deferred or made to repeat
+    /// differently since, completing it changes it, so it is a new
+    /// completion and is carried out.
     /// </summary>
     private static async Task<bool> CompletedEarlierTodayAsync(
         Write<CompleteRequest> write,
         Item item)
     {
-        if (item.Recurrence?.Mode != RecurrenceMode.AfterCompletion
+        if (!item.CompletingWouldChangeNothing(write.Now, write.Zone)
             || item.OccurrenceDate is not { } occurrence)
         {
             return false;

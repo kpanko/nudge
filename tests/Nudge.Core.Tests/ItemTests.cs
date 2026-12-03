@@ -135,6 +135,56 @@ public class ItemTests
     }
 
     [Fact]
+    public void CompletingWouldChangeNothing_OnlyWhenNothingWouldMove()
+    {
+        Item Filter()
+        {
+            return Repeating(
+                "FREQ=WEEKLY;INTERVAL=2",
+                RecurrenceMode.AfterCompletion,
+                Day(2026, 11, 27));
+        }
+
+        // Two weeks from the 13th is the 27th, the current one.
+        var early = Filter();
+        Assert.True(early.CompletingWouldChangeNothing(
+            November(13, 8),
+            NewYork));
+        early.DeferUntil = Day(2026, 11, 20);
+        Assert.True(early.CompletingWouldChangeNothing(
+            November(13, 8),
+            NewYork));
+        Assert.False(early.CompletingWouldChangeNothing(
+            November(14, 8),
+            NewYork));
+
+        var rescheduled = Filter();
+        rescheduled.SetDue(Day(2026, 11, 14));
+        Assert.False(rescheduled.CompletingWouldChangeNothing(
+            November(13, 8),
+            NewYork));
+
+        var deferredPast = Filter();
+        deferredPast.DeferUntil = Day(2026, 11, 30);
+        Assert.False(deferredPast.CompletingWouldChangeNothing(
+            November(13, 8),
+            NewYork));
+
+        var fixedSchedule = Repeating(
+            "FREQ=WEEKLY;INTERVAL=2",
+            RecurrenceMode.FixedSchedule,
+            Day(2026, 11, 27));
+        Assert.False(fixedSchedule.CompletingWouldChangeNothing(
+            November(13, 8),
+            NewYork));
+
+        var oneOff = new Item("Return the library books");
+        Assert.False(oneOff.CompletingWouldChangeNothing(
+            November(13, 8),
+            NewYork));
+    }
+
+    [Fact]
     public void Complete_ItemWithNoDueDate_RecordsNeitherDate()
     {
         var item = new Item("Return the library books");

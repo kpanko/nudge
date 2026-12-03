@@ -1641,9 +1641,14 @@ otherwise only ever adds to the log.
   completion removes its row, as for any added row without
   `DeletedAt`, and undoing that undo puts the same row back.
 - An after-completion item completed again on the same day, for the
-  same occurrence, is answered without completing it: the first
-  completion left the item where it was, so the second is the same
-  request sent again without an idempotency key.
+  same occurrence, is answered without completing it when doing so
+  would leave the item exactly as it is
+  (`CompletingWouldChangeNothing`):
+  the second is then the first request sent again without an
+  idempotency key. If the item was rescheduled, deferred or made to
+  repeat differently since, it is completed and recorded again. A
+  keyless retry that lands after the owner's midnight is not caught
+  and records a second row; accepted, since keyed retries cover it.
 
 **Alternatives considered:** Occurrence date only (loses whether
 it was done on time). Marking an undone completion instead of

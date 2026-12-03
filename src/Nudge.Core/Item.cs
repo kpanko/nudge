@@ -261,6 +261,34 @@ public sealed class Item
     }
 
     /// <summary>
+    /// Whether completing the item at <paramref name="at"/> would
+    /// leave it exactly as it is: it repeats, the next occurrence
+    /// comes out as the current one (an after-completion item done
+    /// one interval early), and the due date and defer date would
+    /// not move either. <see cref="Complete"/> would still record a
+    /// completion.
+    /// </summary>
+    public bool CompletingWouldChangeNothing(
+        DateTimeOffset at,
+        TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        if (IsCompleted
+            || Recurrence is null
+            || OccurrenceDate is not { } occurrence)
+        {
+            return false;
+        }
+
+        var completedOn = DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTime(at, zone).DateTime);
+        return Recurrence.NextAfterCompletion(occurrence, completedOn)
+                == occurrence
+            && DueDate == occurrence
+            && NextDeferDate(occurrence, occurrence) == DeferUntil;
+    }
+
+    /// <summary>
     /// Deletes the item by marking it. Nothing else about it
     /// changes, so taking the deletion back leaves it exactly as it
     /// was.
