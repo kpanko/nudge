@@ -4,11 +4,37 @@
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
+- M3.5 "Item details edited in place", PR #26, open, not merged
+  (branch `claude/software-manager-start-913afc`).
+  https://github.com/kpanko/nudge/pull/26
+  The item page is a static shell around an Interactive Server
+  island (`ItemLive`) that saves each field on its own (selects,
+  dates and checkbox on change; title on blur or Enter; notes on
+  blur), sending only the changed field, through `WebWrites`, with
+  one Undo bar entry per save. Saves, buttons and Undo wait in one
+  queue. Delete stays a posted form. The PR ticks the task in
+  MILESTONES.md, which leaves no open M3.5 task; the acceptance
+  criteria are still the owner's to tick after daily use.
+  Seven choices to confirm are in the PR and in DECISIONS.md
+  (2026-12-03), plus one known exception: changing the repeat Mode
+  sends the page's shown rule, so a stale page can put back a rule
+  changed elsewhere.
+  The posted-form tests of the page were ported to drive the same
+  edits; the PR has an old-to-new table. Both named M1 tests keep
+  their assertions word for word. An independent review found two
+  bugs (a button or Undo click during a save was dropped; a Mode
+  change after picking Custom was dropped) and four refusal tests
+  that no longer checked the page; all fixed in 99246d1, with a
+  browser test for each refusal. Locally 1057 of 1057 passed with
+  browser tests (Core 102, Web 913, UiTests 42).
+  Not verified: a phone, the deployed app. CI was still running
+  when this was written.
 - M3.5 "Completion history", PR #25, merged on 2026-12-03 with a
   merge commit (e58d47e) at the owner's request. CI passed on the PR
-  and CodeRabbit had no actionable comments. Its deploy waits for
-  the owner's approval, like #23's; the migration `CompletionHistory`
-  runs at startup on the deployed database. Not yet seen deployed.
+  and CodeRabbit had no actionable comments. Deployed: on
+  2026-12-03 `/healthz` answered version 0.1.109, commit e58d47e,
+  so the `CompletionHistory` migration ran on the deployed
+  database and the app started. The app itself was not looked at.
   https://github.com/kpanko/nudge/pull/25
   Every `Item.Complete` appends a `Completion` row (item, occurrence
   date, due date, completed at) in the same change; undo removes it
@@ -24,9 +50,8 @@
   and no session has tracked it yet.
 - M3.5 "Quick add with date words", PR #23, merged on 2026-12-01
   with a merge commit (160eef1) at the owner's request; CI passed at
-  9b81a39. Its deploy waits for the owner's approval; any deploy
-  run on main from 160eef1 on carries it. Not yet seen on the
-  deployed app. https://github.com/kpanko/nudge/pull/23
+  9b81a39. Deployed (the 2026-12-03 deploy of e58d47e carries
+  it); not yet tried on the deployed app. https://github.com/kpanko/nudge/pull/23
   It supersedes PR #19, closed unmerged on 2026-12-01 with a
   comment pointing to #23: `CapturePhrase` and its tests are carried
   over, `capture.js` is replaced by `CaptureBox.razor` and
@@ -354,10 +379,9 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-0. Approve the deploy that carries PR #23 and PR #25, check
-   `/healthz` and that the app starts after the `CompletionHistory`
-   migration, and confirm #25's choices (DECISIONS.md, 2026-12-02).
-   The one M3.5 task left is item details edited in place; the
+0. Review and merge PR #26 (item details edited in place) and
+   confirm its choices (DECISIONS.md, 2026-12-03); it deploys on
+   merge. Confirm #25's choices (DECISIONS.md, 2026-12-02). The
    completion history could later back undo-last-completion and
    simple stats (not yet tasks). Look at PR #24.
 0b. M3.5: PR #20 and PR #21 (the version stamp) are deployed; the
