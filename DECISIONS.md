@@ -1688,9 +1688,11 @@ as the inbox and next actions already are (decisions of
   field), so a page left open no longer overwrites a field changed
   elsewhere. The last write of a field wins; there is no
   concurrency token. Two writes send more than the field changed:
-  the due date and time go together, but a date left as shown is
-  the item's date as it is now (so changing only the time does not
-  put back a date changed elsewhere); and a change of mode sends
+  the due date and time go together, but the field not edited, if
+  it still shows what was shown, is the item's as it is now (so
+  changing only the time does not put back or clear a date changed
+  elsewhere); the field edited is sent as typed, even typed back to
+  what was shown; only emptying the date clears it; and a change of mode sends
   the rule as the page shows it, which puts back a rule changed
   elsewhere since the page was last drawn.
 - Saves wait their turn and are sent in the order made; none is
@@ -1718,7 +1720,15 @@ as the inbox and next actions already are (decisions of
   typed). A mode change then sends the rule as shown. Stopping the
   repeat, or an undo, draws the section again from the item.
   "Starting" is kept and sent only with the next rule change *,
-  then cleared.
+  then cleared, unless another start was typed meanwhile; it is
+  read when the save's turn comes, so a start already sent is not
+  sent again. A rule refused under a preset can be emptied to use
+  the preset, and the refusal says so.
+- Whether a save changes nothing is decided against the item read
+  again when its turn comes, not the page's copy, which is stale
+  if reading it after a write failed. The browser tab's title
+  follows the item (a small script, `ItemLive.razor.js`), as the
+  static page sets it only once.
 - Complete is in place, with the hold and the Undo bar *.
 - Delete stays a form the page posts, outside the island *: the
   item and the page go together, and the replay and idempotency
