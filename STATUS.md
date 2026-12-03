@@ -4,13 +4,17 @@
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
-- M3.5 "Completion history", PR #25, opened on 2026-12-03, not
-  merged. https://github.com/kpanko/nudge/pull/25
+- M3.5 "Completion history", PR #25, merged on 2026-12-03 with a
+  merge commit (e58d47e) at the owner's request. CI passed on the PR
+  and CodeRabbit had no actionable comments. Its deploy waits for
+  the owner's approval, like #23's; the migration `CompletionHistory`
+  runs at startup on the deployed database. Not yet seen deployed.
+  https://github.com/kpanko/nudge/pull/25
   Every `Item.Complete` appends a `Completion` row (item, occurrence
   date, due date, completed at) in the same change; undo removes it
   through the change log. Storage and tests only, no API or UI.
   Core 102 and Web 909 tests passed locally (27 browser tests
-  skipped); CI not yet seen. An independent review found one bug
+  skipped). An independent review found one bug
   (a same-day completion after a reschedule was swallowed), fixed in
   e1f5b25. Choices to confirm are listed in the PR and in
   DECISIONS.md (2026-12-02), above all the extra same-day skip for
@@ -350,7 +354,13 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-0. M3.5: PR #20 and PR #21 (the version stamp) are deployed; the
+0. Approve the deploy that carries PR #23 and PR #25, check
+   `/healthz` and that the app starts after the `CompletionHistory`
+   migration, and confirm #25's choices (DECISIONS.md, 2026-12-02).
+   The one M3.5 task left is item details edited in place; the
+   completion history could later back undo-last-completion and
+   simple stats (not yet tasks). Look at PR #24.
+0b. M3.5: PR #20 and PR #21 (the version stamp) are deployed; the
    owner starts using the inbox and next actions; after a few days
    decide whether the Todoist import (M4) comes next, or the next
    M3.5 task (item details edited in place). Approve the deploy of
