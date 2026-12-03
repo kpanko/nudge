@@ -1729,6 +1729,15 @@ as the inbox and next actions already are (decisions of
   if reading it after a write failed. The browser tab's title
   follows the item (a small script, `ItemLive.razor.js`), as the
   static page sets it only once.
+- A time changed on a page whose due date has been cleared
+  elsewhere since is refused ("Set a date first"), rather than
+  putting the date back.
+- Writes made in place run off the circuit's thread (`Task.Run` in
+  `InPlaceView`). SQLite does its work synchronously, so while a
+  write ran the circuit took none of the page's events; typing done
+  meanwhile arrived after the write had redrawn the field, and
+  Blazor, taking the field to hold the typed text already, did not
+  put it back. This holds for the inbox and next actions too.
 - Complete is in place, with the hold and the Undo bar *.
 - Delete stays a form the page posts, outside the island *: the
   item and the page go together, and the replay and idempotency

@@ -894,6 +894,27 @@ public sealed class UiOperationTests : IAsyncLifetime
         Assert.Equal("10:30:00", due["time"]!.GetValue<string>());
     }
 
+    // A page left open that changes only the time, after the due date
+    // was cleared elsewhere, is refused rather than putting the date
+    // back.
+    [Fact]
+    public async Task StalePage_ChangingOnlyTheTime_AfterTheDateWasCleared_IsRefused()
+    {
+        var id = await _host.CreateItemAsync(
+            """{"title":"Call the builder","due":{"date":"2026-11-20","time":"09:00"}}""");
+        var page = await UiPage.OpenAsync(_host, $"/items/{id}");
+        await _host.ApiAsync("DELETE", $"/api/items/{id}/due");
+        var changes = _host.Count("Changes");
+
+        var result = await _inPlace.SubmitAsync(page, "due", ("time", "10:30"));
+
+        Assert.Equal(
+            "The due date was cleared elsewhere. Set a date first.",
+            result.Error);
+        Assert.Equal(changes, _host.Count("Changes"));
+        Assert.Null(JsonNode.Parse((await _host.ItemJsonAsync(id))!)!["due"]);
+    }
+
     // An empty title is refused, under the field, and the item keeps
     // the title it has.
     [Fact]

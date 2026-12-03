@@ -293,9 +293,12 @@ else if (_item is { } item)
                 <label>
                     Minutes from the due time (midnight if it has no time;
                     negative is before), used when When is Custom
+                    @* Follows the typing, so minutes typed while a
+                       reminder is saved are known, and kept. *@
                     <input type="number"
                            name="offsetMinutes"
                            @bind="_minutes"
+                           @bind:event="oninput"
                            disabled="@(!Connected)" />
                 </label>
             </details>
@@ -851,7 +854,7 @@ else if (_item is { } item)
         var shown = _ruleShown;
         var mode = _mode;
         var section = SectionOf("repeat");
-        // The start is read when the save's turn comes, so that one
+        // The start is read when the write is made, so that one
         // already sent and cleared is not sent again; and cleared
         // after it only if no other was typed since.
         var start = "";
@@ -868,14 +871,24 @@ else if (_item is { } item)
             "repeat",
             item =>
             {
-                start = _start;
                 var chosen = RepeatPresets.Resolve(preset, rule, shown);
                 return item.Recurrence is { } recurrence
                     && chosen.Value == recurrence.Rule.ToString()
                     && mode == recurrence.Mode.ToString()
-                    && start.Length == 0;
+                    && _start.Length == 0;
             },
-            key => Edits.RepeatAsync(key, Id, preset, rule, shown, mode, start),
+            key =>
+            {
+                start = _start;
+                return Edits.RepeatAsync(
+                    key,
+                    Id,
+                    preset,
+                    rule,
+                    shown,
+                    mode,
+                    start);
+            },
             () =>
             {
                 if (_start == start)

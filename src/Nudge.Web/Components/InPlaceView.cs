@@ -102,7 +102,12 @@ public abstract class InPlaceView : ComponentBase
             WebWriteResult result;
             try
             {
-                result = await write();
+                // Off the circuit's thread: the database's work is
+                // done synchronously (SQLite), and while it runs the
+                // circuit would take none of the page's events, such
+                // as typing, which then lands after what the write
+                // does to the page and is lost.
+                result = await Task.Run(write);
             }
             catch (Exception e)
             {

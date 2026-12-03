@@ -713,4 +713,37 @@ public sealed class ItemDetailsTests
         await Expect(notice).ToContainTextAsync("Undone: Undo change");
         await Expect(page).ToHaveTitleAsync("Invented errand - Nudge");
     }
+
+    // Minutes typed for the next reminder while one is being added,
+    // without leaving the field, are kept when the first is saved.
+    [PlaywrightFact]
+    public async Task MinutesTypedWhileAReminderIsSaved_AreKept()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = new Item("Invented errand");
+        item.SetDue(new DateOnly(2099, 3, 2), new TimeOnly(14, 0));
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+        var minutes = Field(page, "add-reminder", "offsetMinutes");
+        await Field(page, "add-reminder", "reminder").SelectOptionAsync("custom");
+        await page.Locator("[data-section='add-reminder'] summary").ClickAsync();
+        await minutes.FillAsync("-30");
+
+        await Button(page.Locator("main"), "Add reminder").ClickAsync();
+        // Filled in place, with no change event, as typing does.
+        await minutes.FillAsync("-60");
+
+        await Expect(page.Locator(".notice.in-place"))
+            .ToContainTextAsync("Add reminder");
+        await Task.Delay(500);
+        await Expect(minutes).ToHaveValueAsync("-60");
+        await Expect(minutes).ToBeFocusedAsync();
+        var saved = await ItemAsync(host, item.Id);
+        Assert.Equal(
+            [TimeSpan.FromMinutes(-30)],
+            saved.Reminders.Select(r => r.Offset!.Value));
+    }
 }

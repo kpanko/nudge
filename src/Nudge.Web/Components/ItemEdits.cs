@@ -134,6 +134,13 @@ public sealed class ItemEdits(
         {
             day = stored;
         }
+        else if (dateKept && current is not null)
+        {
+            // Only the time was changed, but the due date shown has
+            // been cleared since: setting the time would put it back.
+            return WebWriteResult.Invalid(
+                "The due date was cleared elsewhere. Set a date first.");
+        }
         else if (Words.TryDate(date, out var typed) && typed is { } parsed)
         {
             day = parsed;
