@@ -100,6 +100,10 @@ the owner's phone before building the real app.
 - [x] Inbox and next actions interactive, with an Undo bar
 - [ ] Item details edited in place (no per-section Save buttons)
 - [x] Quick add with date words (supersedes PR #19's script)
+- [ ] Completion history: an append-only `Completion` row (item,
+      occurrence date, completed at) written in the same change as
+      every `Complete`, so repeating items keep a record of what
+      was done; later backs undo-last-completion and simple stats
 
 ---
 

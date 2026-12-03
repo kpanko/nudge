@@ -1592,3 +1592,30 @@ gets it: a refused web write is logged by its method and path, not
 its description.
 
 ---
+
+## 2026-12-02 Items keep rolling forward; completions are logged apart
+
+**Context:** A repeating item is one row that moves to its next
+occurrence when completed, so past occurrences leave no trace.
+Projects and contexts were also reviewed against a tags-only model
+(Gmail-style nested labels with a type).
+
+**Decision:**
+- Keep the single rolling row per item. Add an append-only
+  `Completion` record (item, occurrence date, completed at) written
+  with every completion, for history, stats and undo.
+- Keep projects and contexts apart. A project is exclusive (at most
+  one per item, nested as a tree); contexts overlap and stay flat.
+  Path-like names such as `tidyHouse/kitchen` may later be accepted
+  as quick-add syntax for choosing a project, not as storage.
+
+**Alternatives considered:** A template plus one row per occurrence
+(edits to a single occurrence, but far more complexity for one
+user). Typed nested tags only: needs a "one project tag per item"
+rule the database cannot enforce as simply as a nullable project,
+and loses project completion, next-action checks and cascade delete.
+
+**Consequences:** Completions made before the log exists are not
+recoverable, so it should land soon. Possible later additions,
+undecided: a `Kind` on contexts, and project state (active, someday,
+done) for the weekly review.
