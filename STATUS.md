@@ -27,8 +27,18 @@
   that no longer checked the page; all fixed in 99246d1, with a
   browser test for each refusal. Locally 1057 of 1057 passed with
   browser tests (Core 102, Web 913, UiTests 42).
-  Not verified: a phone, the deployed app. CI was still running
-  when this was written.
+  CodeRabbit then left 10 comments and 5 follow-ups; all are fixed
+  (93ea44b, 7d276e4) and the threads answered. CodeRabbit's own
+  autofix pushed 7ea1293, merged in 9d16ce4; its commit message
+  carries a CodeRabbit "AI-generated" marker that only a force-push
+  or a squash merge removes: the owner's call when merging. 7d276e4
+  also runs every in-place write (inbox and next actions too) off
+  the circuit's thread, because SQLite blocks it and typing made
+  during a save was lost; an independent review found that safe
+  (each write and read opens its own scope). Locally at 9d16ce4:
+  Core 102, Web 917, browser 47 passed (one browser test needed a
+  rerun). Not tested: a failed fresh read before a repeat save.
+  Not verified: a phone, the deployed app.
 - M3.5 "Completion history", PR #25, merged on 2026-12-03 with a
   merge commit (e58d47e) at the owner's request. CI passed on the PR
   and CodeRabbit had no actionable comments. Deployed: on
