@@ -174,6 +174,30 @@ public sealed class ItemDetailsTests
     }
 
     [PlaywrightFact]
+    public async Task Rename_AndUndo_UpdateTheDocumentTitle()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = new Item("Invented errand");
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+        await Expect(page).ToHaveTitleAsync("Invented errand - Nudge");
+        var initial = await page.APIRequest.GetAsync($"/items/{item.Id}");
+        Assert.Contains("<title>Invented errand - Nudge</title>", await initial.TextAsync());
+
+        var title = Field(page, "title", "title");
+        await title.FillAsync("Errand & supplies");
+        await title.BlurAsync();
+        await Expect(page).ToHaveTitleAsync("Errand & supplies - Nudge");
+
+        await Button(page.Locator(".notice.in-place"), "Undo").ClickAsync();
+        await Expect(page).ToHaveTitleAsync("Invented errand - Nudge");
+        Assert.True(await page.EvaluateAsync<bool>(Marked), "a page loaded");
+    }
+
+    [PlaywrightFact]
     public async Task RefusedTitle_IsShownUnderItsField_AndKeepsTheText()
     {
         await using var host = await BrowserHost.StartAsync();

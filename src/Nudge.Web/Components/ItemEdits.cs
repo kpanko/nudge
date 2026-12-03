@@ -3,6 +3,12 @@ using Nudge.Web.Api;
 
 namespace Nudge.Web.Components;
 
+public enum DueField
+{
+    Date,
+    Time,
+}
+
 /// <summary>
 /// The item page's writes, each made from what its fields hold, as
 /// text, the way the page's forms were read when they were posted.
@@ -96,72 +102,29 @@ public sealed class ItemEdits(
             : Invalid("Give the date as yyyy-mm-dd.");
     }
 
-    /// <summary>
-    /// Sets the due date and time. A date or a time left as it was
-    /// shown is the item's as it is now: a page left open does not put
-    /// back a due date changed elsewhere, and the stored time is kept
-    /// exactly, fractions of a second the field cannot show included.
-    /// A shown value of null means that field was the one changed, so
-    /// it is taken as sent even if it equals what was shown. A date
-    /// emptied clears the due date; a time needs a date.
-    /// </summary>
-    public async Task<WebWriteResult> DueAsync(
+    /// <summary>Changes one due field. The write keeps the other field
+    /// as it is in the transaction, including any fractional seconds.</summary>
+    public Task<WebWriteResult> DueAsync(
         string key,
         Guid id,
-        string date,
-        string time,
-        string? dateShown,
-        string? timeShown)
+        DueField field,
+        string value)
     {
-        var current = await ItemAsync(id);
-        var dateKept = date == dateShown;
-        if (string.IsNullOrWhiteSpace(date)
-            && !(dateKept && current?.DueDate is not null))
+        if (field == DueField.Time)
         {
-            if (!dateKept && current?.DueDate is not null)
-            {
-                return await writes.ClearDueAsync(key, id);
-            }
-
-            return string.IsNullOrWhiteSpace(time)
-                ? WebWriteResult.Invalid("Give the due date as yyyy-mm-dd.")
-                : WebWriteResult.Invalid(
-                    "A time needs a date. Give the due date first.");
+            return Words.TryTime(value, out var time)
+                ? writes.UpdateDueAsync(key, id, date: null, time)
+                : Invalid("Give the time as hh:mm.");
         }
 
-        DateOnly day;
-        if (dateKept && current?.DueDate is { } stored)
+        if (string.IsNullOrWhiteSpace(value))
         {
-            day = stored;
-        }
-        else if (dateKept && current is not null)
-        {
-            // Only the time was changed, but the due date shown has
-            // been cleared since: setting the time would put it back.
-            return WebWriteResult.Invalid(
-                "The due date was cleared elsewhere. Set a date first.");
-        }
-        else if (Words.TryDate(date, out var typed) && typed is { } parsed)
-        {
-            day = parsed;
-        }
-        else
-        {
-            return WebWriteResult.Invalid("Give the due date as yyyy-mm-dd.");
+            return writes.ClearDueAsync(key, id);
         }
 
-        if (time == timeShown)
-        {
-            return await writes.RescheduleAsync(
-                key,
-                id,
-                day,
-                current?.DueTime);
-        }
-
-        return Words.TryTime(time, out var at)
-            ? await writes.RescheduleAsync(key, id, day, at)
-            : WebWriteResult.Invalid("Give the time as hh:mm.");
+        return Words.TryDate(value, out var date)
+            ? writes.UpdateDueAsync(key, id, date, time: null)
+            : Invalid("Give the due date as yyyy-mm-dd.");
     }
 
     public Task<WebWriteResult> ClearDueAsync(

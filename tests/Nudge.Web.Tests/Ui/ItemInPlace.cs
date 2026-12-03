@@ -51,9 +51,8 @@ internal sealed class ItemInPlace(WebUiHost host)
 
     /// <summary>
     /// Saves a section of an item's page as shown, with these fields
-    /// changed (a null value leaves a field out). What the page showed
-    /// of the due time and the repeat rule goes with it, as the page
-    /// keeps it.
+    /// changed (a null value leaves a field out). The due edit names
+    /// one changed field; the repeat edit also sends the shown rule.
     /// </summary>
     public Task<WebWriteResult> SubmitAsync(
         UiPage page,
@@ -64,12 +63,6 @@ internal sealed class ItemInPlace(WebUiHost host)
         var id = Guid.Parse(path["/items/".Length..]);
         var shown = page.Section(section);
         var fields = new Dictionary<string, string>(shown);
-        if (section == "due")
-        {
-            fields["dateShown"] = shown.GetValueOrDefault("date", "");
-            fields["timeShown"] = shown.GetValueOrDefault("time", "");
-        }
-
         if (section == "repeat")
         {
             fields["ruleShown"] = shown.GetValueOrDefault("rule", "");
@@ -115,13 +108,9 @@ internal sealed class ItemInPlace(WebUiHost host)
                         id,
                         Field("doNotAutoReschedule") == "true"),
                     "defer" => edits.DeferAsync(key, id, Field("deferUntil")),
-                    "due" => edits.DueAsync(
-                        key,
-                        id,
-                        Field("date"),
-                        Field("time"),
-                        Field("dateShown"),
-                        Field("timeShown")),
+                    "due" => changes.Single().Name == "time"
+                        ? edits.DueAsync(key, id, DueField.Time, Field("time"))
+                        : edits.DueAsync(key, id, DueField.Date, Field("date")),
                     "clear-due" => edits.ClearDueAsync(key, id),
                     "repeat" => edits.RepeatAsync(
                         key,

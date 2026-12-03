@@ -1685,16 +1685,16 @@ as the inbox and next actions already are (decisions of
   each keystroke. A field whose value is what the item already has
   sends nothing.
 - An edit sends only the property it changes (a PATCH with that one
-  field), so a page left open no longer overwrites a field changed
-  elsewhere. The last write of a field wins; there is no
-  concurrency token. Two writes send more than the field changed:
-  the due date and time go together, but the field not edited, if
-  it still shows what was shown, is the item's as it is now (so
-  changing only the time does not put back or clear a date changed
-  elsewhere); the field edited is sent as typed, even typed back to
-  what was shown; only emptying the date clears it; and a change of mode sends
-  the rule as the page shows it, which puts back a rule changed
-  elsewhere since the page was last drawn.
+  field). The last write of a field wins; there is no concurrency
+  token. Each due edit sends one field (the date, or the time) and
+  keeps the other as it is in the write transaction: the web UI's
+  write to `PUT /api/items/{id}/due` keeps a field it leaves out,
+  while the API's own request still replaces both. The field edited
+  is sent as typed. Only an explicit date clear removes the due
+  date, and a time on an item with no due date (cleared elsewhere
+  since the page was drawn) is refused. A mode change sends the rule
+  as the page shows it, which puts back a rule changed elsewhere
+  since the page was last drawn.
 - Saves wait their turn and are sent in the order made; none is
   dropped *. The buttons and the Undo bar's undo take their turn in
   the same queue: a click while a field is being saved waits, and
@@ -1710,9 +1710,9 @@ as the inbox and next actions already are (decisions of
   item keeps its title *.
 - The due date and time save when either changes; a time needs a
   date *, and an empty date clears the due date (the "Clear the due
-  date" button stays). A time left as shown keeps the stored time
-  exactly, as the form did. Setting the due date never touches the
-  repeat rule (the second named M1 regression test, kept).
+  date" button stays). A date change keeps the stored time exactly,
+  fractions of a second included. Setting the due date never touches
+  the repeat rule (the second named M1 regression test, kept).
 - Repeat: how often, the custom rule (on losing the focus or Enter)
   and the mode each save the rule. Nothing is sent before there is
   a rule: no choice yet, Custom with no rule typed, or Custom just
@@ -1729,9 +1729,6 @@ as the inbox and next actions already are (decisions of
   if reading it after a write failed. The browser tab's title
   follows the item (a small script, `ItemLive.razor.js`), as the
   static page sets it only once.
-- A time changed on a page whose due date has been cleared
-  elsewhere since is refused ("Set a date first"), rather than
-  putting the date back.
 - Writes made in place run off the circuit's thread (`Task.Run` in
   `InPlaceView`). SQLite does its work synchronously, so while a
   write ran the circuit took none of the page's events; typing done
@@ -1743,8 +1740,8 @@ as the inbox and next actions already are (decisions of
   item and the page go together, and the replay and idempotency
   tests of a form whose page is gone keep using it.
 - The form handlers' reading of the fields moved to `ItemEdits`,
-  which the island calls. It reads the item's due time as it is
-  now, in a scope of its own, as the posted forms did.
+  which the island calls. Due edits read the unedited field inside
+  the same transaction that applies the change.
 
 **Alternatives considered:** Saving text as it is typed, after a
 pause (more writes and undo entries, and a refusal mid-word). One
