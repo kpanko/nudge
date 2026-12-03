@@ -66,6 +66,7 @@ internal sealed class ItemInPlace(WebUiHost host)
         var fields = new Dictionary<string, string>(shown);
         if (section == "due")
         {
+            fields["dateShown"] = shown.GetValueOrDefault("date", "");
             fields["timeShown"] = shown.GetValueOrDefault("time", "");
         }
 
@@ -119,6 +120,7 @@ internal sealed class ItemInPlace(WebUiHost host)
                         id,
                         Field("date"),
                         Field("time"),
+                        Field("dateShown"),
                         Field("timeShown")),
                     "clear-due" => edits.ClearDueAsync(key, id),
                     "repeat" => edits.RepeatAsync(

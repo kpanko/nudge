@@ -295,4 +295,334 @@ public sealed class ItemDetailsTests
             await WebChangesAsync(host));
         Assert.True(await page.EvaluateAsync<bool>(Marked), "a page loaded");
     }
+
+    private static ILocator Button(
+        ILocator scope,
+        string name)
+    {
+        return scope.GetByRole(
+            AriaRole.Button,
+            new LocatorGetByRoleOptions { Name = name, Exact = true });
+    }
+
+    private static ILocator Alert(
+        IPage page,
+        string section)
+    {
+        return page.Locator($"[data-section='{section}'] [role=alert]");
+    }
+
+    /// <summary>A weekly item on Fridays, due on Friday 2 January
+    /// 2099, after the real today.</summary>
+    private static Item Weekly(string title)
+    {
+        var item = new Item(title) { State = ItemState.NextAction };
+        item.SetDue(new DateOnly(2099, 1, 2));
+        item.Repeat(
+            RecurrenceRule.Parse("FREQ=WEEKLY;BYDAY=FR"),
+            RecurrenceMode.FixedSchedule,
+            new DateOnly(2099, 1, 2));
+        return item;
+    }
+
+    // A button clicked while a field is being saved waits its turn:
+    // leaving the title for Complete saves the title, then completes.
+    [PlaywrightFact]
+    public async Task TitleEdited_ThenCompleteAtOnce_BothHappen()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = new Item("Invented errand");
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+
+        await Field(page, "title", "title").FillAsync("Invented errand, done");
+        await Button(page.Locator("main"), "Complete").ClickAsync();
+
+        await Expect(page.Locator("p.done")).ToContainTextAsync("Completed");
+        await Expect(page.Locator(".notice.in-place"))
+            .ToContainTextAsync("Done: Complete item");
+        var saved = await ItemAsync(host, item.Id);
+        Assert.Equal("Invented errand, done", saved.Title);
+        Assert.NotNull(saved.CompletedAt);
+        Assert.Equal(
+            ["Edit item", "Complete item"],
+            await WebChangesAsync(host));
+        Assert.True(await page.EvaluateAsync<bool>(Marked), "a page loaded");
+    }
+
+    // Undo clicked while a field is being saved waits its turn too,
+    // and takes back the change the bar showed when it was clicked.
+    [PlaywrightFact]
+    public async Task TitleEdited_ThenUndoAtOnce_BothHappen()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = new Item("Invented errand") { Notes = "First note." };
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+        var notice = page.Locator(".notice.in-place");
+        await Field(page, "notes", "notes").FillAsync("Second note.");
+        await Field(page, "notes", "notes").BlurAsync();
+        await Expect(notice).ToContainTextAsync("Done: Edit item");
+
+        await Field(page, "title", "title").FillAsync("Invented errand, renamed");
+        await Button(notice, "Undo").ClickAsync();
+
+        await Expect(notice).ToContainTextAsync("Undone: Undo change");
+        var saved = await ItemAsync(host, item.Id);
+        Assert.Equal("Invented errand, renamed", saved.Title);
+        Assert.Equal("First note.", saved.Notes);
+        Assert.Equal(
+            ["Edit item", "Edit item", "Undo change"],
+            await WebChangesAsync(host));
+        await Expect(Field(page, "notes", "notes")).ToHaveValueAsync("First note.");
+        await Expect(Field(page, "title", "title"))
+            .ToHaveValueAsync("Invented errand, renamed");
+    }
+
+    // Complete on the item's page works in place, with the Undo bar.
+    // The first named M1 regression test from this page: a double
+    // click moves a repeating item on by exactly one occurrence.
+    [PlaywrightFact]
+    public async Task Complete_InPlace_DoubleClickAdvancesOnce_AndUndoTakesItBack()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = Weekly("Invented watering");
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+        var notice = page.Locator(".notice.in-place");
+        var complete = page.Locator("[data-section='complete'] button");
+        await Expect(complete).ToContainTextAsync("Fri 2 Jan 2099");
+
+        await complete.DblClickAsync();
+
+        await Expect(notice).ToContainTextAsync("Done: Complete item");
+        await Expect(complete).ToContainTextAsync("Fri 9 Jan 2099");
+        // Past the double click guard, so a second completion would
+        // have been made by now.
+        await Task.Delay(1500);
+        var saved = await ItemAsync(host, item.Id);
+        Assert.Equal(new DateOnly(2099, 1, 9), saved.DueDate);
+        Assert.NotNull(saved.Recurrence);
+        Assert.Null(saved.CompletedAt);
+        Assert.Equal(["Complete item"], await WebChangesAsync(host));
+
+        await Button(notice, "Undo").ClickAsync();
+
+        await Expect(notice).ToContainTextAsync("Undone: Undo change");
+        await Expect(complete).ToContainTextAsync("Fri 2 Jan 2099");
+        Assert.Equal(
+            new DateOnly(2099, 1, 2),
+            (await ItemAsync(host, item.Id)).DueDate);
+        Assert.True(await page.EvaluateAsync<bool>(Marked), "a page loaded");
+    }
+
+    // Custom chosen with the rule as shown sends nothing; a change of
+    // mode then saves the rule as shown with it; and stopping the
+    // repeat draws the section again from the item.
+    [PlaywrightFact]
+    public async Task Repeat_ModeAfterCustom_Saves_AndStopRedrawsTheSection()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = Weekly("Invented watering");
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+        var preset = Field(page, "repeat", "preset");
+        var rule = Field(page, "repeat", "rule");
+
+        await preset.SelectOptionAsync("custom");
+        await Expect(rule).ToBeVisibleAsync();
+        await Field(page, "repeat", "mode").SelectOptionAsync("AfterCompletion");
+
+        var saved = await SavedAsync(
+            host,
+            item.Id,
+            i => i.Recurrence?.Mode == RecurrenceMode.AfterCompletion);
+        Assert.Equal(RecurrenceMode.AfterCompletion, saved.Recurrence?.Mode);
+        Assert.Equal("FREQ=WEEKLY;BYDAY=FR", saved.Recurrence?.Rule.ToString());
+        Assert.Equal(["Set repeat rule"], await WebChangesAsync(host));
+
+        await preset.SelectOptionAsync("custom");
+        await Expect(rule).ToBeVisibleAsync();
+        await Button(page.Locator("main"), "Stop repeating").ClickAsync();
+
+        await Expect(preset).ToHaveValueAsync("");
+        await Expect(rule).ToHaveValueAsync("");
+        await Expect(rule).ToBeHiddenAsync();
+        Assert.Null((await ItemAsync(host, item.Id)).Recurrence);
+        Assert.Equal(
+            ["Set repeat rule", "Stop repeating"],
+            await WebChangesAsync(host));
+    }
+
+    // A date field that reads as text (a browser without a date
+    // picker) can send a date that is not one: it is refused under
+    // its field. The browser side of Refusal_ForABadDate_IsShownOnThePage.
+    [PlaywrightFact]
+    public async Task BadDate_IsRefusedUnderItsField()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = new Item("Invented errand");
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+        var defer = Field(page, "defer", "deferUntil");
+        await defer.EvaluateAsync("e => e.type = 'text'");
+
+        await defer.FillAsync("soon");
+        await defer.BlurAsync();
+
+        await Expect(Alert(page, "defer"))
+            .ToHaveTextAsync(new System.Text.RegularExpressions.Regex(".+"));
+        await Expect(defer).ToHaveValueAsync("soon");
+        Assert.Null((await ItemAsync(host, item.Id)).DeferUntil);
+        Assert.Empty(await WebChangesAsync(host));
+    }
+
+    // The browser side of RuleTypedUnderAPreset_IsRefused_AndNothingChanges.
+    [PlaywrightFact]
+    public async Task RuleTypedUnderAPreset_IsRefusedUnderItsField()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = Weekly("Invented watering");
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+        var rule = Field(page, "repeat", "rule");
+        await page.Locator("[data-section='repeat'] summary").ClickAsync();
+
+        await rule.FillAsync("FREQ=DAILY");
+        await rule.PressAsync("Enter");
+
+        await Expect(Alert(page, "repeat")).ToContainTextAsync("Choose Custom");
+        await Expect(rule).ToHaveValueAsync("FREQ=DAILY");
+        Assert.Equal(
+            "FREQ=WEEKLY;BYDAY=FR",
+            (await ItemAsync(host, item.Id)).Recurrence?.Rule.ToString());
+        Assert.Empty(await WebChangesAsync(host));
+    }
+
+    // The browser side of MinutesTypedUnderAPreset_AreRefused.
+    [PlaywrightFact]
+    public async Task MinutesTypedUnderAPreset_AreRefusedUnderTheirField()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = new Item("Invented errand");
+        item.SetDue(new DateOnly(2099, 3, 2));
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+        await page.Locator("[data-section='add-reminder'] summary").ClickAsync();
+
+        await Field(page, "add-reminder", "offsetMinutes").FillAsync("120");
+        await Button(page.Locator("main"), "Add reminder").ClickAsync();
+
+        await Expect(Alert(page, "add-reminder"))
+            .ToContainTextAsync("Choose Custom");
+        Assert.Empty((await ItemAsync(host, item.Id)).Reminders);
+        Assert.Empty(await WebChangesAsync(host));
+    }
+
+    // What the page does with no choice of how often: a change of mode
+    // has no rule to send, so nothing is sent and nothing is refused.
+    // NoChoice_IsRefused checks ItemEdits refuses such a write.
+    [PlaywrightFact]
+    public async Task NoChoice_SendsNothing_AndShowsNoRefusal()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = new Item("Invented errand");
+        item.SetDue(new DateOnly(2099, 3, 2));
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+        var mode = Field(page, "repeat", "mode");
+
+        await mode.SelectOptionAsync("AfterCompletion");
+        await Field(page, "title", "title").FocusAsync();
+        await Task.Delay(500);
+
+        await Expect(mode).ToHaveValueAsync("AfterCompletion");
+        await Expect(Alert(page, "repeat")).ToHaveCountAsync(0);
+        Assert.Null((await ItemAsync(host, item.Id)).Recurrence);
+        Assert.Empty(await WebChangesAsync(host));
+    }
+
+    // A due time the owner does not touch is kept exactly, fractions
+    // of a second the field cannot show included.
+    [PlaywrightFact]
+    public async Task DateChanged_KeepsTheExactDueTime()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = new Item("Invented call");
+        var time = new TimeOnly(9, 30, 45, 123);
+        item.SetDue(new DateOnly(2099, 3, 2), time);
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+        await Expect(Field(page, "due", "time")).ToHaveValueAsync("09:30:45");
+
+        await Field(page, "due", "date").FillAsync("2099-03-03");
+        await Field(page, "due", "date").BlurAsync();
+
+        var saved = await SavedAsync(
+            host,
+            item.Id,
+            i => i.DueDate == new DateOnly(2099, 3, 3));
+        Assert.Equal(new DateOnly(2099, 3, 3), saved.DueDate);
+        Assert.Equal(time, saved.DueTime);
+        Assert.Equal(["Reschedule item"], await WebChangesAsync(host));
+    }
+
+    // Starting is sent only with a change of the rule, and cleared
+    // once it is saved.
+    [PlaywrightFact]
+    public async Task Starting_IsSentOnlyWithARuleChange()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = new Item("Invented chore");
+        item.SetDue(new DateOnly(2099, 3, 2));
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+        var start = Field(page, "repeat", "start");
+
+        await start.FillAsync("2099-03-10");
+        await start.BlurAsync();
+        await Task.Delay(500);
+        Assert.Empty(await WebChangesAsync(host));
+
+        await Field(page, "repeat", "preset").SelectOptionAsync("daily");
+
+        var saved = await SavedAsync(
+            host,
+            item.Id,
+            i => i.Recurrence is not null);
+        Assert.Equal("FREQ=DAILY", saved.Recurrence?.Rule.ToString());
+        Assert.Equal(new DateOnly(2099, 3, 10), saved.DueDate);
+        await Expect(start).ToHaveValueAsync("");
+        Assert.Equal(["Set repeat rule"], await WebChangesAsync(host));
+    }
 }

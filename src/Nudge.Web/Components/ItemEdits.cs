@@ -97,22 +97,26 @@ public sealed class ItemEdits(
     }
 
     /// <summary>
-    /// Sets the due date and time. A time left as it was shown keeps
-    /// the stored time exactly, fractions of a second the field cannot
-    /// show included. An empty date clears the due date; a time needs
-    /// a date.
+    /// Sets the due date and time. A date or a time left as it was
+    /// shown is the item's as it is now: a page left open does not put
+    /// back a due date changed elsewhere, and the stored time is kept
+    /// exactly, fractions of a second the field cannot show included.
+    /// A date emptied clears the due date; a time needs a date.
     /// </summary>
     public async Task<WebWriteResult> DueAsync(
         string key,
         Guid id,
         string date,
         string time,
+        string dateShown,
         string timeShown)
     {
-        if (string.IsNullOrWhiteSpace(date))
+        var current = await ItemAsync(id);
+        var dateKept = date == dateShown;
+        if (string.IsNullOrWhiteSpace(date)
+            && !(dateKept && current?.DueDate is not null))
         {
-            var current = await ItemAsync(id);
-            if (current?.DueDate is not null)
+            if (!dateKept && current?.DueDate is not null)
             {
                 return await writes.ClearDueAsync(key, id);
             }
@@ -123,23 +127,31 @@ public sealed class ItemEdits(
                     "A time needs a date. Give the due date first.");
         }
 
-        if (!Words.TryDate(date, out var day) || day is null)
+        DateOnly day;
+        if (dateKept && current?.DueDate is { } stored)
+        {
+            day = stored;
+        }
+        else if (Words.TryDate(date, out var typed) && typed is { } parsed)
+        {
+            day = parsed;
+        }
+        else
         {
             return WebWriteResult.Invalid("Give the due date as yyyy-mm-dd.");
         }
 
         if (time == timeShown)
         {
-            var current = await ItemAsync(id);
             return await writes.RescheduleAsync(
                 key,
                 id,
-                day.Value,
+                day,
                 current?.DueTime);
         }
 
-        return Words.TryTime(time, out var parsed)
-            ? await writes.RescheduleAsync(key, id, day.Value, parsed)
+        return Words.TryTime(time, out var at)
+            ? await writes.RescheduleAsync(key, id, day, at)
             : WebWriteResult.Invalid("Give the time as hh:mm.");
     }
 

@@ -158,10 +158,12 @@ public abstract class InPlaceView : ComponentBase
         return result.Error is null || result.ChangeId is not null;
     }
 
-    /// <summary>Takes back the change in the Undo bar.</summary>
-    protected Task<WebWriteResult?> UndoAsync(string key)
+    /// <summary>Takes back the change the Undo bar showed when it
+    /// was clicked.</summary>
+    protected Task<WebWriteResult?> UndoAsync(
+        string key,
+        long change)
     {
-        var change = Notice!.Id;
         return WriteAsync(() => Writes.UndoAsync(key, change));
     }
 

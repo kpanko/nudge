@@ -749,6 +749,8 @@ public sealed class UiOperationTests : IAsyncLifetime
         Assert.Equal(changes, _host.Count("Changes"));
     }
 
+    // The refusal shown under its field on the page:
+    // ItemDetailsTests.BadDate_IsRefusedUnderItsField.
     [Fact]
     public async Task Refusal_ForABadDate_IsShownOnThePage()
     {
@@ -846,6 +848,28 @@ public sealed class UiOperationTests : IAsyncLifetime
         var item = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!;
         Assert.Equal("Call the plumber today", item["title"]!.GetValue<string>());
         Assert.Equal("Changed elsewhere.", item["notes"]!.GetValue<string>());
+    }
+
+    // A page left open that changes only the due time keeps the due
+    // date changed elsewhere since it was opened.
+    [Fact]
+    public async Task StalePage_ChangingOnlyTheTime_KeepsADueDateChangedElsewhere()
+    {
+        var id = await _host.CreateItemAsync(
+            """{"title":"Call the builder","due":{"date":"2026-11-20","time":"09:00"}}""");
+        var page = await UiPage.OpenAsync(_host, $"/items/{id}");
+        await _host.ApiAsync(
+            "PUT",
+            $"/api/items/{id}/due",
+            """{"date":"2026-11-23","time":"09:00"}""");
+
+        AssertWebChange(
+            await _inPlace.SubmitAsync(page, "due", ("time", "10:30")),
+            "Reschedule item");
+
+        var due = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!["due"]!;
+        Assert.Equal("2026-11-23", due["date"]!.GetValue<string>());
+        Assert.Equal("10:30:00", due["time"]!.GetValue<string>());
     }
 
     // An empty title is refused, under the field, and the item keeps

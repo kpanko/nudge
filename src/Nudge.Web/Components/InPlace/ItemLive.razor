@@ -5,7 +5,10 @@
    when it is changed (a text field when it loses the focus, or on
    Enter in the title), with the Undo bar, and a refusal is shown
    under its field, which keeps what was typed. Saves are sent one
-   at a time, in the order they were made; none is dropped. Each
+   at a time, in the order they were made; none is dropped, and the
+   buttons and the Undo bar's undo wait their turn with them. A
+   second click of the same button just after the first is a double
+   click and is ignored. Each
    section is marked with data-section, the name its writes are
    tested by. Deleting stays a form the page posts (see ItemPage). *@
 @if (Loaded && _item is null)
@@ -35,7 +38,7 @@ else if (_item is { } item)
               data-section="complete"
               @onsubmit="() => CompleteAsync(item)">
             <input type="hidden" name="occurrence" value="@Occurrence(item)" />
-            <button type="submit" class="complete" disabled="@(!Ready)">
+            <button type="submit" class="complete" disabled="@(!Connected)">
                 Complete@(item.Recurrence is null
                     ? ""
                     : $" the occurrence of {OccurrenceWords(item)}")
@@ -157,11 +160,13 @@ else if (_item is { } item)
                    @onchange="e => SaveDueAsync(Text(e), _dueTime)"
                    aria-label="Due date"
                    disabled="@(!Connected)" />
+            @* The step before the value: the browser drops the seconds
+               of a value given while the step is still a minute. *@
             <input type="time"
+                   step="1"
                    name="time"
                    value="@_dueTime"
                    @onchange="e => SaveDueAsync(_dueDate, Text(e))"
-                   step="1"
                    aria-label="Due time"
                    disabled="@(!Connected)" />
             <span class="hint">A time needs a date. Empty to clear.</span>
@@ -172,7 +177,7 @@ else if (_item is { } item)
             <form class="inline"
                   data-section="clear-due"
                   @onsubmit="ClearDueAsync">
-                <button type="submit" disabled="@(!Ready)">
+                <button type="submit" disabled="@(!Connected)">
                     Clear the due date
                 </button>
                 <FieldError Message="@ErrorOf("clear-due")" />
@@ -187,7 +192,7 @@ else if (_item is { } item)
                 How often
                 <select name="preset"
                         @bind="_preset"
-                        @bind:after="SaveRepeatAsync"
+                        @bind:after="SavePresetAsync"
                         disabled="@(!Connected)">
                     @if (item.Recurrence is null)
                     {
@@ -243,7 +248,7 @@ else if (_item is { } item)
             <form class="inline"
                   data-section="stop-repeating"
                   @onsubmit="StopRepeatingAsync">
-                <button type="submit" disabled="@(!Ready)">Stop repeating</button>
+                <button type="submit" disabled="@(!Connected)">Stop repeating</button>
                 <FieldError Message="@ErrorOf("stop-repeating")" />
             </form>
         }
@@ -260,7 +265,7 @@ else if (_item is { } item)
                     <form class="inline"
                           data-section="@name"
                           @onsubmit="() => RemoveReminderAsync(reminder.Id)">
-                        <button type="submit" disabled="@(!Ready)">Remove</button>
+                        <button type="submit" disabled="@(!Connected)">Remove</button>
                         <FieldError Message="@ErrorOf(name)" />
                     </form>
                 </li>
@@ -292,7 +297,7 @@ else if (_item is { } item)
                            disabled="@(!Connected)" />
                 </label>
             </details>
-            <button type="submit" disabled="@(!Ready)">Add reminder</button>
+            <button type="submit" disabled="@(!Connected)">Add reminder</button>
             <span class="hint">
                 @(item.DueDate is null
                     ? "A reminder fires once the item has a due date."
@@ -314,7 +319,7 @@ else if (_item is { } item)
                     <form class="inline"
                           data-section="@name"
                           @onsubmit="() => RemoveContextAsync(context.Id)">
-                        <button type="submit" disabled="@(!Ready)">Remove</button>
+                        <button type="submit" disabled="@(!Connected)">Remove</button>
                         <FieldError Message="@ErrorOf(name)" />
                     </form>
                 </li>
@@ -334,14 +339,14 @@ else if (_item is { } item)
                         <option value="@context.Id">@context.Name</option>
                     }
                 </select>
-                <button type="submit" disabled="@(!Ready)">Add context</button>
+                <button type="submit" disabled="@(!Connected)">Add context</button>
                 <FieldError Message="@ErrorOf("add-context")" />
             </form>
         }
     </section>
 }
 
-<UndoBar Change="Notice" Ready="Ready" Undo="UndoInTurnAsync" />
+<UndoBar Change="Notice" Ready="Connected" Undo="UndoInTurnAsync" />
 
 @if (Connected)
 {
@@ -400,6 +405,10 @@ else if (_item is { } item)
         public bool Drafting { get; set; }
 
         public bool Held => Error is not null || Waiting > 0 || Drafting;
+
+        /// <summary>Until when another click of this section's button
+        /// is taken as the second click of a double click.</summary>
+        public long HeldUntil { get; set; }
     }
 
     protected override async Task LoadAsync(UiQueries queries)
@@ -449,6 +458,7 @@ else if (_item is { } item)
         "repeat",
     ];
 
+    private string _dateShown = "";
     private string _timeShown = "";
     private string _ruleShown = "";
 
@@ -481,6 +491,7 @@ else if (_item is { } item)
             case "due":
                 _dueDate = Words.Date(item.DueDate);
                 _dueTime = Words.TimeValue(item.DueTime);
+                _dateShown = _dueDate;
                 _timeShown = _dueTime;
                 break;
             case "repeat":
@@ -563,6 +574,8 @@ else if (_item is { } item)
                 finally
                 {
                     section.Waiting--;
+                    section.HeldUntil = Environment.TickCount64
+                        + HoldMilliseconds;
                     if (!section.Held && _item is { } now && Shown.Contains(name))
                     {
                         Show(now, name);
@@ -594,17 +607,69 @@ else if (_item is { } item)
     }
 
     /// <summary>The Undo bar's undo, in turn with the saves, of the
-    /// change the bar showed when it was clicked.</summary>
-    private Task<WebWriteResult?> UndoInTurnAsync(string key)
+    /// change the bar showed when it was clicked; a second click just
+    /// after is a double click, and ignored. The repeat section is
+    /// drawn again from the item afterwards.</summary>
+    private Task<WebWriteResult?> UndoInTurnAsync(
+        string key,
+        long change)
     {
-        if (Notice is not { } shown)
+        var section = SectionOf("undo");
+        if (DoubleClick(section))
         {
             return Task.FromResult<WebWriteResult?>(null);
         }
 
-        var change = shown.Id;
+        section.Waiting++;
         return InTurnAsync(
-            () => WriteAsync(() => Writes.UndoAsync(key, change)));
+            async () =>
+            {
+                try
+                {
+                    var result = await WriteAsync(
+                        () => Writes.UndoAsync(key, change));
+                    if (result is not null && Carried(result))
+                    {
+                        Redraw("repeat");
+                    }
+
+                    return result;
+                }
+                finally
+                {
+                    section.Waiting--;
+                    section.HeldUntil = Environment.TickCount64
+                        + HoldMilliseconds;
+                    StateHasChanged();
+                }
+            });
+    }
+
+    /// <summary>Whether a click on a section's button is the second
+    /// of a double click: its write still waits, or was just made.
+    /// </summary>
+    private static bool DoubleClick(Section section)
+    {
+        return section.Waiting > 0
+            || Environment.TickCount64 < section.HeldUntil;
+    }
+
+    /// <summary>Drops what a section held and shows the item's values
+    /// in it again, unless a save of it still waits.</summary>
+    private void Redraw(string name)
+    {
+        var section = SectionOf(name);
+        if (section.Waiting > 0)
+        {
+            return;
+        }
+
+        section.Drafting = false;
+        section.Error = null;
+        if (_item is { } item)
+        {
+            Show(item, name);
+        }
     }
 
     private Task SaveTitleAsync()
@@ -676,22 +741,42 @@ else if (_item is { } item)
     {
         _dueDate = date;
         _dueTime = time;
-        var shown = _timeShown;
+        var dateShown = _dateShown;
+        var timeShown = _timeShown;
         return SaveAsync(
             "due",
             item => date == Words.Date(item.DueDate)
                 && time == Words.TimeValue(item.DueTime),
-            key => Edits.DueAsync(key, Id, date, time, shown));
+            key => Edits.DueAsync(
+                key,
+                Id,
+                date,
+                time,
+                dateShown,
+                timeShown));
+    }
+
+    /// <summary>How often was changed: Custom just chosen, with the
+    /// rule left as shown, only opens the rule to be typed.</summary>
+    private Task SavePresetAsync()
+    {
+        return SaveRepeatAsync(presetChosen: true);
+    }
+
+    private Task SaveRepeatAsync()
+    {
+        return SaveRepeatAsync(presetChosen: false);
     }
 
     /// <summary>
     /// Sets the repeat rule when how often, the custom rule or the
     /// mode is changed. Nothing is sent until there is a rule to send:
-    /// with no choice yet, or Custom just chosen with no rule typed
-    /// (or the rule left as it was shown). The start, if
-    /// given, goes with it, and is cleared once it is saved.
+    /// with no choice yet, Custom with no rule typed, or Custom just
+    /// chosen with the rule as shown. A change of mode sends the rule
+    /// as shown. The start, if given, goes with it, and is cleared
+    /// once it is saved.
     /// </summary>
-    private Task SaveRepeatAsync()
+    private Task SaveRepeatAsync(bool presetChosen)
     {
         var preset = _preset;
         var rule = _rule;
@@ -702,7 +787,7 @@ else if (_item is { } item)
         section.Drafting = preset.Length == 0
             || (preset == RepeatPresets.Custom
                 && (rule.Trim().Length == 0
-                    || (rule == shown && !CustomNow())));
+                    || (presetChosen && rule == shown && !CustomNow())));
         if (section.Drafting)
         {
             return Task.CompletedTask;
@@ -732,14 +817,16 @@ else if (_item is { } item)
                 == RepeatPresets.Custom;
     }
 
-    /// <summary>A button's write: only when the buttons take clicks.
-    /// </summary>
+    /// <summary>A button's write, in turn with the saves: a click
+    /// while a field is being saved waits for it, and is not dropped.
+    /// Only a second click of the same button just after the first
+    /// (see <see cref="DoubleClick"/>) is ignored.</summary>
     private Task ActAsync(
         string name,
         Func<string, Task<WebWriteResult>> write,
         Action? done = null)
     {
-        return Ready
+        return Connected && !DoubleClick(SectionOf(name))
             ? SaveAsync(name, _ => false, write, done)
             : Task.CompletedTask;
     }
@@ -761,7 +848,8 @@ else if (_item is { } item)
     {
         return ActAsync(
             "stop-repeating",
-            key => Edits.StopRepeatingAsync(key, Id));
+            key => Edits.StopRepeatingAsync(key, Id),
+            () => Redraw("repeat"));
     }
 
     private Task AddReminderAsync()

@@ -274,6 +274,8 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
         Assert.Equal("FREQ=WEEKLY;BYDAY=MO", await RuleAsync(id));
     }
 
+    // The refusal shown under its field on the page:
+    // ItemDetailsTests.RuleTypedUnderAPreset_IsRefusedUnderItsField.
     [Fact]
     public async Task RuleTypedUnderAPreset_IsRefused_AndNothingChanges()
     {
@@ -286,6 +288,9 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
         Assert.Equal("FREQ=WEEKLY;BYDAY=FR", await RuleAsync(id));
     }
 
+    // ItemEdits refuses a repeat with no choice of how often. The page
+    // itself never sends one: ItemDetailsTests.NoChoice_SendsNothing_
+    // AndShowsNoRefusal checks what it does instead.
     [Fact]
     public async Task NoChoice_IsRefused()
     {
@@ -398,6 +403,8 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
         Assert.Equal([-45], await OffsetsAsync(id));
     }
 
+    // The refusal shown under its field on the page:
+    // ItemDetailsTests.MinutesTypedUnderAPreset_AreRefusedUnderTheirField.
     [Fact]
     public async Task MinutesTypedUnderAPreset_AreRefused()
     {
