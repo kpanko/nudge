@@ -1687,11 +1687,21 @@ as the inbox and next actions already are (decisions of
 - An edit sends only the property it changes (a PATCH with that one
   field), so a page left open no longer overwrites a field changed
   elsewhere. The last write of a field wins; there is no
-  concurrency token.
+  concurrency token. Two writes send more than the field changed:
+  the due date and time go together, but a date left as shown is
+  the item's date as it is now (so changing only the time does not
+  put back a date changed elsewhere); and a change of mode sends
+  the rule as the page shows it, which puts back a rule changed
+  elsewhere since the page was last drawn.
 - Saves wait their turn and are sent in the order made; none is
-  dropped *. The Undo bar's undo, and the buttons, take their turn
-  in the same queue. The buttons keep the 1-second hold after a
-  write; the fields do not wait.
+  dropped *. The buttons and the Undo bar's undo take their turn in
+  the same queue: a click while a field is being saved waits, and
+  is not dropped. Only a second click of the same button while its
+  write waits or within 1 second after it is ignored, as the second
+  click of a double click (a repeating item completed twice, an
+  undo undone). The Undo bar takes back the change it showed when
+  it was clicked, even if it has been drawn again since (this now
+  holds for the inbox and next actions too).
 - A refusal is shown under its field, and the field keeps what was
   typed; reading the item again leaves such a field (or one with a
   save still waiting) as it is. An empty title is refused, and the
@@ -1703,8 +1713,12 @@ as the inbox and next actions already are (decisions of
   repeat rule (the second named M1 regression test, kept).
 - Repeat: how often, the custom rule (on losing the focus or Enter)
   and the mode each save the rule. Nothing is sent before there is
-  a rule (no choice yet, or Custom with no rule typed). "Starting"
-  is kept and sent only with the next rule change *, then cleared.
+  a rule: no choice yet, Custom with no rule typed, or Custom just
+  chosen with the rule as shown (it only opens the rule to be
+  typed). A mode change then sends the rule as shown. Stopping the
+  repeat, or an undo, draws the section again from the item.
+  "Starting" is kept and sent only with the next rule change *,
+  then cleared.
 - Complete is in place, with the hold and the Undo bar *.
 - Delete stays a form the page posts, outside the island *: the
   item and the page go together, and the replay and idempotency
@@ -1723,5 +1737,9 @@ now make the same writes as the circuit does (`ItemInPlace`, from
 the fields the page was sent with), under the same names and with
 the same assertions; the notice's "Done:" text is checked through
 the change the Undo bar reads, and in the browser. Browser tests in
-`ItemDetailsTests` drive the page. Without the circuit the page
+`ItemDetailsTests` drive the page, including each refusal shown
+under its field, the queue, the double click guard and Complete.
+The time field gets its step before its value, as the browser
+drops the seconds of a value set while the step is a minute.
+Without the circuit the page
 shows the item but its fields are disabled; only Delete works.
