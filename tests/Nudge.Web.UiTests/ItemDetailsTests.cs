@@ -247,14 +247,19 @@ public sealed class ItemDetailsTests
         var page = await OpenAsync(browser, host, item);
 
         // Each fill moves the focus, which saves the field before. The
-        // title is saved twice; the second must be the one kept.
+        // title is saved twice; the second must be the one kept. The
+        // first save is held until all the edits are made.
+        host.Saves.Hold();
         await Field(page, "title", "title").FillAsync("Invented errand, first");
         await Field(page, "notes", "notes").FillAsync("Quick note.");
+        await host.Saves.ReachedAsync();
         await Field(page, "title", "title").FillAsync("Invented errand, quick");
         await Field(page, "notes", "notes").FocusAsync();
         await Field(page, "priority", "priority").SelectOptionAsync("Low");
         await Field(page, "defer", "deferUntil").FillAsync("2099-05-06");
         await Field(page, "defer", "deferUntil").BlurAsync();
+        Assert.Empty(await WebChangesAsync(host));
+        host.Saves.Release();
 
         var saved = await SavedAsync(
             host,
@@ -362,8 +367,15 @@ public sealed class ItemDetailsTests
             new BrowserTypeLaunchOptions { Headless = true });
         var page = await OpenAsync(browser, host, item);
 
+        host.Saves.Hold();
         await Field(page, "title", "title").FillAsync("Invented errand, done");
         await Button(page.Locator("main"), "Complete").ClickAsync();
+        await host.Saves.ReachedAsync();
+        // Time for the click to reach the circuit while the title is
+        // held unsaved.
+        await Task.Delay(500);
+        Assert.Empty(await WebChangesAsync(host));
+        host.Saves.Release();
 
         await Expect(page.Locator("p.done")).ToContainTextAsync("Completed");
         await Expect(page.Locator(".notice.in-place"))
@@ -394,8 +406,13 @@ public sealed class ItemDetailsTests
         await Field(page, "notes", "notes").BlurAsync();
         await Expect(notice).ToContainTextAsync("Done: Edit item");
 
+        host.Saves.Hold();
         await Field(page, "title", "title").FillAsync("Invented errand, renamed");
         await Button(notice, "Undo").ClickAsync();
+        await host.Saves.ReachedAsync();
+        await Task.Delay(500);
+        Assert.Equal(["Edit item"], await WebChangesAsync(host));
+        host.Saves.Release();
 
         await Expect(notice).ToContainTextAsync("Undone: Undo change");
         var saved = await ItemAsync(host, item.Id);
@@ -755,10 +772,18 @@ public sealed class ItemDetailsTests
         await Field(page, "add-reminder", "reminder").SelectOptionAsync("custom");
         await page.Locator("[data-section='add-reminder'] summary").ClickAsync();
         await minutes.FillAsync("-30");
+        host.Saves.Hold();
 
         await Button(page.Locator("main"), "Add reminder").ClickAsync();
-        // Filled in place, with no change event, as typing does.
+        await host.Saves.ReachedAsync();
+        // Filled in place, with no change event, as typing does,
+        // while the reminder is held unsaved.
         await minutes.FillAsync("-60");
+        // Time for the input to reach the circuit before the save
+        // goes on; nothing on the page shows that it has.
+        await Task.Delay(500);
+        Assert.Empty((await ItemAsync(host, item.Id)).Reminders);
+        host.Saves.Release();
 
         await Expect(page.Locator(".notice.in-place"))
             .ToContainTextAsync("Add reminder");

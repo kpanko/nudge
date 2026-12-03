@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Nudge.Core;
@@ -70,6 +71,8 @@ internal sealed class BrowserHost : IAsyncDisposable
                             });
                         services.AddSingleton<IStartupFilter>(
                             new SignInPage(this));
+                        services.ConfigureDbContext<NudgeDbContext>(
+                            options => options.AddInterceptors(Saves));
                     });
             });
         // Port 0: the system picks a free port as Kestrel binds, and
@@ -90,6 +93,10 @@ internal sealed class BrowserHost : IAsyncDisposable
     public string BaseAddress { get; private set; } = "";
 
     public FakeGoogle Google { get; } = new();
+
+    /// <summary>Holds a save of the app's while a test acts.
+    /// </summary>
+    public SaveGate Saves { get; } = new();
 
     /// <summary>The app's warnings and errors.</summary>
     public ServerLog Log { get; } = new();
@@ -159,6 +166,7 @@ internal sealed class BrowserHost : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        Saves.Release();
         await _app.DisposeAsync();
         Factory.Dispose();
         _certificate.Dispose();
