@@ -1,9 +1,23 @@
 # Status
 
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-03
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
+- M3.5 "Completion history", PR #25, opened on 2026-12-03, not
+  merged. https://github.com/kpanko/nudge/pull/25
+  Every `Item.Complete` appends a `Completion` row (item, occurrence
+  date, due date, completed at) in the same change; undo removes it
+  through the change log. Storage and tests only, no API or UI.
+  Core 102 and Web 909 tests passed locally (27 browser tests
+  skipped); CI not yet seen. An independent review found one bug
+  (a same-day completion after a reschedule was swallowed), fixed in
+  e1f5b25. Choices to confirm are listed in the PR and in
+  DECISIONS.md (2026-12-02), above all the extra same-day skip for
+  after-completion items. Not verified: the migration on a file
+  database or the deployed app.
+- PR #24 ("Tell the owner when a newer build is running") is open
+  and no session has tracked it yet.
 - M3.5 "Quick add with date words", PR #23, merged on 2026-12-01
   with a merge commit (160eef1) at the owner's request; CI passed at
   9b81a39. Its deploy waits for the owner's approval; any deploy
