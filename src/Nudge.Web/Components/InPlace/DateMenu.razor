@@ -1,17 +1,26 @@
 @inject TimeProvider Clock
 @inject OwnerTimeZone Zone
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
 
 @* A row's quick date control: a small button that opens a menu of
    dates. The menu is a popover, so the browser opens and closes it:
    it closes on Escape, on a tap or click outside, and on a choice,
-   and Tab moves from the button into it. *@
+   and Tab moves from the button into it. DateMenu.razor.js keeps the
+   click that closes it, and a choice's second click, from reaching
+   what is underneath. *@
 <div class="when" style="@($"anchor-name: --{_id}")">
+    @* Drawn again when clicked, so the days shown are today's even
+       on a page left open overnight. Not held after a write, so that
+       the focus can come back to it. *@
     <button type="button"
+            id="@ButtonId"
             class="when-button"
             popovertarget="@_id"
             aria-label="@($"Due date for '{Item.Title}'")"
             title="Due date"
-            disabled="@(!Ready)">
+            disabled="@(!RendererInfo.IsInteractive)"
+            @onclick="() => { }">
         <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
             <rect x="3" y="4.5" width="14" height="12" rx="2" />
             <path d="M3 8.5h14M7 3v3M13 3v3" />
@@ -25,11 +34,12 @@
          style="@($"position-anchor: --{_id}")">
         @foreach (var choice in QuickDates.For(Today()))
         {
+            var name = choice.Name;
             <button type="button"
                     popovertarget="@_id"
                     popovertargetaction="hide"
                     disabled="@(!Ready)"
-                    @onclick="() => SetAsync(choice.Date)">
+                    @onclick="() => ChooseAsync(name)">
                 <span>@choice.Name</span>
                 <span class="day">@Plain.Absolute(choice.Date, Today())</span>
             </button>
@@ -91,6 +101,8 @@
         set;
     } = default!;
 
+    private string ButtonId => _id + "-button";
+
     private DateOnly Today()
     {
         return QuickDates.Today(Clock.GetUtcNow(), Zone.Zone);
@@ -110,6 +122,14 @@
         }
     }
 
+    /// <summary>A choice by name: its day is worked out now, in the
+    /// owner's zone, not when the menu was drawn.</summary>
+    private Task ChooseAsync(string name)
+    {
+        var date = QuickDates.For(Today()).Single(c => c.Name == name).Date;
+        return SetAsync(date);
+    }
+
     private async Task PickAsync()
     {
         if (!Words.TryDate(_picked, out var date) || date is null)
@@ -121,6 +141,9 @@
         await SetAsync(date);
     }
 
+    /// <summary>Sends the write, then gives the focus back to this
+    /// row's date button, or, if the row has gone, to the next row's
+    /// (see DateMenu.razor.js).</summary>
     private async Task SetAsync(DateOnly? date)
     {
         if (!Ready)
@@ -128,6 +151,7 @@
             return;
         }
 
+        var next = await NextButtonAsync();
         var result = await Set(_key, date);
         if (result is null)
         {
@@ -138,6 +162,28 @@
         if (result.Error is null || result.ChangeId is not null)
         {
             _key = WebWrites.NewKey();
+        }
+
+        try
+        {
+            await JS.InvokeVoidAsync("nudgeDateMenu.focus", ButtonId, next);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    private async Task<string?> NextButtonAsync()
+    {
+        try
+        {
+            return await JS.InvokeAsync<string?>(
+                "nudgeDateMenu.next",
+                ButtonId);
+        }
+        catch (JSDisconnectedException)
+        {
+            return null;
         }
     }
 }

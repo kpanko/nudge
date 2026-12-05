@@ -1846,6 +1846,16 @@ trip to the item page.
   positioning where supported, centred where not, and a sheet along
   the bottom on a phone. Its choices are buttons, not an ARIA menu
   with arrow keys.
+- The popover lets the click that closes it, and a double click's
+  second click on a choice, go on to what is underneath. A small
+  script (`DateMenu.razor.js`) stops both in the capture phase:
+  the click after a pointerdown outside an open menu, and a click
+  whose count is two or more within 600 ms of a choice.
+- A choice's day is worked out when it is clicked, on the server,
+  in the owner's zone; opening the menu draws its days again. After
+  a choice the focus goes back to the row's date button (the next
+  row's if the row has gone), which is no longer held after a
+  write, so that it can take the focus.
 - Choices: Today, Tomorrow, This weekend (the coming Saturday; on a
   Saturday or Sunday, the next one), Next week (the coming Monday,
   which on a Sunday is tomorrow), Pick a date (a date field and a

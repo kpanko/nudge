@@ -428,4 +428,188 @@ public sealed class LightRowTests
             .ToContainTextAsync(Plain.Day(monday.Date, Today()));
         await Expect(row).ToHaveCountAsync(1);
     }
+
+    private static async Task<List<string>> ChangesAsync(BrowserHost host)
+    {
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<NudgeDbContext>();
+        return await db.Changes
+            .Where(c => c.Source != "seed")
+            .Select(c => c.Description)
+            .ToListAsync();
+    }
+
+    // A page left open past the owner's midnight: the menu shows, and
+    // saves, the new day, not the one it was first drawn on.
+    [PlaywrightFact]
+    public async Task Menu_UsesTheOwnersToday_WhenChosen()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(
+            NudgeWebFactory.TimeZone);
+        var midnight = TimeZoneInfo.ConvertTimeToUtc(
+            Today().AddDays(1).ToDateTime(TimeOnly.MinValue),
+            zone);
+        var clock = new FixedClock(
+            new DateTimeOffset(midnight, TimeSpan.Zero).AddMinutes(-2));
+        await using var host = await BrowserHost.StartAsync(clock);
+        var (_, parcel) = await SeedAsync(host);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, 1280);
+        var row = Row(page, Parcel);
+        var before = QuickDates.Today(clock.Now, zone);
+
+        clock.Now = clock.Now.AddMinutes(4);
+        var after = QuickDates.Today(clock.Now, zone);
+        Assert.Equal(before.AddDays(1), after);
+        await DateButton(row, Parcel).ClickAsync();
+
+        await Expect(Choice(row, "Today"))
+            .ToContainTextAsync(Plain.Absolute(after, after));
+        await Expect(Choice(row, "Tomorrow"))
+            .ToContainTextAsync(Plain.Absolute(after.AddDays(1), after));
+        await Choice(row, "Today").ClickAsync();
+        await Expect(page.Locator(".notice")).ToContainTextAsync("Reschedule");
+        Assert.Equal(after, (await ItemAsync(host, parcel)).DueDate);
+    }
+
+    // The click or tap that closes the menu, on another row's complete
+    // box or on a link, does nothing else.
+    [PlaywrightTheory]
+    [InlineData(1280)]
+    [InlineData(375)]
+    public async Task ClickThatClosesTheMenu_GoesNoFurther(int width)
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var (_, parcel) = await SeedAsync(host);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, width);
+        var ferns = Row(page, Ferns);
+        var parcelRow = Row(page, Parcel);
+        var menu = Menu(ferns);
+        var check = Named(parcelRow, $"Complete '{Parcel}'");
+        var link = parcelRow.GetByRole(
+            AriaRole.Link,
+            new LocatorGetByRoleOptions { Name = Parcel });
+        var phone = width < 600;
+
+        async Task PressAsync(ILocator target)
+        {
+            if (phone)
+            {
+                await target.TapAsync();
+            }
+            else
+            {
+                await target.ClickAsync();
+            }
+        }
+
+        foreach (var target in new[] { check, link })
+        {
+            await PressAsync(DateButton(ferns, Ferns));
+            await Expect(menu).ToBeVisibleAsync();
+            await PressAsync(target);
+            await Expect(menu).ToBeHiddenAsync();
+        }
+
+        // Time for a write or a page load to happen, had either begun.
+        await page.WaitForTimeoutAsync(1500);
+        Assert.EndsWith("/next", page.Url);
+        await Expect(parcelRow).ToHaveCountAsync(1);
+        Assert.Empty(await ChangesAsync(host));
+        Assert.Null((await ItemAsync(host, parcel)).CompletedAt);
+
+        // With the menu closed, a press is a press again.
+        await PressAsync(check);
+        await Expect(parcelRow).ToHaveCountAsync(0);
+    }
+
+    // A double click on a choice is one choice: its second click
+    // reaches nothing under the closed menu.
+    [PlaywrightFact]
+    public async Task DoubleClickOnAChoice_ChoosesOnce()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var (ferns, parcel) = await SeedAsync(host);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, 1280);
+        var row = Row(page, Parcel);
+        await DateButton(row, Parcel).ClickAsync();
+        var tomorrow = Choice(row, "Tomorrow");
+        var box = (await tomorrow.BoundingBoxAsync())!;
+
+        await tomorrow.DblClickAsync();
+
+        await Expect(page.Locator(".notice")).ToContainTextAsync("Reschedule");
+        var under = await page.EvaluateAsync<string>(
+            $"() => document.elementFromPoint({box.X + 5}, {box.Y + 5})"
+            + "?.tagName ?? ''");
+        Assert.False(string.IsNullOrEmpty(under), "nothing under the menu");
+        await page.WaitForTimeoutAsync(1500);
+        Assert.EndsWith("/next", page.Url);
+        Assert.Single(await ChangesAsync(host));
+        Assert.Equal(
+            Today().AddDays(1),
+            (await ItemAsync(host, parcel)).DueDate);
+        Assert.Null((await ItemAsync(host, ferns)).CompletedAt);
+        await Expect(page.Locator(".when-menu:popover-open"))
+            .ToHaveCountAsync(0);
+    }
+
+    // After a choice by keyboard the focus is back on the row's date
+    // button, even when the row has moved.
+    [PlaywrightFact]
+    public async Task KeyboardChoice_LeavesTheFocusOnTheRow()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        await SeedAsync(host);
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider
+                .GetRequiredService<NudgeDbContext>();
+            db.Source = "seed";
+            db.Description = "Invented data for the row test";
+            var town = await db.Contexts.SingleAsync();
+            var stamps = new Item("Buy stamps")
+            {
+                State = ItemState.NextAction,
+            };
+            stamps.AddContext(town);
+            stamps.SetDue(Today().AddDays(3));
+            db.Items.Add(stamps);
+            await db.SaveChangesAsync();
+        }
+
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, 1280);
+        var titles = page.Locator("section.group li.item > a");
+        await Expect(titles.Nth(0)).ToHaveTextAsync("Buy stamps");
+        var row = Row(page, Parcel);
+        var button = DateButton(row, Parcel);
+
+        // Today moves the parcel above the stamps.
+        await button.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await page.Keyboard.PressAsync("Tab");
+        await Expect(Choice(row, "Today")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Enter");
+
+        await Expect(page.Locator(".notice")).ToContainTextAsync("Reschedule");
+        await Expect(titles.Nth(0)).ToHaveTextAsync(Parcel);
+        await Expect(button).ToBeFocusedAsync();
+        await page.WaitForTimeoutAsync(1200);
+        await Expect(button).ToBeFocusedAsync();
+
+        // The keyboard goes on from there: Enter opens it again.
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(Menu(row)).ToBeVisibleAsync();
+    }
 }
