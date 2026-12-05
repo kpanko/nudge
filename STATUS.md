@@ -16,8 +16,17 @@
   - #31 lighter rows, round complete box, quick date menu:
     reviewed, three issues fixed (stale today, clicks through the
     menu, focus), CI passed. https://github.com/kpanko/nudge/pull/31
-  - Today view: being built, stacked on #31 (base `ux-light-rows`).
-  - Still to build: fuller Organize, item editor in a panel.
+  - #32 Today view, stacked on #31 (base `ux-light-rows`; merge
+    #31 first): reviewed, four concerns fixed, CI passed.
+    https://github.com/kpanko/nudge/pull/32
+  - Fuller Organize: stopped mid-build on 2026-12-05 when the usage
+    limit was reached. Uncommitted work, not pushed, sits in the
+    agent worktree `.claude/worktrees/agent-a95ee64cc0dc69e57`
+    (branch `ux-organize`, based on `ux-light-rows`). It touches the
+    API files (`ItemEndpoints.cs`, `Requests.cs`, `Write.cs`), which
+    the brief said to keep unchanged in meaning: check that first.
+    Resume there; not built or tested as it stands.
+  - Still to build: item editor in a panel.
   #29 and #30 conflict only in MILESTONES.md and DECISIONS.md.
   Each PR lists choices for the owner to confirm. Not verified on
   any: a real phone, browsers other than Chromium, dark mode.
