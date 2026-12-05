@@ -161,6 +161,7 @@ public static class ReminderPresets
     [
         ("at-due", 0),
         ("15-before", 15),
+        ("30-before", 30),
         ("60-before", 60),
         ("1-day-before", MinutesPerDay),
     ];

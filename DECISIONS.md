@@ -1759,3 +1759,25 @@ The time field gets its step before its value, as the browser
 drops the seconds of a value set while the step is a minute.
 Without the circuit the page
 shows the item but its fields are disabled; only Delete works.
+
+## 2026-12-05 Typing reminder minutes chooses Custom
+
+**Context:** On the item page the owner typed minutes for a reminder
+while When still showed "09:00 on the due day", pressed Add reminder,
+and was refused ("Choose Custom to use the minutes you typed"). It
+read as the app failing. The owner also asked for easy reminders at
+the due time, 30 minutes before and 1 hour before.
+
+**Decision:**
+- Typing in the minutes field sets When to Custom on the page.
+- Choosing a preset again after typing still refuses rather than
+  dropping the minutes; `ReminderPresets.Resolve` is unchanged, so
+  a write naming a preset with minutes is refused as before.
+- A "30 minutes before the due time" preset joins at the due time,
+  15 minutes, 1 hour and 1 day before. These count from the due
+  time, so they are offered only when the item has a due time; an
+  item with a due date but no time now gets a hint saying so.
+
+**Alternatives considered:** Showing the minutes field only under
+Custom (a larger change to the page); using typed minutes whatever
+When says (silently overrides a choice on screen).

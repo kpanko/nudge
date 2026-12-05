@@ -558,7 +558,38 @@ public sealed class ItemDetailsTests
         Assert.Empty(await WebChangesAsync(host));
     }
 
-    // The browser side of MinutesTypedUnderAPreset_AreRefused.
+    // Minutes count only under Custom, so typing them chooses Custom
+    // and they are saved. MinutesTypedUnderAPreset_AreRefused checks
+    // that a write naming a preset with minutes is still refused.
+    [PlaywrightFact]
+    public async Task MinutesTyped_ChooseCustom_AndAreSaved()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = new Item("Invented errand");
+        item.SetDue(new DateOnly(2099, 3, 2));
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+        await page.Locator("[data-section='add-reminder'] summary").ClickAsync();
+
+        await Field(page, "add-reminder", "offsetMinutes").FillAsync("120");
+        await Expect(Field(page, "add-reminder", "reminder"))
+            .ToHaveValueAsync("custom");
+        await Button(page.Locator("main"), "Add reminder").ClickAsync();
+
+        await Expect(page.Locator(".notice.in-place"))
+            .ToContainTextAsync("Add reminder");
+        Assert.Equal(
+            [TimeSpan.FromMinutes(120)],
+            (await ItemAsync(host, item.Id))
+                .Reminders.Select(r => r.Offset!.Value));
+        await Expect(Alert(page, "add-reminder")).ToHaveCountAsync(0);
+    }
+
+    // Minutes typed, then a preset chosen again: the minutes are not
+    // dropped silently but refused under their field.
     [PlaywrightFact]
     public async Task MinutesTypedUnderAPreset_AreRefusedUnderTheirField()
     {
@@ -573,6 +604,8 @@ public sealed class ItemDetailsTests
         await page.Locator("[data-section='add-reminder'] summary").ClickAsync();
 
         await Field(page, "add-reminder", "offsetMinutes").FillAsync("120");
+        await Field(page, "add-reminder", "reminder")
+            .SelectOptionAsync("day-0900");
         await Button(page.Locator("main"), "Add reminder").ClickAsync();
 
         await Expect(Alert(page, "add-reminder"))

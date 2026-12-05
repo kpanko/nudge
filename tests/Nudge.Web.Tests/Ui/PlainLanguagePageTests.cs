@@ -335,6 +335,10 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
         "day-before-1800",
         -1200,
         "20 hours before the due time (Thu 19 Nov 18:00)")]
+    [InlineData(
+        "30-before",
+        -30,
+        "30 minutes before the due time (Fri 20 Nov 13:30)")]
     [InlineData("60-before", -60, "1 hour before the due time (Fri 20 Nov 13:00)")]
     public async Task ReminderPreset_WithADueTime_CountsFromIt(
         string preset,
