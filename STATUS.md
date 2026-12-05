@@ -9,7 +9,10 @@
   Before that, main (with #24) was merged into the branch (57b3aab):
   the one conflict, in `App.razor`, kept both `<script>` lines.
   At 57b3aab locally: Core 102, Web 918, browser 47 passed; CI
-  passed. The CodeRabbit "AI-generated" marker in 7ea1293's message
+  passed. Deployed: on 2026-12-05 `/healthz` answered version
+  0.1.119, commit 5942b99, and pages load both `ItemLive` and
+  `version-check.js`. The item page itself was not tried on the
+  deployed app. The CodeRabbit "AI-generated" marker in 7ea1293's message
   stays in history (merge commit chosen). All M3.5 tasks are now
   ticked; the acceptance criteria are the owner's to tick after
   daily use, so M3.5 stays `in-progress`.
