@@ -54,3 +54,6 @@ Warnings are errors. Run `dotnet test` before committing.
 - The named regression tests in MILESTONES.md M1 (complete once
   advances once; setting a due date keeps the repeat rule) must
   never be weakened or removed.
+- Do not hard-wrap text written to GitHub (PR descriptions, issues,
+  comments, review replies): one line per paragraph or bullet.
+  The 80-column preference is for code and files in the repository.
