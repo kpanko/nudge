@@ -1,0 +1,15 @@
+@* Shown when a newer build is running than the one this page was
+   loaded from (version-check.js), so the owner knows to reload. It
+   is data-permanent, so enhanced navigation keeps the version the
+   page loaded with, and the notice once it shows. *@
+<div id="update-notice"
+     class="connection update"
+     data-permanent
+     data-version="@AppVersion.Current.Number"
+     data-commit="@AppVersion.Current.Commit"
+     hidden>
+    <p>
+        A newer version of Nudge is running.
+        <button type="button" onclick="location.reload()">Reload</button>
+    </p>
+</div>

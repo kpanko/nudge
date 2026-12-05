@@ -1,14 +1,50 @@
 # Status
 
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-05
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
+- M3.5 "Item details edited in place", PR #26, open, not merged
+  (branch `claude/software-manager-start-913afc`).
+  https://github.com/kpanko/nudge/pull/26
+  The item page is a static shell around an Interactive Server
+  island (`ItemLive`) that saves each field on its own (selects,
+  dates and checkbox on change; title on blur or Enter; notes on
+  blur), sending only the changed field, through `WebWrites`, with
+  one Undo bar entry per save. Saves, buttons and Undo wait in one
+  queue. Delete stays a posted form. The PR ticks the task in
+  MILESTONES.md, which leaves no open M3.5 task; the acceptance
+  criteria are still the owner's to tick after daily use.
+  Seven choices to confirm are in the PR and in DECISIONS.md
+  (2026-12-03), plus one known exception: changing the repeat Mode
+  sends the page's shown rule, so a stale page can put back a rule
+  changed elsewhere.
+  The posted-form tests of the page were ported to drive the same
+  edits; the PR has an old-to-new table. Both named M1 tests keep
+  their assertions word for word. An independent review found two
+  bugs (a button or Undo click during a save was dropped; a Mode
+  change after picking Custom was dropped) and four refusal tests
+  that no longer checked the page; all fixed in 99246d1, with a
+  browser test for each refusal. Locally 1057 of 1057 passed with
+  browser tests (Core 102, Web 913, UiTests 42).
+  CodeRabbit then left 10 comments and 5 follow-ups; all are fixed
+  (93ea44b, 7d276e4) and the threads answered. CodeRabbit's own
+  autofix pushed 7ea1293, merged in 9d16ce4; its commit message
+  carries a CodeRabbit "AI-generated" marker that only a force-push
+  or a squash merge removes: the owner's call when merging. 7d276e4
+  also runs every in-place write (inbox and next actions too) off
+  the circuit's thread, because SQLite blocks it and typing made
+  during a save was lost; an independent review found that safe
+  (each write and read opens its own scope). Locally at 9d16ce4:
+  Core 102, Web 917, browser 47 passed (one browser test needed a
+  rerun). Not tested: a failed fresh read before a repeat save.
+  Not verified: a phone, the deployed app.
 - M3.5 "Completion history", PR #25, merged on 2026-12-03 with a
   merge commit (e58d47e) at the owner's request. CI passed on the PR
-  and CodeRabbit had no actionable comments. Its deploy waits for
-  the owner's approval, like #23's; the migration `CompletionHistory`
-  runs at startup on the deployed database. Not yet seen deployed.
+  and CodeRabbit had no actionable comments. Deployed: on
+  2026-12-03 `/healthz` answered version 0.1.109, commit e58d47e,
+  so the `CompletionHistory` migration ran on the deployed
+  database and the app started. The app itself was not looked at.
   https://github.com/kpanko/nudge/pull/25
   Every `Item.Complete` appends a `Completion` row (item, occurrence
   date, due date, completed at) in the same change; undo removes it
@@ -20,13 +56,42 @@
   DECISIONS.md (2026-12-02), above all the extra same-day skip for
   after-completion items. Not verified: the migration on a file
   database or the deployed app.
-- PR #24 ("Tell the owner when a newer build is running") is open
-  and no session has tracked it yet.
+- PR #24 ("Tell the owner when a newer build is running"), merged
+  on 2026-12-05 with a merge commit (7883999) at the owner's
+  request, after a review that day; no new commits pushed.
+  CI on 7883999: tests and the deploy job passed. `/healthz` on the
+  deployed app was not checked (this session's network blocks
+  fly.dev), and the notice was not seen on the deployed app.
+  https://github.com/kpanko/nudge/pull/24
+  A hidden, `data-permanent` bar (`UpdateNotice.razor`) holds the
+  version and commit the page loaded with; `version-check.js` asks
+  `/healthz` when the tab becomes visible and every 5 minutes while
+  visible (10 s abort), and shows "A newer version of Nudge is
+  running." with Reload when they differ. Web only, no server change.
+  Checked on 2026-12-05, on the PR merged with today's main (it is 7
+  commits behind; merges cleanly): build clean, AppVersionTests 9/9;
+  in Chromium against a local run, with `/healthz` faked: hidden for
+  the same build, shown for another, Reload clears it, and a
+  stalled request blocks checks only until the 10 s abort. CI passed
+  at b29eac9. Full test suite not run on the merge.
+  Notes for the owner:
+  - CodeRabbit's one finding (a stalled request stopped all later
+    checks) is fixed in b29eac9, but the thread was never answered
+    or resolved.
+  - It conflicts with PR #26 in `App.razor` only: both add a
+    `<script>` line; keep both.
+  - The bar sits where the reconnect bar does; if both show they
+    overlap. After a deploy the circuit drops anyway, so pages that
+    update in place usually show "Could not reconnect" first.
+  - The PR body ends with CodeRabbit's release-notes block.
+- PR #26: after the 2026-12-03 status update, fb1ddcc (a browser
+  test holds the reminder save while typing) was pushed and one
+  more CodeRabbit thread answered (a 500 ms wait kept, no test hook
+  in production code).
 - M3.5 "Quick add with date words", PR #23, merged on 2026-12-01
   with a merge commit (160eef1) at the owner's request; CI passed at
-  9b81a39. Its deploy waits for the owner's approval; any deploy
-  run on main from 160eef1 on carries it. Not yet seen on the
-  deployed app. https://github.com/kpanko/nudge/pull/23
+  9b81a39. Deployed (the 2026-12-03 deploy of e58d47e carries
+  it); not yet tried on the deployed app. https://github.com/kpanko/nudge/pull/23
   It supersedes PR #19, closed unmerged on 2026-12-01 with a
   comment pointing to #23: `CapturePhrase` and its tests are carried
   over, `capture.js` is replaced by `CaptureBox.razor` and
@@ -354,12 +419,12 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-0. Approve the deploy that carries PR #23 and PR #25, check
-   `/healthz` and that the app starts after the `CompletionHistory`
-   migration, and confirm #25's choices (DECISIONS.md, 2026-12-02).
-   The one M3.5 task left is item details edited in place; the
+0. Review and merge PR #26 (item details edited in place) and
+   confirm its choices (DECISIONS.md, 2026-12-03); it deploys on
+   merge. Confirm #25's choices (DECISIONS.md, 2026-12-02). The
    completion history could later back undo-last-completion and
-   simple stats (not yet tasks). Look at PR #24.
+   simple stats (not yet tasks). PR #24 is merged: #26
+   now conflicts in `App.razor`; keep both `<script>` lines.
 0b. M3.5: PR #20 and PR #21 (the version stamp) are deployed; the
    owner starts using the inbox and next actions; after a few days
    decide whether the Todoist import (M4) comes next, or the next
