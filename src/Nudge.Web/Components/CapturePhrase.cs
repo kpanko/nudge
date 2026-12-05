@@ -35,8 +35,9 @@ public sealed record CapturedText(
 /// </remarks>
 public static class CapturePhrase
 {
-    /// <summary>The hidden field of a posted capture: the opening
-    /// words the owner said are not a date, or empty.</summary>
+    /// <summary>The hidden field of a posted capture: the date words
+    /// the owner said are not a date, after <see cref="EndMark"/> if
+    /// they are at the end, or empty.</summary>
     public const string PlainField = "plainTitle";
 
     private const string Days =
@@ -90,22 +91,43 @@ public static class CapturePhrase
     public const string PendingWords =
         Phrase + "(?=" + Gap + "(?![\\s\\S]))";
 
+    /// <summary>Words that, just before date words at the end, may
+    /// make them part of a longer date phrase.</summary>
+    private const string Connectors =
+        "after|before|other|and|or|every|next|this|last|until|by|from"
+        + "|to|of|weeks?|days?|months?|years?";
+
+    /// <summary>Words that, just before a weekday at the end, make it
+    /// part of a holiday's name.</summary>
+    private const string Holidays =
+        "black|cyber|good|giving|super|palm|ash|easter|holy";
+
+    /// <summary>The mark before the words of a dismissal at the end;
+    /// a dismissal at the start is the words alone. Kept in the
+    /// script, CaptureBox.razor.js, as well.</summary>
+    public const string EndMark = "end:";
+
     /// <summary>Date words at the end, in the group <c>words</c>: after
     /// a title, a gap, and followed by nothing but spaces and tabs.
     /// At the end, a weekday may also be "on friday". Matched as
     /// <see cref="Words"/> is, and only when it finds nothing. The
     /// match ends with the words, and starts with the last word of
     /// the title, which has a character of a title in it
-    /// (<see cref="TitleStart"/>), and is not one that would make the
-    /// words part of a longer phrase: "every", or "on", "week on" or
-    /// "weeks on" before a weekday. So "every friday" alone, or "every week
-    /// on friday", is never read as "friday" with a title of the rest.
-    /// The first match is the longest: "pay rent every 2 weeks on
-    /// friday" reads all five words.</summary>
+    /// (<see cref="TitleStart"/>). That word is not one that could
+    /// make the words the tail of a longer date phrase
+    /// (<see cref="Connectors"/>, a number, or "on" before a
+    /// weekday), so "every other friday" or "the day after tomorrow"
+    /// stays a title, and "every friday" alone is not "friday" titled
+    /// "every". Nor is a lone weekday read after a word that makes it
+    /// a holiday (<see cref="Holidays"/>): "shop black friday". The
+    /// first match is the longest: "pay rent every 2 weeks on friday"
+    /// reads all five words.</summary>
     public const string EndWords =
         "(?:^|[ \\t])"
-        + "(?!every" + Gap
-        + "|(?:weeks?" + Gap + ")?on" + Gap + "(?:" + Days + "))"
+        + "(?!(?:" + Connectors + "|[0-9]+|on(?=" + Gap
+        + "(?:" + Days + ")))" + Gap
+        + "|(?:" + Holidays + ")" + Gap + "(?:" + Days + ")"
+        + "(?=" + End + "))"
         + "(?=[^ \\t]*" + TitleStart + ")[^ \\t]+"
         + Gap
         + "(?<words>" + Body + "|on" + Gap + "(?:" + Days + "))"
@@ -167,51 +189,69 @@ public static class CapturePhrase
     }
 
     /// <summary>Whether <paramref name="dismissed"/>, the date words
-    /// the owner said are not a date, are still at the start or the
-    /// end of the text as whole words: at the start, followed by the
-    /// end, a space or a tab; at the end, after a space or a tab, and
-    /// followed by nothing but spaces and tabs. Once they are not, the
-    /// dismissal is over; "every week" dismissed does not cover
-    /// "every weekday", nor "day" cover "call mom today".</summary>
+    /// the owner said are not a date, are still at their end of the
+    /// text as whole words: words at the start (as they are), followed
+    /// by the end, a space or a tab; words at the end (after
+    /// <see cref="EndMark"/>), after a space or a tab, and followed by
+    /// nothing but spaces and tabs. Once they are not, the dismissal
+    /// is over; "every week" dismissed does not cover "every weekday",
+    /// nor "day" cover "call mom today".</summary>
     public static bool StillDismissed(
+        string text,
+        string? dismissed)
+    {
+        return Dismissal(text, dismissed) is not null;
+    }
+
+    /// <summary>The end whose words are still dismissed: false for
+    /// the start, true for the end, or null if none is.</summary>
+    private static bool? Dismissal(
         string text,
         string? dismissed)
     {
         if (dismissed is null)
         {
-            return false;
+            return null;
         }
 
-        var words = AsciiLower(Trim(dismissed));
+        var atEnd = dismissed.StartsWith(EndMark, StringComparison.Ordinal);
+        var words = AsciiLower(
+            Trim(atEnd ? dismissed[EndMark.Length..] : dismissed));
         var start = AsciiLower(text.TrimStart(Blanks));
         if (words.Length == 0)
         {
-            return false;
+            return null;
         }
 
-        if (start.StartsWith(words, StringComparison.Ordinal)
+        if (!atEnd
+            && start.StartsWith(words, StringComparison.Ordinal)
             && (start.Length == words.Length
                 || start[words.Length] is ' ' or '\t'))
         {
-            return true;
+            return false;
         }
 
         var all = start.TrimEnd(Blanks);
-        return all.Length > words.Length
+        var still = atEnd
+            && all.Length > words.Length
             && all.EndsWith(words, StringComparison.Ordinal)
             && all[all.Length - words.Length - 1] is ' ' or '\t';
+        return still ? true : null;
     }
 
-    /// <summary>Reads a trimmed captured line, as a plain title if its
-    /// date words were dismissed.</summary>
+    /// <summary>Reads a trimmed captured line, leaving out the end
+    /// whose date words were dismissed.</summary>
     public static CapturedText Read(
         string text,
         DateOnly today,
         string? dismissed)
     {
-        return StillDismissed(text, dismissed)
-            ? CapturedText.Plain(text)
-            : Read(text, today);
+        var atEnd = Dismissal(text, dismissed);
+        return Read(
+            text,
+            today,
+            atEnd != false,
+            atEnd != true);
     }
 
     /// <summary>Reads a trimmed captured line.</summary>
@@ -219,9 +259,18 @@ public static class CapturePhrase
         string text,
         DateOnly today)
     {
+        return Read(text, today, true, true);
+    }
+
+    private static CapturedText Read(
+        string text,
+        DateOnly today,
+        bool start,
+        bool end)
+    {
         var lowered = AsciiLower(text);
         var opening = Opening.Match(lowered);
-        if (opening.Success)
+        if (start && opening.Success)
         {
             return Parse(
                 opening.Value,
@@ -230,7 +279,7 @@ public static class CapturePhrase
         }
 
         var closing = Closing.Match(lowered).Groups["words"];
-        return closing.Success
+        return end && closing.Success
             ? Parse(closing.Value, Trim(text[..closing.Index]), today)
             : CapturedText.Plain(text);
     }

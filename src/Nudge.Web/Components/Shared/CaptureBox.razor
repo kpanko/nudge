@@ -42,8 +42,8 @@
     [Parameter]
     public EventCallback<string> ValueChanged { get; set; }
 
-    /// <summary>The date words the owner said are not a date, or
-    /// null.</summary>
+    /// <summary>The date words the owner said are not a date, after
+    /// CapturePhrase.EndMark if they are at the end, or null.</summary>
     [Parameter]
     public string? Dismissed { get; set; }
 

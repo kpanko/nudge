@@ -132,6 +132,32 @@ public sealed class CaptureHighlightTests
         // The dismissal went with the text it was sent with.
         await field.PressSequentiallyAsync("call mom tomorrow");
         await Expect(date).ToHaveTextAsync("tomorrow");
+
+        // A dismissal covers its own end only: words typed at the
+        // other end are still read.
+        await field.FillAsync("");
+        await field.PressSequentiallyAsync("Plan for sunday");
+        await field.PressAsync("Backspace");
+        await Expect(date).ToHaveCountAsync(0);
+        await field.PressAsync("Home");
+        await field.PressSequentiallyAsync("tomorrow ");
+        await Expect(date).ToHaveTextAsync("tomorrow");
+        await field.PressAsync("Enter");
+        await Expect(field).ToHaveValueAsync("");
+        var atStart = await ItemAsync(host, "Plan for sunday");
+        Assert.NotNull(atStart.DueDate);
+        Assert.Null(atStart.Recurrence);
+
+        await field.PressSequentiallyAsync("friday ");
+        await field.PressAsync("Backspace");
+        await Expect(pending).ToHaveCountAsync(0);
+        await field.PressSequentiallyAsync("dinner tomorrow");
+        await Expect(date).ToHaveTextAsync("tomorrow");
+        await field.PressAsync("Enter");
+        await Expect(field).ToHaveValueAsync("");
+        var atEnd = await ItemAsync(host, "friday dinner");
+        Assert.Equal(atStart.DueDate, atEnd.DueDate);
+        Assert.Null(atEnd.Recurrence);
     }
 
     [PlaywrightFact]
@@ -236,6 +262,12 @@ public sealed class CaptureHighlightTests
             ("friday \uFEFF", null, null),
             ("friday \u00A0buy", null, null),
             ("every wee\u212A buy", null, null),
+            ("call mom every wee\u212A", null, null),
+            ("call mom every other friday", null, null),
+            ("call mom the day after tomorrow", null, null),
+            ("pay every 3 weeks friday", null, null),
+            ("Shop Black Friday", null, null),
+            ("Plan for Monday", "Monday", null),
             ("eat a snack every friday", "every friday", null),
             ("pay every week on Friday \t", "every week on Friday", null),
             ("call Mom on Friday", "on Friday", null),

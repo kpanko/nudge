@@ -1844,20 +1844,35 @@ tomorrow" were saved whole as titles, silently (#28, item 6).
   ("pay every 2 weeks on friday" reads all five words).
 - A line of date words alone stays a plain title, as before. The
   title's last word must hold a character of a title (as the start
-  rule's `TitleStart`), and must not make the words part of a longer
-  phrase: "every" before them, or "on", "week on" or "weeks on"
-  before a weekday. So "every friday" is not "friday" titled
-  "every", nor "every week on friday" read as "friday".
-- An ordinary title that ends in a day word ("Plan for Monday") is
-  read as a date, as Todoist reads it, with the title "Plan for".
-  The highlight shows it as it is typed, and a backspace keeps it
-  as text. To confirm with the owner.
+  rule's `TitleStart`).
+- Words at the end are not read when the word just before them
+  could make them the tail of a longer date phrase: after, before,
+  other, and, or, every, next, this, last, until, by, from, to, of,
+  week(s), day(s), month(s), year(s), any number, or "on" before a
+  weekday. The whole line then stays the title, as before. So
+  "call mom the day after tomorrow", "call mom every other friday",
+  "x every monday and friday", "pay every 3 weeks friday" and
+  "every friday" alone are plain titles.
+- A bare weekday at the end (no "every", no "on") is not read after
+  black, cyber, good, giving, super, palm, ash, easter or holy, so
+  "Shop Black Friday" and "Good Friday" keep their names.
+- Other titles that end in a day word ("Plan for Monday") are read
+  as a date, as Todoist reads them, with the title "Plan for". The
+  highlight shows it as it is typed, and a backspace keeps it as
+  text. To confirm with the owner.
 - Dismissing works as at the start: a backspace right after the
   words (spaces between allowed) keeps them as text. A dismissal
-  lasts while the words are still at the start or the end as whole
-  words; at the end, after a space or tab and followed by nothing
-  but spaces and tabs. "day" dismissed does not cover "call mom
-  today".
+  remembers its end: words at the start are kept as they are, words
+  at the end after the mark `end:` (`CapturePhrase.EndMark`), in
+  the same field and attribute as before. It covers only its own
+  end, and lasts while the words are still there as whole words; at
+  the end, after a space or tab and followed by nothing but spaces
+  and tabs. "day" dismissed does not cover "call mom today". Words
+  at the other end are still read, on the page and by the server:
+  "monday" dismissed in "Plan for monday", then "tomorrow " typed
+  at the start, is due tomorrow. Only one dismissal is kept: while
+  one holds, a backspace goes through as typed, and the status line
+  drops its backspace hint.
 - Words at the end are read at once: there is no pending state, as
   the title is already there.
 

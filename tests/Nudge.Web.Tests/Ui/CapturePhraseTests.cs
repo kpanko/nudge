@@ -214,6 +214,19 @@ public sealed class CapturePhraseTests : IAsyncLifetime
     [InlineData("call mom-friday")]
     [InlineData("\u00A0 friday")]
     [InlineData("\uFEFF friday")]
+    // The tail of a longer date phrase is not read at the end.
+    [InlineData("call mom the day after tomorrow")]
+    [InlineData("call mom every other friday")]
+    [InlineData("x every monday and friday")]
+    [InlineData("pay every 3 weeks friday")]
+    [InlineData("call mom next friday")]
+    [InlineData("pay 3 friday")]
+    [InlineData("pay rent by friday")]
+    // Nor is a weekday that ends a holiday's name.
+    [InlineData("Shop Black Friday")]
+    [InlineData("Prep for Cyber Monday")]
+    [InlineData("Good Friday")]
+    [InlineData("call mom easter sunday")]
     [InlineData("")]
     public void AnythingElse_IsAPlainTitle(string text)
     {
@@ -290,7 +303,10 @@ public sealed class CapturePhraseTests : IAsyncLifetime
     [InlineData("call mom \u0085 friday", null)]
     [InlineData("\u0085 friday", null)]
     [InlineData("\uFEFF friday", null)]
-    [InlineData("call mom wee\u212A", null)]
+    [InlineData("call mom every wee\u212A", null)]
+    [InlineData("call mom every other friday", null)]
+    [InlineData("Shop Black Friday", null)]
+    [InlineData("shop black every friday", "every friday")]
     [InlineData("every friday ", null)]
     [InlineData("every friday", null)]
     [InlineData("tomorrow   ", null)]
@@ -363,14 +379,20 @@ public sealed class CapturePhraseTests : IAsyncLifetime
     [InlineData("friday night dinner", "", false)]
     [InlineData("friday night dinner", null, false)]
     [InlineData("friday night dinner", "  ", false)]
-    [InlineData("plan for friday", "friday", true)]
-    [InlineData("plan for Friday \t", "friday", true)]
-    [InlineData("call mom every week", "every week", true)]
-    [InlineData("call mom every weekday", "every week", false)]
-    [InlineData("call mom today", "day", false)]
-    [InlineData("plan for friday dinner", "friday", false)]
     [InlineData("friday", "friday", true)]
-    public void StillDismissed_WhileTheTextStartsWithTheWords(
+    [InlineData("plan for friday", "end:friday", true)]
+    [InlineData("plan for Friday \t", "end:friday", true)]
+    [InlineData("call mom every week", "end:every week", true)]
+    [InlineData("call mom every weekday", "end:every week", false)]
+    [InlineData("call mom today", "end:day", false)]
+    [InlineData("plan for friday dinner", "end:friday", false)]
+    [InlineData("end:friday", "end:friday", false)]
+    // A dismissal covers its own end only.
+    [InlineData("plan for friday", "friday", false)]
+    [InlineData("friday night dinner", "end:friday", false)]
+    [InlineData("friday", "end:friday", false)]
+    [InlineData("tomorrow plan for monday", "end:monday", true)]
+    public void StillDismissed_WhileTheWordsAreAtTheirEnd(
         string text,
         string? dismissed,
         bool still)
@@ -391,10 +413,29 @@ public sealed class CapturePhraseTests : IAsyncLifetime
     [Fact]
     public void Read_WithTheEndWordsDismissed_IsAPlainTitle()
     {
-        var read = CapturePhrase.Read("Plan for Monday", Today, "Monday");
+        var read = CapturePhrase.Read(
+            "Plan for Monday",
+            Today,
+            "end:Monday");
 
         Assert.Equal("Plan for Monday", read.Title);
         Assert.Null(read.Due);
+        Assert.Null(read.Repeat);
+    }
+
+    // A dismissal at one end does not hide words at the other.
+    [Theory]
+    [InlineData("tomorrow Plan for monday", "end:monday", "Plan for monday")]
+    [InlineData("friday dinner tomorrow", "friday", "friday dinner")]
+    public void Read_WithOneEndDismissed_ReadsTheOther(
+        string text,
+        string dismissed,
+        string title)
+    {
+        var read = CapturePhrase.Read(text, Today, dismissed);
+
+        Assert.Equal(title, read.Title);
+        Assert.Equal(new DateOnly(2026, 11, 24), read.Due!.Date);
         Assert.Null(read.Repeat);
     }
 
