@@ -59,6 +59,9 @@
 - PR #24 ("Tell the owner when a newer build is running"), merged
   on 2026-12-05 with a merge commit (7883999) at the owner's
   request, after a review that day; no new commits pushed.
+  CI on 7883999: tests and the deploy job passed. `/healthz` on the
+  deployed app was not checked (this session's network blocks
+  fly.dev), and the notice was not seen on the deployed app.
   https://github.com/kpanko/nudge/pull/24
   A hidden, `data-permanent` bar (`UpdateNotice.razor`) holds the
   version and commit the page loaded with; `version-check.js` asks
