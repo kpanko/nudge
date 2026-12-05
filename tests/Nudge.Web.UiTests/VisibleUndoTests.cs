@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Nudge.Core;
@@ -77,7 +78,11 @@ public sealed class VisibleUndoTests
         await last.ScrollIntoViewIfNeededAsync();
         await row.GetByRole(
                 AriaRole.Button,
-                new LocatorGetByRoleOptions { Name = "Complete" })
+                new LocatorGetByRoleOptions
+                {
+                    Name = $"Complete '{title}'",
+                    Exact = true,
+                })
             .ClickAsync();
         var notice = page.Locator(".notice");
         await Expect(notice).ToContainTextAsync("Complete item");
@@ -107,7 +112,10 @@ public sealed class VisibleUndoTests
         await page.Locator("li.item").Last
             .GetByRole(
                 AriaRole.Button,
-                new LocatorGetByRoleOptions { Name = "Complete" })
+                new LocatorGetByRoleOptions
+                {
+                    NameRegex = new Regex("^Complete '"),
+                })
             .ClickAsync(new LocatorClickOptions { Trial = true });
 
         await undo.ClickAsync();

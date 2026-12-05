@@ -1,0 +1,143 @@
+@inject TimeProvider Clock
+@inject OwnerTimeZone Zone
+
+@* A row's quick date control: a small button that opens a menu of
+   dates. The menu is a popover, so the browser opens and closes it:
+   it closes on Escape, on a tap or click outside, and on a choice,
+   and Tab moves from the button into it. *@
+<div class="when" style="@($"anchor-name: --{_id}")">
+    <button type="button"
+            class="when-button"
+            popovertarget="@_id"
+            aria-label="@($"Due date for '{Item.Title}'")"
+            title="Due date"
+            disabled="@(!Ready)">
+        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+            <rect x="3" y="4.5" width="14" height="12" rx="2" />
+            <path d="M3 8.5h14M7 3v3M13 3v3" />
+        </svg>
+    </button>
+    <div id="@_id"
+         popover
+         class="when-menu"
+         role="group"
+         aria-label="@($"Due date for '{Item.Title}'")"
+         style="@($"position-anchor: --{_id}")">
+        @foreach (var choice in QuickDates.For(Today()))
+        {
+            <button type="button"
+                    popovertarget="@_id"
+                    popovertargetaction="hide"
+                    disabled="@(!Ready)"
+                    @onclick="() => SetAsync(choice.Date)">
+                <span>@choice.Name</span>
+                <span class="day">@Plain.Absolute(choice.Date, Today())</span>
+            </button>
+        }
+        <div class="pick">
+            <label>
+                Pick a date
+                <input type="date"
+                       value="@_picked"
+                       @onchange="e => _picked = e.Value?.ToString() ?? string.Empty" />
+            </label>
+            <button type="button"
+                    popovertarget="@_id"
+                    popovertargetaction="hide"
+                    disabled="@(!Ready)"
+                    @onclick="PickAsync">
+                Set
+            </button>
+        </div>
+        @if (Item.DueDate is not null && Item.Recurrence is null)
+        {
+            <button type="button"
+                    popovertarget="@_id"
+                    popovertargetaction="hide"
+                    disabled="@(!Ready)"
+                    @onclick="() => SetAsync(null)">
+                Clear
+            </button>
+        }
+    </div>
+    @if (_error is not null)
+    {
+        <p class="error" role="alert">@_error</p>
+    }
+</div>
+
+@code {
+    /// <summary>The menu's id, the component's own: an item under two
+    /// contexts is listed twice on a page.</summary>
+    private readonly string _id = "when-" + Guid.NewGuid().ToString("N");
+
+    private string _key = WebWrites.NewKey();
+    private (Guid, DateOnly?, TimeOnly?)? _shown;
+    private string _picked = "";
+    private string? _error;
+
+    [Parameter, EditorRequired]
+    public Nudge.Core.Item Item { get; set; } = default!;
+
+    [Parameter]
+    public bool Ready { get; set; }
+
+    /// <summary>The write, given its key and the date, or null to
+    /// clear it; see <see cref="QuickDates.SetAsync"/>.</summary>
+    [Parameter, EditorRequired]
+    public Func<string, DateOnly?, Task<WebWriteResult?>> Set
+    {
+        get;
+        set;
+    } = default!;
+
+    private DateOnly Today()
+    {
+        return QuickDates.Today(Clock.GetUtcNow(), Zone.Zone);
+    }
+
+    /// <summary>A new due date, from here or elsewhere, gets a new key
+    /// and loses the last refusal.</summary>
+    protected override void OnParametersSet()
+    {
+        var shown = (Item.Id, Item.DueDate, Item.DueTime);
+        if (_shown != shown)
+        {
+            _shown = shown;
+            _key = WebWrites.NewKey();
+            _picked = Words.Date(Item.DueDate);
+            _error = null;
+        }
+    }
+
+    private async Task PickAsync()
+    {
+        if (!Words.TryDate(_picked, out var date) || date is null)
+        {
+            _error = "Pick a date first.";
+            return;
+        }
+
+        await SetAsync(date);
+    }
+
+    private async Task SetAsync(DateOnly? date)
+    {
+        if (!Ready)
+        {
+            return;
+        }
+
+        var result = await Set(_key, date);
+        if (result is null)
+        {
+            return;
+        }
+
+        _error = result.Error;
+        if (result.Error is null || result.ChangeId is not null)
+        {
+            _key = WebWrites.NewKey();
+        }
+    }
+}

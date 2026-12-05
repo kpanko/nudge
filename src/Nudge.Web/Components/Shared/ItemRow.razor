@@ -1,16 +1,20 @@
 @inject WebWrites Writes
 
-@* An item in a list: a button to complete it, its title as a link to
-   its page, and what is set on it. *@
+@* An item in a list: a round button to complete it, its title as a
+   link to its page, and what is set on it on one line. *@
 <li class="item">
     <ActionForm Name="@($"complete-{Scope}{Item.Id:N}")"
                 Action="CompleteAsync"
                 Class="inline">
         <input type="hidden" name="occurrence" value="@Occurrence" />
-        <button type="submit" class="complete">Complete</button>
+        <button type="submit"
+                class="complete check"
+                aria-label="@($"Complete '{Item.Title}'")"
+                title="Complete">
+        </button>
     </ActionForm>
     <a href="@($"/items/{Item.Id}")">@Item.Title</a>
-    <ItemFacts Item="Item" />
+    <ItemFacts Item="Item" Linked="false" />
     @ChildContent
 </li>
 

@@ -1820,3 +1820,49 @@ design calls to Claude.
 (changes where every capture habit starts, before the view is
 tried); one large pull request for both batches (too much to
 review).
+
+## 2026-12-05 Lighter list rows and the quick date menu
+
+**Context:** M3.5's third task (#28, items 2 and 3): the rows of the
+inbox and the next actions were heavy, and moving a date meant a
+trip to the item page.
+
+**Decision:**
+- The complete button is a round, empty box drawn inside a full-size
+  target (44px on a phone), named "Complete '<title>'". Its form,
+  key, occurrence and Undo bar are as before. The static rows
+  (project page, Waiting, Someday, Missed) get the same look, since
+  ItemRow shares the markup; their forms still post.
+- A row's facts are one line, cut short with an ellipsis, with no
+  chip backgrounds. Only a due date today (accent) or late (red) has
+  a colour. In rows the project is plain text, not a link: a link
+  must be 44px high on a phone, which would make the line two
+  touch targets tall. This holds on every list, the weekly review's
+  too; the item page still links it.
+- The quick date control is a native popover (`popover` and
+  `popovertarget`), not a script: the browser closes it on Escape,
+  a click or tap outside, and a choice, and Tab moves from the
+  button into it. It is anchored under its button with CSS anchor
+  positioning where supported, centred where not, and a sheet along
+  the bottom on a phone. Its choices are buttons, not an ARIA menu
+  with arrow keys.
+- Choices: Today, Tomorrow, This weekend (the coming Saturday; on a
+  Saturday or Sunday, the next one), Next week (the coming Monday,
+  which on a Sunday is tomorrow), Pick a date (a date field and a
+  Set button, as a date field sends a change for every typed
+  digit), and Clear only for a dated item that does not repeat.
+  Each shows its day. Today is the owner's, from `OwnerTimeZone`.
+- A choice is the item page's write (`WebWrites.UpdateDueAsync`,
+  date only, the time kept; or `ClearDueAsync`), through
+  `QuickDates.SetAsync`, so the change log, source, undo and
+  idempotency are the same, and a repeating item moves one
+  occurrence.
+- Organize on the inbox is a small chevron button named
+  "Organize '<title>'" with `aria-expanded`, on the row's line; it
+  shows the same form below the row.
+
+**Alternatives considered:** A script-driven ARIA menu (more code,
+and the popover already does the closing and focus); `@onchange` on
+the date field (writes a partial year while typing); keeping the
+project a link and the facts on a 44px line on phones (rows almost
+as tall as before).

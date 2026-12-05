@@ -520,18 +520,27 @@ main > .projects {
     margin-bottom: 0;
 }
 
+/* A list's row: the round complete button, the title over one line
+   of facts, and on the right the quick date and organize buttons.
+   Anything else (the organize controls, a missed reminder, an
+   error) goes below. */
 .item {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    column-gap: var(--space-3);
-    row-gap: var(--space-1);
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+        "check title when more"
+        "check facts when more";
+    column-gap: var(--space-2);
     align-items: center;
-    padding: var(--space-3) 0;
+    padding: var(--space-2) 0;
     border-bottom: 1px solid var(--line);
 }
 
-.item:has(> form.inline) {
-    grid-template-columns: auto minmax(0, 1fr);
+.item:not(:has(> form.inline)) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+        "title"
+        "facts";
 }
 
 .item:last-child,
@@ -540,25 +549,207 @@ main > .projects {
     border-bottom: 0;
 }
 
-.item > form.inline {
-    grid-row: 1 / span 2;
-    align-self: start;
+.item > * {
+    grid-column: 2 / -1;
 }
 
-.item > a,
-.item > .facts,
-.item > .fact {
-    grid-column: -2 / -1;
-    justify-self: start;
+.item > form.inline {
+    grid-area: check;
+    align-self: center;
 }
 
 .item > a {
+    grid-area: title;
+    justify-self: start;
+    max-width: 100%;
     font-weight: 500;
     overflow-wrap: anywhere;
 }
 
+.item > .facts {
+    grid-area: facts;
+}
+
+.item > .when {
+    grid-area: when;
+}
+
+.item > .organize-toggle {
+    grid-area: more;
+}
+
 .item > .process {
     grid-column: 1 / -1;
+    margin-top: 0;
+}
+
+.item > .process:not(:has(> :not([hidden]))) {
+    display: none;
+}
+
+/* The complete button: a round box, filled on hover and focus. The
+   box is drawn inside a larger target. */
+button.check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-height);
+    min-height: var(--control-height);
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: var(--complete);
+}
+
+button.check::before {
+    content: "";
+    box-sizing: border-box;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 2px solid var(--field-line);
+    border-radius: 50%;
+}
+
+button.check:hover,
+button.check:focus-visible {
+    background: transparent;
+}
+
+button.check:hover::before,
+button.check:focus-visible::before {
+    border-color: var(--complete);
+    background: color-mix(in srgb, var(--complete) 25%, transparent);
+}
+
+button.check:disabled {
+    cursor: default;
+}
+
+/* The row's small buttons: the quick date and organize. */
+.when-button,
+.organize-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-height);
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted);
+}
+
+.when-button:hover,
+.organize-toggle:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.when-button svg {
+    width: 1.125rem;
+    height: 1.125rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+}
+
+.organize-toggle::before {
+    content: "";
+    width: 0.45em;
+    height: 0.45em;
+    margin-top: -0.2em;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+}
+
+.organize-toggle[aria-expanded="true"] {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.organize-toggle[aria-expanded="true"]::before {
+    margin-top: 0.2em;
+    transform: rotate(-135deg);
+}
+
+.process > .organize {
+    padding-top: var(--space-2);
+}
+
+.process > .organize[hidden] {
+    display: none;
+}
+
+/* The quick date menu, a popover: under its button where the browser
+   can anchor it, in the middle of the screen where it cannot, and a
+   sheet along the bottom on a phone. */
+.when > .error {
+    max-width: 12rem;
+}
+
+.when-menu {
+    min-width: 14rem;
+    padding: var(--space-1);
+    margin: auto;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.2);
+}
+
+.when-menu > button {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    width: 100%;
+    background: transparent;
+    border-color: transparent;
+    font-weight: 500;
+    text-align: left;
+}
+
+.when-menu > button:hover {
+    background: var(--surface-2);
+}
+
+.when-menu .day {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.when-menu > .pick {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3) var(--space-2);
+    border-block: 1px solid var(--line);
+    margin-block: var(--space-1);
+}
+
+.when-menu > .pick label {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-1);
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.when-menu > .pick input {
+    color: var(--text);
+    font-size: 1rem;
+    font-weight: 400;
+}
+
+@supports (position-area: bottom) {
+    .when-menu {
+        position-area: bottom span-left;
+        position-try-fallbacks: flip-block;
+        margin: var(--space-1) 0;
+    }
 }
 
 .projects > li {
@@ -605,6 +796,47 @@ a.fact {
 .fact.warn {
     background: var(--danger-soft);
     color: var(--danger);
+    font-weight: 600;
+}
+
+/* In a row, the facts are one quiet line that is cut short rather
+   than wrapped. Only a date due today or late has a colour. */
+.item > .facts {
+    display: block;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.item > .facts:not(:has(*)) {
+    display: none;
+}
+
+.item > .facts > .fact {
+    display: inline;
+    padding: 0;
+    background: none;
+    border-radius: 0;
+    color: var(--muted);
+    font-weight: 400;
+    overflow-wrap: normal;
+}
+
+.item > .facts > .fact + .fact::before {
+    content: "\00b7";
+    display: inline-block;
+    margin: 0 0.4em;
+}
+
+.item > .facts > .fact.overdue {
+    color: var(--danger);
+    font-weight: 600;
+}
+
+.item > .facts > .fact.due-today {
+    color: var(--accent);
     font-weight: 600;
 }
 
@@ -853,6 +1085,20 @@ html:has(.notice) {
     main > .projects,
     .group {
         padding-inline: var(--space-3);
+    }
+
+    .when-menu {
+        position-area: none;
+        inset: auto 0 0 0;
+        width: 100%;
+        max-width: none;
+        margin: 0;
+        padding: var(--space-2) var(--space-2) var(--space-4);
+        border-radius: var(--radius) var(--radius) 0 0;
+    }
+
+    .when-menu > button {
+        min-height: var(--control-height);
     }
 
     /* The table becomes one card per change, so it cannot overflow. */

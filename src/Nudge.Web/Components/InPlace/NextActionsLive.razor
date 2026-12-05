@@ -1,8 +1,8 @@
 @inherits InPlaceView
 
-@* The next actions by context, updating in place: complete without
-   a page load, with the Undo bar. An item under two contexts is
-   listed under both. *@
+@* The next actions by context, updating in place: complete and move
+   the due date without a page load, with the Undo bar. An item
+   under two contexts is listed under both. *@
 @if (Loaded && _groups.Count == 0)
 {
     <p class="empty">No next actions.</p>
@@ -18,7 +18,8 @@
                 <LiveRow @key="item.Id"
                          Item="item"
                          Ready="Ready"
-                         Complete="(key, day) => CompleteAsync(item, key, day)" />
+                         Complete="(key, day) => CompleteAsync(item, key, day)"
+                         SetDue="(key, date) => SetDueAsync(item, key, date)" />
             }
         </ul>
     </section>
@@ -45,5 +46,14 @@
         DateOnly? occurrence)
     {
         return WriteAsync(() => Writes.CompleteAsync(key, item.Id, occurrence));
+    }
+
+    private Task<WebWriteResult?> SetDueAsync(
+        Item item,
+        string key,
+        DateOnly? date)
+    {
+        return WriteAsync(
+            () => QuickDates.SetAsync(Writes, key, item.Id, date));
     }
 }
