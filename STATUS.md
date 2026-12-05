@@ -4,6 +4,23 @@
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
+- UX polish from issue #28 (a walkthrough on invented data found
+  ten friction points; the owner asked for the first two batches
+  and left the design calls to Claude, recorded in DECISIONS.md
+  2026-12-05). Six M3.5 tasks, each its own PR, none merged yet:
+  - #29 date words at the end of a capture: reviewed, four review
+    defects fixed, CI passed. https://github.com/kpanko/nudge/pull/29
+  - #30 plain Undo and Changes text: reviewed, one defect and
+    three weaker spots fixed, CI passed.
+    https://github.com/kpanko/nudge/pull/30
+  - #31 lighter rows, round complete box, quick date menu:
+    reviewed, three issues fixed (stale today, clicks through the
+    menu, focus), CI passed. https://github.com/kpanko/nudge/pull/31
+  - Today view: being built, stacked on #31 (base `ux-light-rows`).
+  - Still to build: fuller Organize, item editor in a panel.
+  #29 and #30 conflict only in MILESTONES.md and DECISIONS.md.
+  Each PR lists choices for the owner to confirm. Not verified on
+  any: a real phone, browsers other than Chromium, dark mode.
 - M3.5 "Item details edited in place", PR #26, merged on
   2026-12-05 with a merge commit (5942b99) at the owner's request.
   Before that, main (with #24) was merged into the branch (57b3aab):
