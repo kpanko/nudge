@@ -4,8 +4,15 @@
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
-- M3.5 "Item details edited in place", PR #26, open, not merged
-  (branch `claude/software-manager-start-913afc`).
+- M3.5 "Item details edited in place", PR #26, merged on
+  2026-12-05 with a merge commit (5942b99) at the owner's request.
+  Before that, main (with #24) was merged into the branch (57b3aab):
+  the one conflict, in `App.razor`, kept both `<script>` lines.
+  At 57b3aab locally: Core 102, Web 918, browser 47 passed; CI
+  passed. The CodeRabbit "AI-generated" marker in 7ea1293's message
+  stays in history (merge commit chosen). All M3.5 tasks are now
+  ticked; the acceptance criteria are the owner's to tick after
+  daily use, so M3.5 stays `in-progress`.
   https://github.com/kpanko/nudge/pull/26
   The item page is a static shell around an Interactive Server
   island (`ItemLive`) that saves each field on its own (selects,
@@ -59,9 +66,10 @@
 - PR #24 ("Tell the owner when a newer build is running"), merged
   on 2026-12-05 with a merge commit (7883999) at the owner's
   request, after a review that day; no new commits pushed.
-  CI on 7883999: tests and the deploy job passed. `/healthz` on the
-  deployed app was not checked (this session's network blocks
-  fly.dev), and the notice was not seen on the deployed app.
+  CI on 7883999: tests and the deploy job passed. On 2026-12-05
+  `/healthz` answered version 0.1.117, commit 7883999, and the
+  signed-out page carried the hidden notice with that version. The
+  notice was not seen shown on the deployed app.
   https://github.com/kpanko/nudge/pull/24
   A hidden, `data-permanent` bar (`UpdateNotice.razor`) holds the
   version and commit the page loaded with; `version-check.js` asks
@@ -419,12 +427,10 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-0. Review and merge PR #26 (item details edited in place) and
-   confirm its choices (DECISIONS.md, 2026-12-03); it deploys on
-   merge. Confirm #25's choices (DECISIONS.md, 2026-12-02). The
-   completion history could later back undo-last-completion and
-   simple stats (not yet tasks). PR #24 is merged: #26
-   now conflicts in `App.razor`; keep both `<script>` lines.
+0. Confirm #26's choices (DECISIONS.md, 2026-12-03) and #25's
+   (DECISIONS.md, 2026-12-02); both are merged and deployed, so
+   changes go in a new PR. The completion history could later back
+   undo-last-completion and simple stats (not yet tasks).
 0b. M3.5: PR #20 and PR #21 (the version stamp) are deployed; the
    owner starts using the inbox and next actions; after a few days
    decide whether the Todoist import (M4) comes next, or the next
