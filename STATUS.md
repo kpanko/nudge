@@ -252,6 +252,8 @@ pending migrations to the production database at `/data/nudge.db`.
 - Reminder form fix, PR #27, merged on 2026-12-05 with a merge
   commit (9d587db) at the owner's request, after CI passed and
   CodeRabbit (triggered by the owner) had no comments.
+  Deployed: on 2026-12-05 `/healthz` answered version 0.1.122,
+  commit 9d587db. The page itself was not tried on the deployed app.
   https://github.com/kpanko/nudge/pull/27
   The owner, on the phone, typed minutes while When showed a
   preset and was refused ("Choose Custom to use the minutes you
