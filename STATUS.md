@@ -66,35 +66,6 @@
   DECISIONS.md (2026-12-02), above all the extra same-day skip for
   after-completion items. Not verified: the migration on a file
   database or the deployed app.
-- PR #24 ("Tell the owner when a newer build is running"), merged
-  on 2026-12-05 with a merge commit (7883999) at the owner's
-  request, after a review that day; no new commits pushed.
-  CI on 7883999: tests and the deploy job passed. On 2026-12-05
-  `/healthz` answered version 0.1.117, commit 7883999, and the
-  signed-out page carried the hidden notice with that version. The
-  notice was not seen shown on the deployed app.
-  https://github.com/kpanko/nudge/pull/24
-  A hidden, `data-permanent` bar (`UpdateNotice.razor`) holds the
-  version and commit the page loaded with; `version-check.js` asks
-  `/healthz` when the tab becomes visible and every 5 minutes while
-  visible (10 s abort), and shows "A newer version of Nudge is
-  running." with Reload when they differ. Web only, no server change.
-  Checked on 2026-12-05, on the PR merged with today's main (it is 7
-  commits behind; merges cleanly): build clean, AppVersionTests 9/9;
-  in Chromium against a local run, with `/healthz` faked: hidden for
-  the same build, shown for another, Reload clears it, and a
-  stalled request blocks checks only until the 10 s abort. CI passed
-  at b29eac9. Full test suite not run on the merge.
-  Notes for the owner:
-  - CodeRabbit's one finding (a stalled request stopped all later
-    checks) is fixed in b29eac9, but the thread was never answered
-    or resolved.
-  - It conflicts with PR #26 in `App.razor` only: both add a
-    `<script>` line; keep both.
-  - The bar sits where the reconnect bar does; if both show they
-    overlap. After a deploy the circuit drops anyway, so pages that
-    update in place usually show "Could not reconnect" first.
-  - The PR body ends with CodeRabbit's release-notes block.
 - PR #26: after the 2026-12-03 status update, fb1ddcc (a browser
   test holds the reminder save while typing) was pushed and one
   more CodeRabbit thread answered (a 500 ms wait kept, no test hook
@@ -278,6 +249,35 @@ pending migrations to the production database at `/data/nudge.db`.
      account, and check that another account is refused.
 
 ## Recently Completed
+- PR #24 ("Tell the owner when a newer build is running"), merged
+  on 2026-12-05 with a merge commit (7883999) at the owner's
+  request, after a review that day; no new commits pushed.
+  CI on 7883999: tests and the deploy job passed. On 2026-12-05
+  `/healthz` answered version 0.1.117, commit 7883999, and the
+  signed-out page carried the hidden notice with that version. The
+  notice was not seen shown on the deployed app.
+  https://github.com/kpanko/nudge/pull/24
+  A hidden, `data-permanent` bar (`UpdateNotice.razor`) holds the
+  version and commit the page loaded with; `version-check.js` asks
+  `/healthz` when the tab becomes visible and every 5 minutes while
+  visible (10 s abort), and shows "A newer version of Nudge is
+  running." with Reload when they differ. Web only, no server change.
+  Checked on 2026-12-05, on the PR merged with today's main (it is 7
+  commits behind; merges cleanly): build clean, AppVersionTests 9/9;
+  in Chromium against a local run, with `/healthz` faked: hidden for
+  the same build, shown for another, Reload clears it, and a
+  stalled request blocks checks only until the 10 s abort. CI passed
+  at b29eac9. Full test suite not run on the merge.
+  Notes for the owner:
+  - CodeRabbit's one finding (a stalled request stopped all later
+    checks) is fixed in b29eac9, but the thread was never answered
+    or resolved.
+  - It conflicts with PR #26 in `App.razor` only: both add a
+    `<script>` line; keep both.
+  - The bar sits where the reconnect bar does; if both show they
+    overlap. After a deploy the circuit drops anyway, so pages that
+    update in place usually show "Could not reconnect" first.
+  - The PR body ends with CodeRabbit's release-notes block.
 - Quick add with date words, PR #23, merged on 2026-12-01 (160eef1);
   PR #19 closed unmerged in its favour. See "In Progress".
 - Project allow rules in `.claude/settings.json` (32fad07, pushed
@@ -850,6 +850,11 @@ pending migrations to the production database at `/data/nudge.db`.
 - The open questions in VISION.md are unchanged.
 
 ## Key Context
+- Since 2026-12-05 the cloud environment allows
+  `nudge-gtd.fly.dev`, so a session can check `/healthz` on the
+  deployed app after a merge. Environment-change approval cards
+  cannot be approved from the phone app; the owner adds hosts in the
+  environment's settings, or approves from the browser or desktop.
 - GitHub from cloud sessions (since 2026-11-30): the built-in GitHub
   MCP tools are retired; use `gh api` (REST only, no `gh pr` or
   GraphQL). Review threads are under
