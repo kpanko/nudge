@@ -86,13 +86,15 @@ public sealed class CapturePhraseTests : IAsyncLifetime
         int startMonth,
         int startDay)
     {
-        var read = CapturePhrase.Read(
-            "every weekday standup",
-            new DateOnly(year, month, day));
+        var start = new DateOnly(startYear, startMonth, startDay);
+        var today = new DateOnly(year, month, day);
 
-        Assert.Equal(
-            new DateOnly(startYear, startMonth, startDay),
-            read.Repeat!.Start);
+        var read = CapturePhrase.Read("every weekday standup", today);
+        var atTheEnd = CapturePhrase.Read("standup every weekday", today);
+
+        Assert.Equal(start, read.Repeat!.Start);
+        Assert.Equal(start, atTheEnd.Repeat!.Start);
+        Assert.Equal("standup", atTheEnd.Title);
     }
 
     [Theory]
@@ -114,7 +116,87 @@ public sealed class CapturePhraseTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("eat a snack every friday")]
+    [InlineData("every day", "FREQ=DAILY", "2026-11-23")]
+    [InlineData(
+        "Every Weekday",
+        "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR",
+        "2026-11-23")]
+    [InlineData("every friday", "FREQ=WEEKLY;BYDAY=FR", "2026-11-27")]
+    [InlineData("every week", "FREQ=WEEKLY;BYDAY=MO", "2026-11-23")]
+    [InlineData(
+        "every week on friday",
+        "FREQ=WEEKLY;BYDAY=FR",
+        "2026-11-27")]
+    [InlineData(
+        "every 2  weeks\ton friday",
+        "FREQ=WEEKLY;INTERVAL=2;BYDAY=FR",
+        "2026-11-27")]
+    [InlineData("every 6 months", "FREQ=MONTHLY;INTERVAL=6", "2026-11-23")]
+    [InlineData("every year", "FREQ=YEARLY", "2026-11-23")]
+    public void Repeats_AreReadFromTheEnd(
+        string phrase,
+        string rule,
+        string start)
+    {
+        var read = CapturePhrase.Read($"eat a snack {phrase}", Today);
+
+        Assert.Equal("eat a snack", read.Title);
+        Assert.Null(read.Due);
+        Assert.Equal(rule, read.Repeat!.Rule);
+        Assert.Equal(RecurrenceMode.FixedSchedule, read.Repeat.Mode);
+        Assert.Equal(DateOnly.Parse(start), read.Repeat.Start);
+    }
+
+    // At the end, a weekday may also be "on friday". An ordinary
+    // title that ends in a day word is read as a date, as Todoist
+    // reads it; the highlight shows it, and a backspace keeps it.
+    [Theory]
+    [InlineData("call the bank today", "call the bank", "2026-11-23")]
+    [InlineData("Call Mom Tomorrow", "Call Mom", "2026-11-24")]
+    [InlineData("call the bank friday", "call the bank", "2026-11-27")]
+    [InlineData("call the bank on friday", "call the bank", "2026-11-27")]
+    [InlineData("Plan for Monday", "Plan for", "2026-11-23")]
+    [InlineData("x sunday", "x", "2026-11-29")]
+    public void OneOffDates_AreReadFromTheEnd(
+        string text,
+        string title,
+        string date)
+    {
+        var read = CapturePhrase.Read(text, Today);
+
+        Assert.Equal(title, read.Title);
+        Assert.Equal(DateOnly.Parse(date), read.Due!.Date);
+        Assert.Null(read.Due.Time);
+        Assert.Null(read.Repeat);
+    }
+
+    // Words at the start win, and the end is left in the title.
+    [Theory]
+    [InlineData(
+        "tomorrow call mom friday",
+        "call mom friday",
+        "2026-11-24")]
+    [InlineData(
+        "friday call mom every week",
+        "call mom every week",
+        "2026-11-27")]
+    [InlineData("tomorrow friday", "friday", "2026-11-24")]
+    public void WordsAtBothEnds_TheStartWins(
+        string text,
+        string title,
+        string date)
+    {
+        var read = CapturePhrase.Read(text, Today);
+
+        Assert.Equal(title, read.Title);
+        Assert.Equal(DateOnly.Parse(date), read.Due!.Date);
+        Assert.Null(read.Repeat);
+    }
+
+    // A line of date words alone stays a plain title, whichever way
+    // it could be split: "every friday" is not "friday" with the
+    // title "every".
+    [Theory]
     [InlineData("every friday")]
     [InlineData("friday")]
     [InlineData("today")]
@@ -122,6 +204,16 @@ public sealed class CapturePhraseTests : IAsyncLifetime
     [InlineData("every fridays eat a snack")]
     [InlineData("every 5 months eat a snack")]
     [InlineData("todays errands")]
+    [InlineData("on friday")]
+    [InlineData("every today")]
+    [InlineData("call mom on fridays")]
+    [InlineData("call mom every")]
+    [InlineData("call mom every 5 months")]
+    [InlineData("call mom tomorrow morning")]
+    [InlineData("call mom\u00A0friday")]
+    [InlineData("call mom-friday")]
+    [InlineData("\u00A0 friday")]
+    [InlineData("\uFEFF friday")]
     [InlineData("")]
     public void AnythingElse_IsAPlainTitle(string text)
     {
@@ -146,6 +238,25 @@ public sealed class CapturePhraseTests : IAsyncLifetime
         return match.Success ? rest[..match.Length] : null;
     }
 
+    /// <summary>The words the page highlights as a date: at the start,
+    /// else at the end, as CaptureBox.razor.js tries them; or null.
+    /// </summary>
+    private static string? Shown(string typed)
+    {
+        var start = Highlighted(typed, CapturePhrase.Words);
+        if (start is not null)
+        {
+            return start;
+        }
+
+        var rest = typed.TrimStart(' ', '\t');
+        var words = System.Text.RegularExpressions.Regex.Match(
+                CapturePhrase.AsciiLower(rest),
+                CapturePhrase.EndWords)
+            .Groups["words"];
+        return words.Success ? rest.Substring(words.Index, words.Length) : null;
+    }
+
     // The page highlights with this pattern, and the server reads the
     // text with CapturePhrase.Trim: the words highlighted must be
     // exactly the words read as a date, trailing spaces or not. No
@@ -166,6 +277,20 @@ public sealed class CapturePhraseTests : IAsyncLifetime
     [InlineData("every week on friday ", "every week")]
     [InlineData("every week on friday  \t ", "every week")]
     [InlineData("every week on ", "every week")]
+    [InlineData("eat a snack every friday", "every friday")]
+    [InlineData("eat a snack every friday \t ", "every friday")]
+    [InlineData("pay every 2 weeks on friday", "every 2 weeks on friday")]
+    [InlineData("pay every week on Friday", "every week on Friday")]
+    [InlineData("call Mom on Friday", "on Friday")]
+    [InlineData("  call mom TOMORROW", "TOMORROW")]
+    [InlineData("tomorrow call mom friday", "tomorrow")]
+    [InlineData("call mom friday night", null)]
+    [InlineData("every week on friday", "every week")]
+    [InlineData("every 2 weeks on friday", "every 2 weeks")]
+    [InlineData("call mom \u0085 friday", null)]
+    [InlineData("\u0085 friday", null)]
+    [InlineData("\uFEFF friday", null)]
+    [InlineData("call mom wee\u212A", null)]
     [InlineData("every friday ", null)]
     [InlineData("every friday", null)]
     [InlineData("tomorrow   ", null)]
@@ -186,22 +311,26 @@ public sealed class CapturePhraseTests : IAsyncLifetime
         string typed,
         string? words)
     {
-        var shown = Highlighted(typed, CapturePhrase.Words);
-        var read = CapturePhrase.Read(CapturePhrase.Trim(typed), Today);
+        var shown = Shown(typed);
+        var text = CapturePhrase.Trim(typed);
+        var read = CapturePhrase.Read(text, Today);
 
         Assert.Equal(words, shown);
         if (words is null)
         {
-            Assert.Equal(CapturePhrase.Trim(typed), read.Title);
+            Assert.Equal(text, read.Title);
             Assert.Null(read.Due);
             Assert.Null(read.Repeat);
             return;
         }
 
+        // The title is the text less the words, at whichever end they
+        // were found.
         Assert.True(read.Due is not null || read.Repeat is not null);
-        Assert.Equal(
-            CapturePhrase.Trim(typed.TrimStart(' ', '\t')[words.Length..]),
-            read.Title);
+        var title = text.StartsWith(words, StringComparison.Ordinal)
+            ? text[words.Length..]
+            : text[..^words.Length];
+        Assert.Equal(CapturePhrase.Trim(title), read.Title);
     }
 
     // With only spaces after them, the words are marked as pending:
@@ -234,6 +363,13 @@ public sealed class CapturePhraseTests : IAsyncLifetime
     [InlineData("friday night dinner", "", false)]
     [InlineData("friday night dinner", null, false)]
     [InlineData("friday night dinner", "  ", false)]
+    [InlineData("plan for friday", "friday", true)]
+    [InlineData("plan for Friday \t", "friday", true)]
+    [InlineData("call mom every week", "every week", true)]
+    [InlineData("call mom every weekday", "every week", false)]
+    [InlineData("call mom today", "day", false)]
+    [InlineData("plan for friday dinner", "friday", false)]
+    [InlineData("friday", "friday", true)]
     public void StillDismissed_WhileTheTextStartsWithTheWords(
         string text,
         string? dismissed,
@@ -248,6 +384,16 @@ public sealed class CapturePhraseTests : IAsyncLifetime
         var read = CapturePhrase.Read("friday night dinner", Today, "friday");
 
         Assert.Equal("friday night dinner", read.Title);
+        Assert.Null(read.Due);
+        Assert.Null(read.Repeat);
+    }
+
+    [Fact]
+    public void Read_WithTheEndWordsDismissed_IsAPlainTitle()
+    {
+        var read = CapturePhrase.Read("Plan for Monday", Today, "Monday");
+
+        Assert.Equal("Plan for Monday", read.Title);
         Assert.Null(read.Due);
         Assert.Null(read.Repeat);
     }
@@ -345,15 +491,18 @@ public sealed class CapturePhraseTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("/next")]
-    [InlineData("/waiting")]
-    public async Task Capture_SetsTheDueDateAndRepeat(string path)
+    [InlineData("/next", "every friday eat a snack")]
+    [InlineData("/waiting", "every friday eat a snack")]
+    [InlineData("/next", "eat a snack every friday")]
+    public async Task Capture_SetsTheDueDateAndRepeat(
+        string path,
+        string typed)
     {
         var page = await UiPage.OpenAsync(_host, path);
 
         await page.SubmitAsync(
             "quick-capture",
-            ("title", "every friday eat a snack"));
+            ("title", typed));
 
         var inbox = await UiPage.OpenAsync(_host, "/inbox");
         Assert.Equal(["eat a snack"], inbox.Texts("li.item > a"));

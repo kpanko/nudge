@@ -94,6 +94,81 @@ public sealed class CaptureHighlightTests
         await Expect(date).ToHaveTextAsync("tomorrow");
     }
 
+    /// <summary>The same at the end of the line: words after a title
+    /// are read and highlighted as soon as they are typed, and a
+    /// backspace right after them keeps them as text.</summary>
+    private static async Task EndWordsAsync(
+        IPage page,
+        BrowserHost host,
+        ILocator field,
+        ILocator notice)
+    {
+        var date = page.Locator(".capture-date:not(.pending)");
+        var pending = page.Locator(".capture-date.pending");
+
+        await field.PressSequentiallyAsync("eat a snack every friday");
+        await Expect(date).ToHaveTextAsync("every friday");
+        await Expect(pending).ToHaveCountAsync(0);
+        await field.PressAsync("Enter");
+        await Expect(notice).ToContainTextAsync(
+            "Create item 'eat a snack', due ");
+        await Expect(field).ToHaveValueAsync("");
+        var parsed = await ItemAsync(host, "eat a snack");
+        Assert.NotNull(parsed.DueDate);
+        Assert.NotNull(parsed.Recurrence);
+
+        await field.PressSequentiallyAsync("Plan for monday ");
+        await Expect(date).ToHaveTextAsync("monday");
+        await field.PressAsync("Backspace");
+        await Expect(date).ToHaveCountAsync(0);
+        await Expect(field).ToHaveValueAsync("Plan for monday ");
+        await field.PressAsync("Enter");
+        await Expect(field).ToHaveValueAsync("");
+        await Expect(notice).ToContainTextAsync("Create item");
+        var plain = await ItemAsync(host, "Plan for monday");
+        Assert.Null(plain.DueDate);
+        Assert.Null(plain.Recurrence);
+
+        // The dismissal went with the text it was sent with.
+        await field.PressSequentiallyAsync("call mom tomorrow");
+        await Expect(date).ToHaveTextAsync("tomorrow");
+    }
+
+    [PlaywrightFact]
+    public async Task QuickAdd_ReadsTheWordsAtTheEnd()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        await PhoneLayoutTests.SeedAsync(host);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host);
+        await page.GotoAsync("/projects");
+
+        await EndWordsAsync(
+            page,
+            host,
+            page.GetByLabel("Capture to inbox"),
+            page.Locator(".notice"));
+    }
+
+    [PlaywrightFact]
+    public async Task Inbox_ReadsTheWordsAtTheEnd()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host);
+        await InboxDisclosureTests.OpenInboxAsync(page);
+
+        await EndWordsAsync(
+            page,
+            host,
+            page.GetByLabel("Capture"),
+            page.Locator(".notice.in-place"));
+    }
+
     [PlaywrightFact]
     public async Task QuickAdd_ShowsTheWords_AndBackspaceDismissesThem()
     {
@@ -161,6 +236,14 @@ public sealed class CaptureHighlightTests
             ("friday \uFEFF", null, null),
             ("friday \u00A0buy", null, null),
             ("every wee\u212A buy", null, null),
+            ("eat a snack every friday", "every friday", null),
+            ("pay every week on Friday \t", "every week on Friday", null),
+            ("call Mom on Friday", "on Friday", null),
+            ("tomorrow call mom friday", "tomorrow", null),
+            ("every friday", null, null),
+            ("call mom friday night", null, null),
+            ("call mom \u0085 friday", null, null),
+            ("\uFEFF friday", null, null),
         })
         {
             await field.FillAsync(typed);

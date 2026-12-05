@@ -1,8 +1,9 @@
-// The capture box (CaptureBox.razor): shows which opening words of a
-// capture are read as a date, and lets a backspace right after them
-// say "this is not a date". The pattern comes from the server
-// (CapturePhrase.Words), and is the one the server reads the words
-// with, so what is highlighted is what is saved.
+// The capture box (CaptureBox.razor): shows which words at the start
+// or the end of a capture are read as a date, and lets a backspace
+// right after them say "this is not a date". The patterns come from
+// the server (CapturePhrase.Words and EndWords), and are the ones the
+// server reads the words with, so what is highlighted is what is
+// saved.
 //
 // The words dismissed are kept on the field itself
 // (data-capture-dismissed), which the server renders back after a
@@ -32,35 +33,46 @@
             c => String.fromCharCode(c.charCodeAt(0) + 32));
     }
 
-    // The words read as a date, or, with only spaces after them so
-    // far, the words that will be once a title follows (pending).
-    function opening(input) {
-        const value = input.value;
-        const start = leadingBlanks(value);
-        const rest = asciiLower(value.slice(start));
-        const words = new RegExp(input.dataset.captureWords);
-        const pending = new RegExp(input.dataset.capturePending);
-        let match = words.exec(rest);
-        const isPending = !match;
-        if (isPending) {
-            match = pending.exec(rest);
-        }
-
-        if (!match) {
-            return null;
-        }
-
-        const end = start + match[0].length;
+    function found(value, from, to, pending) {
         return {
-            start,
-            end,
-            text: value.slice(start, end),
-            pending: isPending,
+            start: from,
+            end: to,
+            text: value.slice(from, to),
+            pending,
         };
     }
 
-    // Still dismissed while the text starts with the words as whole
-    // words: followed by the end, a space or a tab.
+    // The words read as a date: at the start, as the server tries
+    // first, then at the end. Or, with only spaces after them so far,
+    // the words at the start that will be once a title follows
+    // (pending).
+    function dateWords(input) {
+        const value = input.value;
+        const start = leadingBlanks(value);
+        const rest = asciiLower(value.slice(start));
+        const words = new RegExp(input.dataset.captureWords).exec(rest);
+        if (words) {
+            return found(value, start, start + words[0].length, false);
+        }
+
+        // The match ends with the words, after the title's last word.
+        const end = new RegExp(input.dataset.captureEnd).exec(rest);
+        if (end) {
+            const to = start + end.index + end[0].length;
+            return found(value, to - end.groups.words.length, to, false);
+        }
+
+        const pending = new RegExp(input.dataset.capturePending)
+            .exec(rest);
+        return pending
+            ? found(value, start, start + pending[0].length, true)
+            : null;
+    }
+
+    // Still dismissed while the text starts or ends with the words as
+    // whole words: at the start, followed by the end, a space or a
+    // tab; at the end, after a space or a tab, with only spaces and
+    // tabs after them.
     function dismissedWords(input) {
         const raw = input.dataset.captureDismissed ?? "";
         const words = raw
@@ -80,7 +92,15 @@
             return words;
         }
 
-        // The text no longer starts with them: the dismissal is over.
+        const all = text.replace(/[ \t]+$/, "");
+        const before = all.length - lower.length - 1;
+        if (before >= 0
+            && all.endsWith(lower)
+            && (all[before] === " " || all[before] === "\t")) {
+            return words;
+        }
+
+        // The words are no longer there: the dismissal is over.
         // In place, the component sees the same input and drops them.
         delete input.dataset.captureDismissed;
         return null;
@@ -109,7 +129,7 @@
         const status = field.querySelector(".capture-status");
         const plain = field.querySelector("input[type=hidden]");
         const dismissed = dismissedWords(input);
-        const date = dismissed ? null : opening(input);
+        const date = dismissed ? null : dateWords(input);
 
         if (plain) {
             plain.value = dismissed ?? "";
@@ -176,7 +196,7 @@
             return;
         }
 
-        const date = opening(input);
+        const date = dateWords(input);
         const caret = input.selectionStart;
         if (date
             && caret >= date.end

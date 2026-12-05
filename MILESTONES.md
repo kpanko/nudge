@@ -106,7 +106,7 @@ the owner's phone before building the real app.
       was done; later backs undo-last-completion and simple stats
 - [ ] Plain Undo and Changes text: say what happened to which
       item, no change number in the bar (#28, item 7)
-- [ ] Date words at the end of a capture as well as the start
+- [x] Date words at the end of a capture as well as the start
       (#28, item 6)
 - [ ] Lighter list rows: a round complete checkbox, one line of
       metadata, and a quick date control (Today, Tomorrow, This

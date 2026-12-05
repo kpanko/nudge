@@ -1820,3 +1820,57 @@ design calls to Claude.
 (changes where every capture habit starts, before the view is
 tried); one large pull request for both batches (too much to
 review).
+
+## 2026-12-05 Date words at the end of a capture as well as the start
+
+**Context:** Quick add read date words only at the start: "every week
+call mom" set a repeat, but "call mom every week" and "call mom
+tomorrow" were saved whole as titles, silently (#28, item 6).
+
+**Decision:**
+- The same date words are read at the end of the line, after a
+  title, with a space or tab before them and nothing but spaces and
+  tabs after them. At the end only, a weekday may also be written
+  "on friday". The words leave the title, as at the start.
+- Words at the start win: "tomorrow call mom friday" is due
+  tomorrow, titled "call mom friday". The end is read only when the
+  start finds nothing.
+- One more pattern, `CapturePhrase.EndWords`, rendered as
+  `data-capture-end`, decides both what the page highlights and
+  what the server reads, as `Words` does; its group `words` holds
+  the date words. It is matched the same way (spaces and tabs
+  trimmed, only A to Z lowered, no lookbehind, so that no browser
+  without it loses the script). The first match is the longest
+  ("pay every 2 weeks on friday" reads all five words).
+- A line of date words alone stays a plain title, as before. The
+  title's last word must hold a character of a title (as the start
+  rule's `TitleStart`), and must not make the words part of a longer
+  phrase: "every" before them, or "on", "week on" or "weeks on"
+  before a weekday. So "every friday" is not "friday" titled
+  "every", nor "every week on friday" read as "friday".
+- An ordinary title that ends in a day word ("Plan for Monday") is
+  read as a date, as Todoist reads it, with the title "Plan for".
+  The highlight shows it as it is typed, and a backspace keeps it
+  as text. To confirm with the owner.
+- Dismissing works as at the start: a backspace right after the
+  words (spaces between allowed) keeps them as text. A dismissal
+  lasts while the words are still at the start or the end as whole
+  words; at the end, after a space or tab and followed by nothing
+  but spaces and tabs. "day" dismissed does not cover "call mom
+  today".
+- Words at the end are read at once: there is no pending state, as
+  the title is already there.
+
+**Alternatives considered:** Leaving titles that end in a day word
+alone (fewer surprises, but "call mom friday" would then need the
+start form, and Todoist users expect it to work); a lookbehind for
+the excluded words (simpler pattern, but a browser without
+lookbehind would fail to compile it and lose every highlight);
+reading words at both ends at once (two dates or repeats would have
+to be merged or refused).
+
+**Consequences:** A backspace typed to correct the last word of a
+title that is a date word dismisses first, and deletes on the
+second press; the status line says so. The weekend start of "every
+weekday" and the white space and case rules hold at the end too, as
+the same code reads the words.
