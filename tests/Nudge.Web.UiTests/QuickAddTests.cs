@@ -89,7 +89,7 @@ public sealed class QuickAddTests
                     AriaRole.Button,
                     new LocatorGetByRoleOptions { Name = "Undo", Exact = true })
                 .ClickAsync();
-            await Expect(notice).ToContainTextAsync("Undone");
+            await Expect(notice).ToContainTextAsync("Undid: Create item.");
             Assert.Equal(0, await InboxCountAsync(host, title));
         }
     }
@@ -170,7 +170,8 @@ public sealed class QuickAddTests
                 new PageGetByRoleOptions { Name = "Delete this item" })
             .ClickAsync();
         await Expect(other.Locator(".notice"))
-            .ToContainTextAsync("Delete item");
+            .ToContainTextAsync(
+                "Deleted 'Call the dentist to move the check-up'.");
         const string Title = "Invented late thought";
 
         await stale.GetByLabel(Label).FillAsync(Title);

@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.EntityFrameworkCore;
 using Nudge.Core;
 using Nudge.Web.Api;
+using Nudge.Web.Data;
 
 namespace Nudge.Web.Components;
 
@@ -189,7 +191,14 @@ public sealed class WebWrites(
             patch,
             present,
             Route(("id", id)),
-            ItemEndpoints.EditAsync);
+            Described<ItemPatch, ItemView>(
+                id,
+                ItemEndpoints.EditAsync,
+                done => ChangeWords.Edited(
+                    done.Item,
+                    done.TitleBefore,
+                    present,
+                    done.Today)));
     }
 
     public Task<WebWriteResult> DeferAsync(
@@ -218,7 +227,15 @@ public sealed class WebWrites(
             new DueInput { Date = date.GetValueOrDefault(), Time = time },
             date is null ? ["time"] : ["date"],
             Route(("id", id)),
-            write => ItemEndpoints.RescheduleAsync(write, keepOmitted: true));
+            Described<DueInput, ItemView>(
+                id,
+                write => ItemEndpoints.RescheduleAsync(
+                    write,
+                    keepOmitted: true),
+                done => ChangeWords.Rescheduled(
+                    done.Item,
+                    timeOnly: date is null,
+                    done.Today)));
     }
 
     public Task<WebWriteResult> ClearDueAsync(
@@ -231,7 +248,10 @@ public sealed class WebWrites(
             $"/api/items/{id}/due",
             "Clear due date",
             Route(("id", id)),
-            ItemEndpoints.ClearDueAsync);
+            Described<NoBody, ItemView>(
+                id,
+                ItemEndpoints.ClearDueAsync,
+                done => ChangeWords.DueCleared(done.Item)));
     }
 
     public Task<WebWriteResult> RepeatAsync(
@@ -249,7 +269,10 @@ public sealed class WebWrites(
             new RepeatInput { Rule = rule ?? "", Mode = mode, Start = start },
             start is null ? ["rule", "mode"] : ["rule", "mode", "start"],
             Route(("id", id)),
-            ItemEndpoints.RepeatAsync);
+            Described<RepeatInput, ItemView>(
+                id,
+                ItemEndpoints.RepeatAsync,
+                done => ChangeWords.Repeating(done.Item, done.Today)));
     }
 
     public Task<WebWriteResult> StopRepeatingAsync(
@@ -262,7 +285,10 @@ public sealed class WebWrites(
             $"/api/items/{id}/repeat",
             "Stop repeating",
             Route(("id", id)),
-            ItemEndpoints.StopRepeatingAsync);
+            Described<NoBody, ItemView>(
+                id,
+                ItemEndpoints.StopRepeatingAsync,
+                done => ChangeWords.StoppedRepeating(done.Item)));
     }
 
     /// <param name="occurrence">The occurrence the page showed, for
@@ -280,7 +306,10 @@ public sealed class WebWrites(
             new CompleteRequest { Occurrence = occurrence },
             occurrence is null ? [] : ["occurrence"],
             Route(("id", id)),
-            ItemEndpoints.CompleteAsync);
+            Described<CompleteRequest, ItemView>(
+                id,
+                ItemEndpoints.CompleteAsync,
+                done => ChangeWords.Completed(done.Item, done.Today)));
     }
 
     public Task<WebWriteResult> DeleteAsync(
@@ -293,7 +322,10 @@ public sealed class WebWrites(
             $"/api/items/{id}",
             "Delete item",
             Route(("id", id)),
-            ItemEndpoints.DeleteAsync);
+            Described<NoBody, ItemView>(
+                id,
+                ItemEndpoints.DeleteAsync,
+                done => ChangeWords.Deleted(done.Item)));
     }
 
     public Task<WebWriteResult> AddContextAsync(
@@ -307,7 +339,12 @@ public sealed class WebWrites(
             $"/api/items/{id}/contexts/{contextId}",
             "Add context to item",
             Route(("id", id), ("contextId", contextId)),
-            ItemEndpoints.AddContextAsync);
+            Described<NoBody, ItemView>(
+                id,
+                ItemEndpoints.AddContextAsync,
+                done => ChangeWords.ContextAdded(
+                    done.Item,
+                    ContextName(done.Db, contextId))));
     }
 
     public Task<WebWriteResult> RemoveContextAsync(
@@ -321,7 +358,12 @@ public sealed class WebWrites(
             $"/api/items/{id}/contexts/{contextId}",
             "Remove context from item",
             Route(("id", id), ("contextId", contextId)),
-            ItemEndpoints.RemoveContextAsync);
+            Described<NoBody, ItemView>(
+                id,
+                ItemEndpoints.RemoveContextAsync,
+                done => ChangeWords.ContextRemoved(
+                    done.Item,
+                    ContextName(done.Db, contextId))));
     }
 
     /// <summary>Adds a reminder some minutes from the due date
@@ -339,7 +381,12 @@ public sealed class WebWrites(
             new ReminderInput { OffsetMinutes = offsetMinutes },
             ["offsetMinutes"],
             Route(("id", id)),
-            ItemEndpoints.AddReminderAsync);
+            Described<ReminderInput, ItemView>(
+                id,
+                ItemEndpoints.AddReminderAsync,
+                done => ChangeWords.ReminderAdded(
+                    done.Item,
+                    offsetMinutes)));
     }
 
     public Task<WebWriteResult> RemoveReminderAsync(
@@ -353,7 +400,10 @@ public sealed class WebWrites(
             $"/api/items/{id}/reminders/{reminderId}",
             "Remove reminder",
             Route(("id", id), ("reminderId", reminderId)),
-            ItemEndpoints.RemoveReminderAsync);
+            Described<NoBody, ItemView>(
+                id,
+                ItemEndpoints.RemoveReminderAsync,
+                done => ChangeWords.ReminderRemoved(done.Item)));
     }
 
     public Task<WebWriteResult> CreateProjectAsync(
@@ -369,7 +419,9 @@ public sealed class WebWrites(
             new ProjectCreate { Name = name ?? "", ParentId = parentId },
             parentId is null ? ["name"] : ["name", "parentId"],
             [],
-            ProjectEndpoints.CreateAsync);
+            Described<ProjectCreate, ProjectView>(
+                ProjectEndpoints.CreateAsync,
+                write => ChangeWords.ProjectCreated(write.Body.Name)));
     }
 
     public Task<WebWriteResult> CreateContextAsync(
@@ -384,7 +436,9 @@ public sealed class WebWrites(
             new ContextCreate { Name = name ?? "" },
             ["name"],
             [],
-            ContextEndpoints.CreateAsync);
+            Described<ContextCreate, ContextView>(
+                ContextEndpoints.CreateAsync,
+                write => ChangeWords.ContextCreated(write.Body.Name)));
     }
 
     public Task<WebWriteResult> UndoAsync(
@@ -403,7 +457,95 @@ public sealed class WebWrites(
                 ["id"] = changeId.ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
             },
-            ChangeEndpoints.UndoAsync);
+            async write =>
+            {
+                // Set before the work, which saves the undo itself.
+                if (await write.Db.Changes
+                        .AsNoTracking()
+                        .Where(change => change.Id == changeId)
+                        .Select(change => change.Description)
+                        .SingleOrDefaultAsync() is { } undone)
+                {
+                    write.Db.Description = ChangeWords.Undid(undone);
+                }
+
+                return await ChangeEndpoints.UndoAsync(write);
+            });
+    }
+
+    /// <summary>What an item write did, for its words: the item as
+    /// the write left it, its title before, and the owner's day.
+    /// </summary>
+    private sealed record ItemWritten(
+        Item Item,
+        string TitleBefore,
+        DateOnly Today,
+        NudgeDbContext Db);
+
+    /// <summary>
+    /// An item write whose change is described by
+    /// <paramref name="words"/>, worked out after the work and before
+    /// the save, in the same transaction. The item is read first, as
+    /// the work reads it (the context gives both the same object), to
+    /// keep its title from before. A write the work refuses gets no
+    /// words: nothing is kept, and the refusal is logged by method
+    /// and path only.
+    /// </summary>
+    private static Func<Write<TBody>, Task<WriteOutcome<TData>>>
+        Described<TBody, TData>(
+        Guid id,
+        Func<Write<TBody>, Task<WriteOutcome<TData>>> work,
+        Func<ItemWritten, string> words)
+    {
+        return async write =>
+        {
+            var item = await write.Db.Items
+                .SingleOrDefaultAsync(item => item.Id == id);
+            var titleBefore = item?.Title;
+            var outcome = await work(write);
+            if (item is not null)
+            {
+                write.Db.Description = words(
+                    new ItemWritten(
+                        item,
+                        titleBefore!,
+                        Today(write),
+                        write.Db));
+            }
+
+            return outcome;
+        };
+    }
+
+    /// <summary>A write described by <paramref name="words"/> from
+    /// what it was sent, after the work.</summary>
+    private static Func<Write<TBody>, Task<WriteOutcome<TData>>>
+        Described<TBody, TData>(
+        Func<Write<TBody>, Task<WriteOutcome<TData>>> work,
+        Func<Write<TBody>, string> words)
+    {
+        return async write =>
+        {
+            var outcome = await work(write);
+            write.Db.Description = words(write);
+            return outcome;
+        };
+    }
+
+    private static DateOnly Today<TBody>(Write<TBody> write)
+    {
+        return DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTime(write.Now, write.Zone).DateTime);
+    }
+
+    /// <summary>The context's name, read by the work.</summary>
+    private static string? ContextName(
+        NudgeDbContext db,
+        Guid contextId)
+    {
+        return db.Contexts.Local
+            .SingleOrDefault(context => context.Id == contextId)
+            ?.Name;
     }
 
     private static RouteValueDictionary Route(

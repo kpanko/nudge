@@ -96,13 +96,15 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
         return last.Id;
     }
 
-    private async Task UndoAsync(long changeId)
+    private async Task UndoAsync(
+        long changeId,
+        string undone)
     {
         var undo = await InCircuitAsync(
             writes => writes.UndoAsync(WebWrites.NewKey(), changeId));
         AssertWebChange(
             undo,
-            "Undo change",
+            "Undid: " + undone,
             "POST",
             $"/api/changes/{changeId}/undo");
     }
@@ -132,7 +134,7 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
             "Book the dentist",
             (await UiPage.OpenAsync(_host, "/inbox")).Texts("li.item > a"));
 
-        await UndoAsync(change);
+        await UndoAsync(change, "Create item");
         Assert.Empty(
             (await UiPage.OpenAsync(_host, "/inbox")).Texts("li.item > a"));
     }
@@ -158,7 +160,13 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
                 },
                 new HashSet<string> { "list", "projectId", "deferUntil" }));
 
-        var change = AssertWebChange(result, "Edit item", "PATCH", $"/api/items/{id}");
+        const string Moved = "Moved 'Call the plumber' to Waiting for · House,"
+            + " deferred until Mon 16 Nov";
+        var change = AssertWebChange(
+            result,
+            Moved,
+            "PATCH",
+            $"/api/items/{id}");
         var item = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!;
         Assert.Equal("waitingFor", item["list"]!.GetValue<string>());
         Assert.Equal(project.ToString(), item["projectId"]!.GetValue<string>());
@@ -166,7 +174,7 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
         Assert.Empty(
             (await UiPage.OpenAsync(_host, "/inbox")).Texts("li.item > a"));
 
-        await UndoAsync(change);
+        await UndoAsync(change, Moved);
         Assert.Equal(before, await _host.ItemJsonAsync(id));
     }
 
@@ -182,7 +190,7 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
 
         var change = AssertWebChange(
             result,
-            "Complete item",
+            "Completed 'Post the parcel'",
             "POST",
             $"/api/items/{id}/complete");
         var item = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!;
@@ -190,7 +198,7 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
         Assert.Empty(
             (await UiPage.OpenAsync(_host, "/next")).Texts("li.item > a"));
 
-        await UndoAsync(change);
+        await UndoAsync(change, "Completed 'Post the parcel'");
         Assert.Equal(before, await _host.ItemJsonAsync(id));
     }
 
@@ -282,6 +290,72 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
         Assert.Equal(changes, _host.Count("Changes"));
     }
 
+    // The words of a change name the item, so a refused write must
+    // not reach the server log with them (see DECISIONS.md,
+    // 2026-12-01): it is logged by method and path, and records
+    // nothing.
+    [Fact]
+    public async Task RefusedEdit_LogsNoTitle_AndRecordsNothing()
+    {
+        var id = await _host.CreateItemAsync(
+            """{"title":"Ask about the lump"}""");
+        var changes = _host.Count("Changes");
+
+        var renamed = await InCircuitAsync(
+            writes => writes.EditAsync(
+                WebWrites.NewKey(),
+                id,
+                new ItemPatch { Title = "" },
+                new HashSet<string> { "title" }));
+        var stale = await InCircuitAsync(
+            writes => writes.CompleteAsync(
+                WebWrites.NewKey(),
+                id,
+                new DateOnly(2026, 11, 13)));
+
+        Assert.NotNull(renamed.Error);
+        Assert.NotNull(stale.Error);
+        Assert.Equal(changes, _host.Count("Changes"));
+        Assert.DoesNotContain(
+            _host.Logs.Entries,
+            entry => entry.Message.Contains(
+                    "Ask about the lump",
+                    StringComparison.Ordinal)
+                || (entry.Exception?.ToString() ?? "").Contains(
+                    "Ask about the lump",
+                    StringComparison.Ordinal));
+    }
+
+    // An undo is named by what it took back, and taking the undo back
+    // is a redo, not an undo of an undo.
+    [Fact]
+    public async Task UndoAndRedo_AreNamedByWhatTheyTookBack()
+    {
+        var id = await _host.CreateItemAsync(
+            """{"title":"Post the parcel","list":"nextAction"}""");
+        var done = await InCircuitAsync(
+            writes => writes.CompleteAsync(WebWrites.NewKey(), id, null));
+        const string Completed = "Completed 'Post the parcel'";
+        AssertWebChange(
+            done,
+            Completed,
+            "POST",
+            $"/api/items/{id}/complete");
+
+        await UndoAsync(done.ChangeId!.Value, Completed);
+        var undo = _host.LastChange()!.Value.Id;
+        var redo = await InCircuitAsync(
+            writes => writes.UndoAsync(WebWrites.NewKey(), undo));
+
+        AssertWebChange(
+            redo,
+            "Redid: " + Completed,
+            "POST",
+            $"/api/changes/{undo}/undo");
+        var item = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!;
+        Assert.NotNull(item["completedAt"]);
+    }
+
     // A circuit opened by someone who is not the owner, or whose user
     // is a token's, writes nothing.
     [Fact]
@@ -346,7 +420,11 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
         var stale = await InCircuitAsync(
             writes => writes.CompleteAsync(WebWrites.NewKey(), id, shown));
 
-        AssertWebChange(first, "Complete item", "POST", $"/api/items/{id}/complete");
+        AssertWebChange(
+            first,
+            "Completed 'Water the ferns'; next on Fri 20 Nov",
+            "POST",
+            $"/api/items/{id}/complete");
         Assert.Equal(first.ChangeId, again.ChangeId);
         Assert.Contains(
             "not the current one",

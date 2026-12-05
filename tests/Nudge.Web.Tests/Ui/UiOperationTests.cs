@@ -106,7 +106,7 @@ public sealed class UiOperationTests : IAsyncLifetime
         Assert.Equal(id, last.Id);
         Assert.Equal("web", last.Source);
         Assert.Equal(description, last.Description);
-        AssertLikeTheApi(description);
+        AssertLikeTheApi();
         return id;
     }
 
@@ -123,7 +123,7 @@ public sealed class UiOperationTests : IAsyncLifetime
         Assert.Equal(id, last.Id);
         Assert.Equal("web", last.Source);
         Assert.Equal(description, last.Description);
-        AssertLikeTheApi(description);
+        AssertLikeTheApi();
         return id;
     }
 
@@ -139,15 +139,18 @@ public sealed class UiOperationTests : IAsyncLifetime
         Assert.Null(shown.Undoes);
         Assert.Equal(description, shown.Description);
 
-        AssertWebChange(await _inPlace.UndoAsync(changeId), "Undo change");
+        AssertWebChange(
+            await _inPlace.UndoAsync(changeId),
+            "Undid: " + description);
     }
 
     /// <summary>
-    /// The newest web write was kept under the method and path of an
-    /// API write endpoint whose description is the change's, so the
-    /// web UI's literals cannot drift from the API's definitions.
+    /// The newest web write was kept under the method and path of
+    /// exactly one API write endpoint, so the web UI's literals cannot
+    /// drift from the API's definitions. Its description is the web
+    /// UI's own, in plain words (see ChangeWords), not the endpoint's.
     /// </summary>
-    private void AssertLikeTheApi(string description)
+    private void AssertLikeTheApi()
     {
         var (method, path) = _host.LastRecord()!.Value;
         var matches = _host.Services
@@ -170,23 +173,22 @@ public sealed class UiOperationTests : IAsyncLifetime
                         new RouteValueDictionary())
                     .TryMatch(path, new RouteValueDictionary()))
             .ToList();
-        var endpoint = Assert.Single(matches);
-        Assert.Equal(
-            description,
-            endpoint.Metadata.GetMetadata<WriteEndpoint>()!.Description);
+        Assert.Single(matches);
     }
 
     /// <summary>Undoes a change with the notice on the page the
     /// write went back to, and checks the undo is the web UI's too.
     /// </summary>
-    private async Task UndoFromNoticeAsync(HttpResponseMessage reply)
+    private async Task UndoFromNoticeAsync(
+        HttpResponseMessage reply,
+        string description)
     {
         var page = await UiPage.OpenAsync(_host, PathOf(reply));
-        Assert.Contains(
-            page.Texts(".notice span"),
-            text => text.StartsWith("Done:", StringComparison.Ordinal));
+        Assert.Contains(description + ".", page.Texts(".notice span"));
 
-        AssertWebChange(await page.SubmitAsync("undo-notice"), "Undo change");
+        AssertWebChange(
+            await page.SubmitAsync("undo-notice"),
+            "Undid: " + description);
     }
 
     /// <summary>Does a write from the item's page, in place, checks
@@ -223,7 +225,7 @@ public sealed class UiOperationTests : IAsyncLifetime
         var after = await UiPage.OpenAsync(_host, "/inbox");
         Assert.Contains("Book the dentist", after.Texts("li.item > a"));
 
-        await UndoFromNoticeAsync(reply);
+        await UndoFromNoticeAsync(reply, "Create item");
         Assert.DoesNotContain(
             "Book the dentist",
             (await UiPage.OpenAsync(_host, "/inbox")).Texts("li.item > a"));
@@ -242,13 +244,13 @@ public sealed class UiOperationTests : IAsyncLifetime
 
         var reply = await list.SubmitAsync($"complete-{id:N}");
 
-        AssertWebChange(reply, "Complete item");
+        AssertWebChange(reply, "Completed 'Hear back from Sam'");
         var item = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!;
         Assert.NotNull(item["completedAt"]);
         Assert.Empty(
             (await UiPage.OpenAsync(_host, "/waiting")).Texts("li.item > a"));
 
-        await UndoFromNoticeAsync(reply);
+        await UndoFromNoticeAsync(reply, "Completed 'Hear back from Sam'");
         Assert.Equal(before, await _host.ItemJsonAsync(id));
     }
 
@@ -260,7 +262,7 @@ public sealed class UiOperationTests : IAsyncLifetime
         var after = await WriteAndUndoAsync(
             id,
             "defer",
-            "Edit item",
+            "Deferred 'Call the plumber' until Tue 1 Dec",
             ("deferUntil", "2026-12-01"));
 
         Assert.Equal("2026-12-01", after["deferUntil"]!.GetValue<string>());
@@ -275,7 +277,8 @@ public sealed class UiOperationTests : IAsyncLifetime
         var after = await WriteAndUndoAsync(
             id,
             "repeat",
-            "Set repeat rule",
+            "Set 'Pay rent' to repeat every month on the last day,"
+            + " on a fixed schedule; next on Mon 30 Nov",
             ("preset", RepeatPresets.Custom),
             ("rule", "FREQ=MONTHLY;BYMONTHDAY=-1"),
             ("mode", "FixedSchedule"));
@@ -293,7 +296,8 @@ public sealed class UiOperationTests : IAsyncLifetime
         var after = await WriteAndUndoAsync(
             id,
             "repeat",
-            "Set repeat rule",
+            "Set 'Water the ferns' to repeat every 2 weeks on Friday,"
+            + " on a fixed schedule; next on Fri 13 Nov",
             ("preset", RepeatPresets.Custom),
             ("rule", "FREQ=WEEKLY;INTERVAL=2;BYDAY=FR"));
 
@@ -313,7 +317,7 @@ public sealed class UiOperationTests : IAsyncLifetime
         var after = await WriteAndUndoAsync(
             id,
             "stop-repeating",
-            "Stop repeating");
+            "Stopped repeating 'Water the ferns'");
 
         Assert.Null(after["repeat"]);
         Assert.Equal("2026-11-13", after["due"]!["date"]!.GetValue<string>());
@@ -326,15 +330,22 @@ public sealed class UiOperationTests : IAsyncLifetime
         await WriteAndUndoAsync(
             id,
             "due",
-            "Reschedule item",
+            "Changed the due date of 'Call the plumber' to Fri 20 Nov",
             ("date", "2026-11-20"));
 
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
         AssertWebChange(
             await _inPlace.SubmitAsync(page, "due", ("date", "2026-11-20")),
-            "Reschedule item");
-        await WriteAndUndoAsync(id, "due", "Reschedule item", ("time", "14:30"));
-        await WriteAndUndoAsync(id, "clear-due", "Clear due date");
+            "Changed the due date of 'Call the plumber' to Fri 20 Nov");
+        await WriteAndUndoAsync(
+            id,
+            "due",
+            "Changed the due time of 'Call the plumber' to 14:30",
+            ("time", "14:30"));
+        await WriteAndUndoAsync(
+            id,
+            "clear-due",
+            "Cleared the due date of 'Call the plumber'");
     }
 
     // Each field saves on its own, as its own change, with its own
@@ -344,15 +355,36 @@ public sealed class UiOperationTests : IAsyncLifetime
     {
         var id = await InboxItemAsync();
         var before = await _host.ItemJsonAsync(id);
-        var changes = new List<long>();
+        var changes = new List<(long Id, string Description)>();
+        const string Renamed = "'Call the plumber about the tap'";
 
-        foreach (var (section, field, value) in new[]
+        foreach (var (section, field, value, description) in new[]
         {
-            ("title", "title", "Call the plumber about the tap"),
-            ("notes", "notes", "After nine."),
-            ("list", "list", "NextAction"),
-            ("priority", "priority", "High"),
-            ("do-not-auto-reschedule", "doNotAutoReschedule", "true"),
+            (
+                "title",
+                "title",
+                "Call the plumber about the tap",
+                $"Renamed 'Call the plumber' to {Renamed}"),
+            (
+                "notes",
+                "notes",
+                "After nine.",
+                $"Changed the notes of {Renamed}"),
+            (
+                "list",
+                "list",
+                "NextAction",
+                $"Moved {Renamed} to Next actions"),
+            (
+                "priority",
+                "priority",
+                "High",
+                $"Set {Renamed} to high priority"),
+            (
+                "do-not-auto-reschedule",
+                "doNotAutoReschedule",
+                "true",
+                $"Set {Renamed} not to reschedule on its own"),
         })
         {
             var page = await UiPage.OpenAsync(_host, $"/items/{id}");
@@ -360,16 +392,16 @@ public sealed class UiOperationTests : IAsyncLifetime
                 page,
                 section,
                 (field, value));
-            changes.Add(AssertWebChange(result, "Edit item"));
+            changes.Add((AssertWebChange(result, description), description));
         }
 
         var written = await _host.ItemJsonAsync(id);
         Assert.NotEqual(before, written);
         var after = JsonNode.Parse(written!)!;
         changes.Reverse();
-        foreach (var change in changes)
+        foreach (var (change, description) in changes)
         {
-            await UndoInPlaceAsync(change, "Edit item");
+            await UndoInPlaceAsync(change, description);
         }
 
         Assert.Equal(before, await _host.ItemJsonAsync(id));
@@ -393,12 +425,12 @@ public sealed class UiOperationTests : IAsyncLifetime
         var withContext = await WriteAndUndoAsync(
             id,
             "add-context",
-            "Add context to item");
+            "Added the context phone to 'Call the plumber'");
         Assert.Single(withContext["contextIds"]!.AsArray());
         var withReminder = await WriteAndUndoAsync(
             id,
             "add-reminder",
-            "Add reminder",
+            "Added a reminder to 'Call the plumber', 23:30 the day before",
             ("reminder", ReminderPresets.Custom),
             ("offsetMinutes", "-30"));
         Assert.Equal(
@@ -408,13 +440,13 @@ public sealed class UiOperationTests : IAsyncLifetime
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
         AssertWebChange(
             await _inPlace.SubmitAsync(page, "add-context"),
-            "Add context to item");
+            "Added the context phone to 'Call the plumber'");
         var context = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!
             ["contextIds"]![0]!.GetValue<string>();
         await WriteAndUndoAsync(
             id,
             $"remove-context-{Guid.Parse(context):N}",
-            "Remove context from item");
+            "Removed the context phone from 'Call the plumber'");
     }
 
     [Fact]
@@ -426,14 +458,14 @@ public sealed class UiOperationTests : IAsyncLifetime
 
         var reply = await page.SubmitAsync("delete");
 
-        AssertWebChange(reply, "Delete item");
+        AssertWebChange(reply, "Deleted 'Call the plumber'");
         Assert.StartsWith("/inbox?change=", PathOf(reply), StringComparison.Ordinal);
         Assert.Null(await _host.ItemJsonAsync(id));
         Assert.Equal(
             HttpStatusCode.NotFound,
             (await _host.GetAsync($"/items/{id}")).StatusCode);
 
-        await UndoFromNoticeAsync(reply);
+        await UndoFromNoticeAsync(reply, "Deleted 'Call the plumber'");
         Assert.Equal(before, await _host.ItemJsonAsync(id));
     }
 
@@ -452,7 +484,7 @@ public sealed class UiOperationTests : IAsyncLifetime
 
         var reply = await changes.SubmitAsync($"undo-{made.Id}");
 
-        AssertWebChange(reply, "Undo change");
+        AssertWebChange(reply, "Undid: Edit item");
         Assert.Equal(before, await _host.ItemJsonAsync(id));
     }
 
@@ -782,7 +814,7 @@ public sealed class UiOperationTests : IAsyncLifetime
 
         AssertWebChange(
             await _inPlace.SubmitAsync(page, "due", ("date", "2026-11-21")),
-            "Reschedule item");
+            "Changed the due date of 'Call at the half' to Sat 21 Nov 09:30");
 
         var due = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!["due"]!;
         Assert.Equal("2026-11-21", due["date"]!.GetValue<string>());
@@ -802,7 +834,7 @@ public sealed class UiOperationTests : IAsyncLifetime
 
         AssertWebChange(
             await _inPlace.SubmitAsync(page, "due", ("date", "2026-11-21")),
-            "Reschedule item");
+            "Changed the due date of 'Call on the dot' to Sat 21 Nov 09:30");
 
         var due = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!["due"]!;
         Assert.Equal("2026-11-21", due["date"]!.GetValue<string>());
@@ -820,7 +852,7 @@ public sealed class UiOperationTests : IAsyncLifetime
 
         AssertWebChange(
             await _inPlace.SubmitAsync(page, "due", ("time", "10:15")),
-            "Reschedule item");
+            "Changed the due time of 'Call on the dot' to 10:15");
 
         var due = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!["due"]!;
         Assert.Equal("10:15:00", due["time"]!.GetValue<string>());
@@ -843,7 +875,7 @@ public sealed class UiOperationTests : IAsyncLifetime
                 page,
                 "title",
                 ("title", "Call the plumber today")),
-            "Edit item");
+            "Renamed 'Call the plumber' to 'Call the plumber today'");
 
         var item = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!;
         Assert.Equal("Call the plumber today", item["title"]!.GetValue<string>());
@@ -865,7 +897,7 @@ public sealed class UiOperationTests : IAsyncLifetime
 
         AssertWebChange(
             await _inPlace.SubmitAsync(page, "due", ("time", "10:30")),
-            "Reschedule item");
+            "Changed the due time of 'Call the builder' to 10:30");
 
         var due = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!["due"]!;
         Assert.Equal("2026-11-23", due["date"]!.GetValue<string>());
@@ -887,7 +919,7 @@ public sealed class UiOperationTests : IAsyncLifetime
 
         AssertWebChange(
             await _inPlace.SubmitAsync(page, "due", ("time", "10:30")),
-            "Reschedule item");
+            "Changed the due time of 'Call the plumber' to 10:30");
 
         var due = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!["due"]!;
         Assert.Equal("2026-11-23", due["date"]!.GetValue<string>());
@@ -920,7 +952,7 @@ public sealed class UiOperationTests : IAsyncLifetime
 
         AssertWebChange(
             await _inPlace.SubmitAsync(page, "due", ("time", "09:30:45")),
-            "Reschedule item");
+            "Changed the due time of 'Call the builder' to 09:30");
 
         var due = JsonNode.Parse((await _host.ItemJsonAsync(id))!)!["due"]!;
         Assert.Equal("09:30:45", due["time"]!.GetValue<string>());
@@ -964,7 +996,7 @@ public sealed class UiOperationTests : IAsyncLifetime
         page = await UiPage.OpenAsync(_host, $"/items/{id}");
         AssertWebChange(
             await _inPlace.SubmitAsync(page, "due", ("date", "")),
-            "Clear due date");
+            "Cleared the due date of 'Call the plumber'");
         Assert.Null(JsonNode.Parse((await _host.ItemJsonAsync(id))!)!["due"]);
     }
 
@@ -1005,7 +1037,7 @@ public sealed class UiOperationTests : IAsyncLifetime
         var second = PathOf(await page.SubmitAsync(Capture, ("title", "Two")));
         var notice = await UiPage.OpenAsync(_host, first);
         var fields = notice.Fields("undo-notice");
-        AssertWebChange(await notice.SendAsync(fields), "Undo change");
+        AssertWebChange(await notice.SendAsync(fields), "Undid: Create item");
         var changes = _host.Count("Changes");
 
         var other = await UiPage.OpenAsync(_host, second);
@@ -1043,7 +1075,9 @@ public sealed class UiOperationTests : IAsyncLifetime
             fields,
             ("key", Guid.NewGuid().ToString("N")));
 
-        AssertWebChange(first, "Complete item");
+        AssertWebChange(
+            first,
+            "Completed 'Water the ferns'; next on Fri 20 Nov");
         Assert.Equal(PathOf(first), PathOf(again));
         var refused = await UiPage.FromAsync(_host, path, stale);
         Assert.Contains(

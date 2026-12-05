@@ -153,7 +153,8 @@ public sealed class InboxDisclosureTests
         await row.GetByLabel("List").SelectOptionAsync("Someday");
         await Process(row).ClickAsync();
 
-        await Expect(page.Locator(".notice")).ToContainTextAsync("Edit item");
+        await Expect(page.Locator(".notice"))
+            .ToContainTextAsync($"Moved '{First}' to Someday/maybe.");
         await Expect(row).ToHaveCountAsync(0);
         await Expect(Row(page, Second)).ToHaveCountAsync(1);
 

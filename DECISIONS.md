@@ -1820,3 +1820,53 @@ design calls to Claude.
 (changes where every capture habit starts, before the view is
 tried); one large pull request for both batches (too much to
 review).
+
+---
+
+## 2026-12-05 Web changes say what happened to which item
+
+**Context:** The Undo bar showed "Done: Edit item (change 3)." and
+"Done: Complete item (change 5).", and the Changes page listed web
+edits without the item they touched (#28, item 7). A web write's
+description was a fixed literal, the API endpoint's, chosen before
+the write was carried out.
+
+**Decision:**
+- The web UI's writes describe themselves in plain words
+  (`ChangeWords`): "Completed 'Water the plants'; next on Tue 8
+  Dec", "Moved 'Book recommendation from Sam' to Next actions ·
+  Work", "Changed the due date of 'Call the bank' to Mon 7 Dec".
+  The words are worked out in the write's own transaction, after
+  its work and before the save, from the item as the write left
+  it, so they say what was done (the next occurrence, the project
+  as saved), not what the page asked for. Every write still goes
+  through `WebWrites` and `WriteRunner`.
+- Dates are absolute ("Mon 7 Dec", with the year when it is not
+  this one), never "Tomorrow": the words are kept and read later.
+- An undo is "Undid: " and the words of the change it took back;
+  taking back an undo is "Redid: ", and taking that back "Undid: "
+  again, so the prefixes do not pile up.
+- The Undo bar shows the words as a sentence, with no "Done:" or
+  "Undone:" and no change number; the Changes page keeps the
+  number in its # column.
+- A refused write gets no words: the work throws before they are
+  made, and the refusal is still logged by method and path only.
+- Changes made through the API keep their endpoint's description
+  ("Complete item"); undoing one from the web is "Undid: Complete
+  item".
+- Captures keep their words for now ("Create item", or "Create
+  item 'meeting notes', due Mon 23 Nov" with date words), because
+  pull request #29 changes the capture code and its tests.
+
+**Alternatives considered:** Working the words out on the page,
+before the write (it cannot know the next occurrence, and a page
+left open would describe a stale item); making the API's
+descriptions name the item too (agents read them, and the API's
+contract would change for no request of theirs); keeping "Done:"
+before the words (redundant once they are in the past tense).
+
+**Consequences:** Web descriptions now name item titles in the
+change log, as captures with date words already did; they are
+app data, shown to the owner, and never logged. Older changes keep
+their old words. The capture wording should follow ("Added
+'meeting notes' to the inbox") once #29 has merged.
