@@ -302,6 +302,7 @@ public sealed class PlainWordsTests
     [InlineData("day-before-0900", "14:00", -1740)]
     [InlineData("at-due", "14:00", 0)]
     [InlineData("15-before", "14:00", -15)]
+    [InlineData("30-before", "14:00", -30)]
     [InlineData("60-before", "14:00", -60)]
     [InlineData("1-day-before", "14:00", -1440)]
     public void ReminderPreset_MapsToTheOffset(
@@ -357,6 +358,8 @@ public sealed class PlainWordsTests
         Assert.DoesNotContain("at-due", untimed);
         Assert.Contains("day-0900", untimed);
         Assert.Contains("at-due", timed);
+        Assert.Contains("30-before", timed);
+        Assert.Contains("60-before", timed);
         Assert.Contains("day-0900", timed);
         Assert.Contains("at-due", seconds);
         Assert.DoesNotContain("day-0900", seconds);

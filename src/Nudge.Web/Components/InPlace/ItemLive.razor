@@ -292,11 +292,12 @@ else if (_item is { } item)
                 <summary>Custom minutes</summary>
                 <label>
                     Minutes from the due time (midnight if it has no time;
-                    negative is before), used when When is Custom
+                    negative is before); typing here chooses Custom
                     <input type="number"
                            name="offsetMinutes"
                            @bind="_minutes"
                            @bind:event="oninput"
+                           @bind:after="ChooseCustomReminder"
                            disabled="@(!Connected)" />
                 </label>
             </details>
@@ -306,6 +307,11 @@ else if (_item is { } item)
                     ? "A reminder fires once the item has a due date."
                     : "A reminder keeps its distance from the due time"
                         + " if the item moves.")
+                @if (item.DueDate is not null && item.DueTime is null)
+                {
+                    @(" Give it a due time to remind at that time or"
+                        + " before it.")
+                }
             </span>
             <FieldError Message="@ErrorOf("add-reminder")" />
         </form>
@@ -917,6 +923,16 @@ else if (_item is { } item)
             "stop-repeating",
             key => Edits.StopRepeatingAsync(key, Id),
             () => Redraw("repeat"));
+    }
+
+    /// <summary>Minutes typed count only under Custom, so typing
+    /// them chooses it.</summary>
+    private void ChooseCustomReminder()
+    {
+        if (_minutes.Trim().Length > 0)
+        {
+            _reminder = ReminderPresets.Custom;
+        }
     }
 
     private Task AddReminderAsync()
