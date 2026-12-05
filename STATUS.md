@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-05
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
@@ -56,8 +56,34 @@
   DECISIONS.md (2026-12-02), above all the extra same-day skip for
   after-completion items. Not verified: the migration on a file
   database or the deployed app.
-- PR #24 ("Tell the owner when a newer build is running") is open
-  and no session has tracked it yet.
+- PR #24 ("Tell the owner when a newer build is running"), open,
+  reviewed on 2026-12-05, ready to merge; no new commits pushed.
+  https://github.com/kpanko/nudge/pull/24
+  A hidden, `data-permanent` bar (`UpdateNotice.razor`) holds the
+  version and commit the page loaded with; `version-check.js` asks
+  `/healthz` when the tab becomes visible and every 5 minutes while
+  visible (10 s abort), and shows "A newer version of Nudge is
+  running." with Reload when they differ. Web only, no server change.
+  Checked on 2026-12-05, on the PR merged with today's main (it is 7
+  commits behind; merges cleanly): build clean, AppVersionTests 9/9;
+  in Chromium against a local run, with `/healthz` faked: hidden for
+  the same build, shown for another, Reload clears it, and a
+  stalled request blocks checks only until the 10 s abort. CI passed
+  at b29eac9. Full test suite not run on the merge.
+  Notes for the owner:
+  - CodeRabbit's one finding (a stalled request stopped all later
+    checks) is fixed in b29eac9, but the thread was never answered
+    or resolved.
+  - It conflicts with PR #26 in `App.razor` only: both add a
+    `<script>` line; keep both.
+  - The bar sits where the reconnect bar does; if both show they
+    overlap. After a deploy the circuit drops anyway, so pages that
+    update in place usually show "Could not reconnect" first.
+  - The PR body ends with CodeRabbit's release-notes block.
+- PR #26: after the 2026-12-03 status update, fb1ddcc (a browser
+  test holds the reminder save while typing) was pushed and one
+  more CodeRabbit thread answered (a 500 ms wait kept, no test hook
+  in production code).
 - M3.5 "Quick add with date words", PR #23, merged on 2026-12-01
   with a merge commit (160eef1) at the owner's request; CI passed at
   9b81a39. Deployed (the 2026-12-03 deploy of e58d47e carries
@@ -393,7 +419,9 @@ pending migrations to the production database at `/data/nudge.db`.
    confirm its choices (DECISIONS.md, 2026-12-03); it deploys on
    merge. Confirm #25's choices (DECISIONS.md, 2026-12-02). The
    completion history could later back undo-last-completion and
-   simple stats (not yet tasks). Look at PR #24.
+   simple stats (not yet tasks). Merge PR #24 (reviewed
+   2026-12-05, see In Progress); after #26 it needs the `App.razor`
+   script lines kept from both.
 0b. M3.5: PR #20 and PR #21 (the version stamp) are deployed; the
    owner starts using the inbox and next actions; after a few days
    decide whether the Todoist import (M4) comes next, or the next
