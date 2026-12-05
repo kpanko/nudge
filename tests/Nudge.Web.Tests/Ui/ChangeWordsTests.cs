@@ -200,6 +200,33 @@ public sealed class ChangeWordsTests
             ChangeWords.Repeating(item, Today));
     }
 
+    // Rules the words cannot say (from PlainWordsTests) are given as
+    // written, not lowercased into "fREQ=...".
+    [Theory]
+    [InlineData("FREQ=MONTHLY;BYMONTHDAY=1,15")]
+    [InlineData("FREQ=WEEKLY;BYDAY=FR;WKST=SU")]
+    [InlineData("FREQ=WEEKLY;INTERVAL=2;BYDAY=SU;WKST=SU")]
+    [InlineData("FREQ=MONTHLY;BYDAY=1MO,3MO")]
+    public void Repeating_ARuleTheWordsCannotSay_GivesItAsWritten(
+        string text)
+    {
+        var rule = RecurrenceRule.Parse(text);
+        var item = new Item("Water the plants");
+        item.Repeat(
+            rule,
+            RecurrenceMode.FixedSchedule,
+            new DateOnly(2026, 12, 1));
+
+        var words = ChangeWords.Repeating(item, Today);
+
+        Assert.Equal(
+            $"Set 'Water the plants' to repeat by the rule {rule}"
+            + " (on a fixed schedule); next on "
+            + Plain.Absolute(item.DueDate!.Value, Today),
+            words);
+        Assert.DoesNotContain("fREQ", words, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheOtherItemWrites_NameTheItem()
     {

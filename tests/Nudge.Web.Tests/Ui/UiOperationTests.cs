@@ -148,9 +148,10 @@ public sealed class UiOperationTests : IAsyncLifetime
     /// The newest web write was kept under the method and path of
     /// exactly one API write endpoint, so the web UI's literals cannot
     /// drift from the API's definitions. Its description is the web
-    /// UI's own, in plain words (see ChangeWords), not the endpoint's.
+    /// UI's own, in plain words (see ChangeWords); the endpoint's is
+    /// returned, for a write whose words are still the API's.
     /// </summary>
-    private void AssertLikeTheApi()
+    private string AssertLikeTheApi()
     {
         var (method, path) = _host.LastRecord()!.Value;
         var matches = _host.Services
@@ -173,7 +174,10 @@ public sealed class UiOperationTests : IAsyncLifetime
                         new RouteValueDictionary())
                     .TryMatch(path, new RouteValueDictionary()))
             .ToList();
-        Assert.Single(matches);
+        return Assert.Single(matches)
+            .Metadata
+            .GetMetadata<WriteEndpoint>()!
+            .Description;
     }
 
     /// <summary>Undoes a change with the notice on the page the
@@ -222,6 +226,9 @@ public sealed class UiOperationTests : IAsyncLifetime
             ("title", "  Book the dentist  "));
 
         AssertWebChange(reply, "Create item");
+        // A capture without date words keeps the API's words, until
+        // it gets words of its own.
+        Assert.Equal(ChangeWords.Captured, AssertLikeTheApi());
         var after = await UiPage.OpenAsync(_host, "/inbox");
         Assert.Contains("Book the dentist", after.Texts("li.item > a"));
 

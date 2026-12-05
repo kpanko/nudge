@@ -326,6 +326,33 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
                     StringComparison.Ordinal));
     }
 
+    // A new project or context is named as it was saved, without the
+    // spaces it was sent with.
+    [Fact]
+    public async Task NewProjectAndContext_AreNamedAsSaved()
+    {
+        var project = await InCircuitAsync(
+            writes => writes.CreateProjectAsync(
+                WebWrites.NewKey(),
+                "  House  ",
+                null));
+        AssertWebChange(
+            project,
+            "Created the project 'House'",
+            "POST",
+            "/api/projects");
+
+        var context = await InCircuitAsync(
+            writes => writes.CreateContextAsync(
+                WebWrites.NewKey(),
+                "\tphone "));
+        AssertWebChange(
+            context,
+            "Created the context 'phone'",
+            "POST",
+            "/api/contexts");
+    }
+
     // An undo is named by what it took back, and taking the undo back
     // is a redo, not an undo of an undo.
     [Fact]

@@ -116,11 +116,12 @@ public sealed class WebWrites(
             key,
             "POST",
             "/api/items",
-            "Create item",
             new ItemCreate { Title = title ?? "" },
             ["title"],
             [],
-            ItemEndpoints.CreateAsync);
+            Described<ItemCreate, ItemView>(
+                ItemEndpoints.CreateAsync,
+                _ => ChangeWords.Captured));
     }
 
     /// <summary>Captures a line its date words were read from: the
@@ -140,7 +141,6 @@ public sealed class WebWrites(
             key,
             "POST",
             "/api/items",
-            CaptureDescription(captured, today),
             new ItemCreate
             {
                 Title = captured.Title,
@@ -149,7 +149,9 @@ public sealed class WebWrites(
             },
             ["title", "due", "repeat"],
             [],
-            ItemEndpoints.CreateAsync);
+            Described<ItemCreate, ItemView>(
+                ItemEndpoints.CreateAsync,
+                _ => CaptureDescription(captured, today)));
     }
 
     /// <summary>"Create item 'meeting notes', due Mon 7 Dec", and the
@@ -187,7 +189,6 @@ public sealed class WebWrites(
             key,
             "PATCH",
             $"/api/items/{id}",
-            "Edit item",
             patch,
             present,
             Route(("id", id)),
@@ -223,7 +224,6 @@ public sealed class WebWrites(
             key,
             "PUT",
             $"/api/items/{id}/due",
-            "Reschedule item",
             new DueInput { Date = date.GetValueOrDefault(), Time = time },
             date is null ? ["time"] : ["date"],
             Route(("id", id)),
@@ -246,7 +246,6 @@ public sealed class WebWrites(
             key,
             "DELETE",
             $"/api/items/{id}/due",
-            "Clear due date",
             Route(("id", id)),
             Described<NoBody, ItemView>(
                 id,
@@ -265,7 +264,6 @@ public sealed class WebWrites(
             key,
             "PUT",
             $"/api/items/{id}/repeat",
-            "Set repeat rule",
             new RepeatInput { Rule = rule ?? "", Mode = mode, Start = start },
             start is null ? ["rule", "mode"] : ["rule", "mode", "start"],
             Route(("id", id)),
@@ -283,7 +281,6 @@ public sealed class WebWrites(
             key,
             "DELETE",
             $"/api/items/{id}/repeat",
-            "Stop repeating",
             Route(("id", id)),
             Described<NoBody, ItemView>(
                 id,
@@ -302,7 +299,6 @@ public sealed class WebWrites(
             key,
             "POST",
             $"/api/items/{id}/complete",
-            "Complete item",
             new CompleteRequest { Occurrence = occurrence },
             occurrence is null ? [] : ["occurrence"],
             Route(("id", id)),
@@ -320,7 +316,6 @@ public sealed class WebWrites(
             key,
             "DELETE",
             $"/api/items/{id}",
-            "Delete item",
             Route(("id", id)),
             Described<NoBody, ItemView>(
                 id,
@@ -337,7 +332,6 @@ public sealed class WebWrites(
             key,
             "PUT",
             $"/api/items/{id}/contexts/{contextId}",
-            "Add context to item",
             Route(("id", id), ("contextId", contextId)),
             Described<NoBody, ItemView>(
                 id,
@@ -356,7 +350,6 @@ public sealed class WebWrites(
             key,
             "DELETE",
             $"/api/items/{id}/contexts/{contextId}",
-            "Remove context from item",
             Route(("id", id), ("contextId", contextId)),
             Described<NoBody, ItemView>(
                 id,
@@ -377,7 +370,6 @@ public sealed class WebWrites(
             key,
             "POST",
             $"/api/items/{id}/reminders",
-            "Add reminder",
             new ReminderInput { OffsetMinutes = offsetMinutes },
             ["offsetMinutes"],
             Route(("id", id)),
@@ -398,7 +390,6 @@ public sealed class WebWrites(
             key,
             "DELETE",
             $"/api/items/{id}/reminders/{reminderId}",
-            "Remove reminder",
             Route(("id", id), ("reminderId", reminderId)),
             Described<NoBody, ItemView>(
                 id,
@@ -415,13 +406,13 @@ public sealed class WebWrites(
             key,
             "POST",
             "/api/projects",
-            "Create project",
             new ProjectCreate { Name = name ?? "", ParentId = parentId },
             parentId is null ? ["name"] : ["name", "parentId"],
             [],
             Described<ProjectCreate, ProjectView>(
                 ProjectEndpoints.CreateAsync,
-                write => ChangeWords.ProjectCreated(write.Body.Name)));
+                write => ChangeWords.ProjectCreated(
+                    Added<Project>(write.Db).Name)));
     }
 
     public Task<WebWriteResult> CreateContextAsync(
@@ -432,13 +423,13 @@ public sealed class WebWrites(
             key,
             "POST",
             "/api/contexts",
-            "Create context",
             new ContextCreate { Name = name ?? "" },
             ["name"],
             [],
             Described<ContextCreate, ContextView>(
                 ContextEndpoints.CreateAsync,
-                write => ChangeWords.ContextCreated(write.Body.Name)));
+                write => ChangeWords.ContextCreated(
+                    Added<Context>(write.Db).Name)));
     }
 
     public Task<WebWriteResult> UndoAsync(
@@ -449,7 +440,6 @@ public sealed class WebWrites(
             key,
             "POST",
             $"/api/changes/{changeId}/undo",
-            "Undo change",
             NoBody.Value,
             [],
             new RouteValueDictionary
@@ -538,6 +528,17 @@ public sealed class WebWrites(
             TimeZoneInfo.ConvertTime(write.Now, write.Zone).DateTime);
     }
 
+    /// <summary>The one row of a type the work added, as it will
+    /// be saved (its name cleaned, for example).</summary>
+    private static T Added<T>(NudgeDbContext db)
+        where T : class
+    {
+        return db.ChangeTracker
+            .Entries<T>()
+            .Single(entry => entry.State == EntityState.Added)
+            .Entity;
+    }
+
     /// <summary>The context's name, read by the work.</summary>
     private static string? ContextName(
         NudgeDbContext db,
@@ -564,7 +565,6 @@ public sealed class WebWrites(
         string key,
         string method,
         string path,
-        string description,
         RouteValueDictionary route,
         Func<Write<NoBody>, Task<WriteOutcome<TData>>> work)
     {
@@ -572,7 +572,6 @@ public sealed class WebWrites(
             key,
             method,
             path,
-            description,
             NoBody.Value,
             [],
             route,
@@ -583,7 +582,6 @@ public sealed class WebWrites(
         string key,
         string method,
         string path,
-        string description,
         TBody body,
         IReadOnlyCollection<string> named,
         RouteValueDictionary route,
@@ -605,7 +603,8 @@ public sealed class WebWrites(
             var done = await runner.ExecuteAsync(
                 new WriteRequest<TBody>(
                     origin.Source,
-                    description,
+                    // Each write gives its own words, after its work.
+                    "",
                     body,
                     present,
                     route,

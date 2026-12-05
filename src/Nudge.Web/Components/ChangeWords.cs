@@ -13,6 +13,10 @@ namespace Nudge.Web.Components;
 /// </summary>
 public static class ChangeWords
 {
+    /// <summary>A capture without date words, in the API's words for
+    /// creating an item, which a test keeps them equal to.</summary>
+    public const string Captured = "Create item";
+
     private const string UndidPrefix = "Undid: ";
     private const string RedidPrefix = "Redid: ";
 
@@ -109,8 +113,12 @@ public static class ChangeWords
             return $"Changed how {title} repeats";
         }
 
-        var text = $"Set {title} to repeat "
-            + LowerFirst(Plain.Repeat(recurrence.Rule, recurrence.Mode));
+        // A rule the words cannot say is given as written, as
+        // Plain.Repeat gives it, and not lowercased.
+        var rule = Plain.Repeat(recurrence.Rule, recurrence.Mode);
+        var text = Plain.RuleWords(recurrence.Rule) is null
+            ? $"Set {title} to repeat by the rule {rule}"
+            : $"Set {title} to repeat {LowerFirst(rule)}";
         return item.DueDate is { } due
             ? $"{text}; next on {Plain.Absolute(due, today)}"
             : text;
