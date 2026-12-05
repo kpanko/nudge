@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Nudge.Core;
 using Nudge.Web.Data;
@@ -261,11 +262,48 @@ public sealed class UiQueries(
                         && item.DueDate < today.AddDays(7))));
     }
 
-    /// <summary>The Today view, from the owner's today.</summary>
+    /// <summary>The Today view, from the owner's today. Only the items
+    /// it may show are loaded (see <see cref="OnAgenda"/>); the rest
+    /// of the rules, and the order, are <see cref="AgendaOf"/>'s.
+    /// </summary>
     public async Task<Agenda> AgendaAsync(
         CancellationToken cancellationToken = default)
     {
-        return AgendaOf(await OpenItemsAsync(cancellationToken), Today());
+        var today = Today();
+        var items = await db.Items
+            .AsNoTracking()
+            .Where(OnAgenda(today, today.AddDays(7)))
+            .ToListAsync(cancellationToken);
+        return AgendaOf(items, today);
+    }
+
+    /// <summary>
+    /// What the Today link counts: items overdue or due today, by
+    /// <see cref="AgendaOf"/>'s rules, counted in the database
+    /// without loading any item.
+    /// </summary>
+    public async Task<int> AgendaCountAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var today = Today();
+        return await db.Items
+            .IgnoreAutoIncludes()
+            .Where(OnAgenda(today, today))
+            .CountAsync(cancellationToken);
+    }
+
+    /// <summary>The rules of <see cref="AgendaOf"/> as a query, for
+    /// items due up to <paramref name="last"/>. Deleted items are
+    /// left out by the query filter.</summary>
+    private static Expression<Func<Item, bool>> OnAgenda(
+        DateOnly today,
+        DateOnly last)
+    {
+        return item => item.CompletedAt == null
+            && item.State != ItemState.Someday
+            && (item.DeferUntil == null || item.DeferUntil <= today)
+            && item.DueDate != null
+            && item.DueDate <= last;
     }
 
     /// <summary>

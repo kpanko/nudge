@@ -1,7 +1,7 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @inject NavigationManager Navigation
-@inject UiQueries Queries
+@inject IServiceScopeFactory Scopes
 
 <header class="top">
     <a class="brand" href="/">Nudge</a>
@@ -97,7 +97,12 @@
         Navigation.OnNotFound += OnNotFound;
         if (SignedIn)
         {
-            _dueCount = (await Queries.AgendaAsync()).Count;
+            // In a scope of its own, so that the layout and the page
+            // never share the request's database context.
+            await using var scope = Scopes.CreateAsyncScope();
+            _dueCount = await scope.ServiceProvider
+                .GetRequiredService<UiQueries>()
+                .AgendaCountAsync();
         }
     }
 

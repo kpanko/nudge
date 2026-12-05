@@ -1,5 +1,8 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Nudge.Core;
 using Nudge.Web.Components;
+using Nudge.Web.Data;
 
 namespace Nudge.Web.Tests.Ui;
 
@@ -147,6 +150,86 @@ public sealed class AgendaTests : IAsyncLifetime
 
         Assert.True(agenda.IsEmpty);
         Assert.Equal(0, agenda.Count);
+    }
+
+    // The page and the count read the database; AgendaOf works on
+    // every item, completed and deleted ones too. On items of every
+    // list, due date, defer date and state, they agree.
+    [Fact]
+    public async Task Queries_AgreeWithAgendaOf()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(
+            NudgeWebFactory.TimeZone);
+        var at = new DateTimeOffset(2026, 11, 13, 12, 0, 0, TimeSpan.Zero);
+        int?[] offsets = [null, -9, -1, 0, 1, 6, 7, 8, 30];
+        int?[] defers = [null, -1, 0, 1];
+        var n = 0;
+        using (var scope = _host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider
+                .GetRequiredService<NudgeDbContext>();
+            db.Source = "seed";
+            db.Description = "Invented data for the Today test";
+            foreach (var state in Enum.GetValues<ItemState>())
+            {
+                foreach (var offset in offsets)
+                {
+                    foreach (var defer in defers)
+                    {
+                        var item = new Item($"Item {n}") { State = state };
+                        if (offset is { } days)
+                        {
+                            item.SetDue(Day.AddDays(days));
+                        }
+
+                        if (defer is { } put)
+                        {
+                            item.DeferUntil = Day.AddDays(put);
+                        }
+
+                        switch (n++ % 5)
+                        {
+                            case 3:
+                                item.Complete(at, zone);
+                                break;
+                            case 4:
+                                item.Delete(at);
+                                break;
+                        }
+
+                        db.Items.Add(item);
+                    }
+                }
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        using var read = _host.Services.CreateScope();
+        var queries = read.ServiceProvider.GetRequiredService<UiQueries>();
+        var all = await read.ServiceProvider
+            .GetRequiredService<NudgeDbContext>()
+            .Items
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .ToListAsync();
+        Assert.Equal(n, all.Count);
+        Assert.Equal(Day, queries.Today());
+        var expected = UiQueries.AgendaOf(all, Day);
+
+        var agenda = await queries.AgendaAsync();
+        var count = await queries.AgendaCountAsync();
+
+        Assert.True(expected.Count > 0 && expected.NextSevenDays.Count > 0);
+        Assert.Equal(Ids(expected.Overdue), Ids(agenda.Overdue));
+        Assert.Equal(Ids(expected.Today), Ids(agenda.Today));
+        Assert.Equal(Ids(expected.NextSevenDays), Ids(agenda.NextSevenDays));
+        Assert.Equal(expected.Count, count);
+    }
+
+    private static List<Guid> Ids(IEnumerable<Item> items)
+    {
+        return items.Select(item => item.Id).ToList();
     }
 
     private Task<Guid> ItemAsync(

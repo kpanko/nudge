@@ -1903,8 +1903,21 @@ review's dated lists could not be acted on.
   counted by the layout when a page is loaded. The layout is static,
   so the count does not change with writes made in place until the
   next page load; a live count would need the layout to be
-  interactive or a notification between islands.
-- The weekly review keeps its own read-only lists.
+  interactive or a notification between islands. It is a database
+  `COUNT` with no includes (`UiQueries.AgendaCountAsync`), in a scope
+  of its own so that the layout never shares the page's database
+  context; the page loads only items it may show. A test checks
+  that both agree with `AgendaOf` on items of every list, date,
+  defer date and state.
+- The weekly review keeps its own read-only lists, with rules that
+  differ on purpose. The review's "next seven days" is today to
+  today+6, and its Overdue includes Someday and deferred items: it is
+  a look over everything, and a deferred item that is late should be
+  seen there. Today's week is the seven days after today, since today
+  has its own group; and it leaves out Someday and items deferred past
+  today, because deferring an item means not seeing it until its day.
+  So an item due yesterday but deferred to tomorrow is Overdue in the
+  review and absent from Today and its count until tomorrow.
 
 **Alternatives considered:** Untimed items before timed ones (an
 all-day item is "any time today", but a timed one is the more
