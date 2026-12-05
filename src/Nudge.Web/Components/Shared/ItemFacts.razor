@@ -8,6 +8,10 @@
             due @Plain.DayTime(due, Item.DueTime, Queries.Today())
         </span>
     }
+    @if (ShowList && Item.State != Nudge.Core.ItemState.NextAction)
+    {
+        <span class="fact list">@Words.List(Item.State)</span>
+    }
     @if (Queries.IsDeferred(Item) && Item.DeferUntil is { } until)
     {
         <span class="fact">
@@ -51,6 +55,11 @@
     /// to it.</summary>
     [Parameter]
     public bool Linked { get; set; } = true;
+
+    /// <summary>The item's list, unless it is a next action: for a
+    /// view that shows items of more than one list.</summary>
+    [Parameter]
+    public bool ShowList { get; set; }
 
     private string DueClass(DateOnly due)
     {

@@ -16,7 +16,7 @@
         }
     </form>
     <a href="@($"/items/{Item.Id}")">@Item.Title</a>
-    <ItemFacts Item="Item" Linked="false" />
+    <ItemFacts Item="Item" Linked="false" ShowList="ShowList" />
     @if (SetDue is not null)
     {
         <DateMenu Item="Item" Ready="Ready" Set="SetDue" />
@@ -56,6 +56,11 @@
         get;
         set;
     }
+
+    /// <summary>Whether its facts name its list (see ItemFacts).
+    /// </summary>
+    [Parameter]
+    public bool ShowList { get; set; }
 
     [Parameter]
     public RenderFragment? ChildContent { get; set; }

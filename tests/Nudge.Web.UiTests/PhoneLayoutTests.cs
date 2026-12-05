@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Nudge.Core;
@@ -33,7 +34,7 @@ public sealed class PhoneLayoutTests
 
           const nav = document.querySelector('nav.views');
           const links = [...nav.querySelectorAll('a')];
-          if (links.length !== 8) {
+          if (links.length !== 9) {
             problems.push(`${links.length} view links`);
           }
           if (new Set(links.map(a => Math.round(box(a).top))).size !== 1) {
@@ -83,6 +84,7 @@ public sealed class PhoneLayoutTests
 
     private static readonly (string Path, string Active)[] Views =
     [
+        ("/today", "Today"),
         ("/", "Inbox"),
         ("/inbox", "Inbox"),
         ("/next", "Next"),
@@ -118,8 +120,9 @@ public sealed class PhoneLayoutTests
         foreach (var (path, active) in Views)
         {
             await page.GotoAsync(path);
+            // Today's link may carry its count after the name.
             await Expect(page.Locator("nav.views a.active"))
-                .ToHaveTextAsync(active);
+                .ToHaveTextAsync(new Regex($@"^\s*{active}\s*(\d+\s*)?$"));
             await ExpectFitsAsync(page, path);
             Assert.True(
                 await page.EvaluateAsync<bool>(ActiveInSight),

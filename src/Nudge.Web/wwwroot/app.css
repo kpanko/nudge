@@ -153,6 +153,22 @@ a {
     font-weight: 600;
 }
 
+/* How many items on Today are late or due today. */
+.views .count {
+    margin-left: var(--space-2);
+    padding: 0 var(--space-2);
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+.views a.active .count {
+    background: var(--on-accent);
+}
+
 /* Capture from any view. A refusal takes a row of its own. */
 .quick-add {
     display: flex;

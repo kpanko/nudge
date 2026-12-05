@@ -38,6 +38,20 @@ public sealed record Review(
     IReadOnlyList<Item> Overdue,
     IReadOnlyList<Item> NextSevenDays);
 
+/// <summary>The Today view's rows: open items due before today, on
+/// today, and on the seven days after it.</summary>
+public sealed record Agenda(
+    IReadOnlyList<Item> Overdue,
+    IReadOnlyList<Item> Today,
+    IReadOnlyList<Item> NextSevenDays)
+{
+    /// <summary>What the Today link counts: overdue and due today.
+    /// </summary>
+    public int Count => Overdue.Count + Today.Count;
+
+    public bool IsEmpty => Count == 0 && NextSevenDays.Count == 0;
+}
+
 /// <summary>
 /// What the web UI's pages show, read without tracking so that
 /// nothing read here is part of a write. Open items are those not
@@ -245,6 +259,43 @@ public sealed class UiQueries(
                 open.Where(
                     item => item.DueDate >= today
                         && item.DueDate < today.AddDays(7))));
+    }
+
+    /// <summary>The Today view, from the owner's today.</summary>
+    public async Task<Agenda> AgendaAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return AgendaOf(await OpenItemsAsync(cancellationToken), Today());
+    }
+
+    /// <summary>
+    /// The Today view on <paramref name="today"/>: items not completed
+    /// or deleted, in any list but Someday/maybe, not deferred past
+    /// today, with a due date before today (Overdue), on it (Today),
+    /// or on one of the seven days after it (Next seven days). Each
+    /// group by date, then due time (a time before none), then
+    /// priority (high first), then title.
+    /// </summary>
+    public static Agenda AgendaOf(
+        IEnumerable<Item> items,
+        DateOnly today)
+    {
+        var shown = items
+            .Where(item => !item.IsCompleted && !item.IsDeleted)
+            .Where(item => item.State != ItemState.Someday)
+            .Where(item => !(item.DeferUntil > today))
+            .Where(item => item.DueDate <= today.AddDays(7))
+            .OrderBy(item => item.DueDate)
+            .ThenBy(item => item.DueTime is null)
+            .ThenBy(item => item.DueTime)
+            .ThenByDescending(item => item.Priority)
+            .ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Id)
+            .ToList();
+        return new Agenda(
+            shown.Where(item => item.DueDate < today).ToList(),
+            shown.Where(item => item.DueDate == today).ToList(),
+            shown.Where(item => item.DueDate > today).ToList());
     }
 
     public async Task<Change?> ChangeAsync(
