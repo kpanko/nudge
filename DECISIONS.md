@@ -1781,3 +1781,42 @@ the due time, 30 minutes before and 1 hour before.
 **Alternatives considered:** Showing the minutes field only under
 Custom (a larger change to the page); using typed minutes whatever
 When says (silently overrides a choice on screen).
+
+## 2026-12-05 UX polish: the first two batches of #28
+
+**Context:** The owner found the web UI awkward without being able
+to say why. A walkthrough on invented data found ten friction
+points (issue #28) and grouped them in three batches. The owner
+asked for the first two ("daily loop" and "editing") and left the
+design calls to Claude.
+
+**Decision:**
+- Six M3.5 tasks, done one at a time in this order, each its own
+  pull request: plain Undo text; date words at the end of a
+  capture; lighter rows with a quick date control; a Today view;
+  a fuller Organize; the item editor in a panel. The small,
+  independent ones go first; the rows come before the Today view,
+  which reuses them; Organize and the panel come last, as they
+  build on the row's date control.
+- Today lives at `/today`, first in the navigation. The landing
+  page stays the Inbox for now; switching it is a one-line change
+  once the view has been used.
+- Today shows items that are not completed or deferred past today,
+  in any list but Someday, in three groups: Overdue, Today, Next
+  seven days.
+- Quick dates: Today, Tomorrow, This weekend (the coming Saturday;
+  on a Saturday or Sunday, the next one), Next week (the coming
+  Monday), Pick a date. On a repeating item they move only that
+  occurrence, as rescheduling does in the API; the rule and its
+  reminders stay.
+- The complete checkbox is a button whose accessible name names
+  the item; its behaviour (and the Undo bar) is unchanged.
+- The item page stays at its address for direct links; the panel
+  shows the same editor over the list.
+- Every write keeps going through `WebWrites`; the named M1
+  regression tests stay as they are.
+
+**Alternatives considered:** Making Today the landing page at once
+(changes where every capture habit starts, before the view is
+tried); one large pull request for both batches (too much to
+review).
