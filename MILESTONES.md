@@ -98,7 +98,7 @@ the owner's phone before building the real app.
 **Tasks:**
 - [x] Turn on Interactive Server and a reconnect state
 - [x] Inbox and next actions interactive, with an Undo bar
-- [ ] Item details edited in place (no per-section Save buttons)
+- [x] Item details edited in place (no per-section Save buttons)
 - [x] Quick add with date words (supersedes PR #19's script)
 - [x] Completion history (PR #25): an append-only `Completion` row (item,
       occurrence date, completed at) written in the same change as

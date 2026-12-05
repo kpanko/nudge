@@ -102,7 +102,12 @@ public abstract class InPlaceView : ComponentBase
             WebWriteResult result;
             try
             {
-                result = await write();
+                // Off the circuit's thread: the database's work is
+                // done synchronously (SQLite), and while it runs the
+                // circuit would take none of the page's events, such
+                // as typing, which then lands after what the write
+                // does to the page and is lost.
+                result = await Task.Run(write);
             }
             catch (Exception e)
             {
@@ -158,10 +163,12 @@ public abstract class InPlaceView : ComponentBase
         return result.Error is null || result.ChangeId is not null;
     }
 
-    /// <summary>Takes back the change in the Undo bar.</summary>
-    protected Task<WebWriteResult?> UndoAsync(string key)
+    /// <summary>Takes back the change the Undo bar showed when it
+    /// was clicked.</summary>
+    protected Task<WebWriteResult?> UndoAsync(
+        string key,
+        long change)
     {
-        var change = Notice!.Id;
         return WriteAsync(() => Writes.UndoAsync(key, change));
     }
 
@@ -179,7 +186,8 @@ public abstract class InPlaceView : ComponentBase
         }
     }
 
-    private async Task ReadAsync(Func<UiQueries, Task> read)
+    /// <summary>Reads in a scope of its own.</summary>
+    protected async Task ReadAsync(Func<UiQueries, Task> read)
     {
         await using var scope = Scopes.CreateAsyncScope();
         await read(scope.ServiceProvider.GetRequiredService<UiQueries>());

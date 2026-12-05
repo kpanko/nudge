@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json.Nodes;
 using AngleSharp.Html.Dom;
 using Nudge.Web.Components;
@@ -9,7 +8,10 @@ namespace Nudge.Web.Tests.Ui;
 /// The pages in plain words, on invented data. The clock is at 23:30
 /// on Friday 13 November 2026 in New York, the owner's zone, when it
 /// is already the 14th in UTC. Form values stay ISO, and a rule that
-/// is no preset survives every form.
+/// is no preset survives every form. The item page is edited in
+/// place: its sections are saved as its circuit saves them (see
+/// ItemInPlace), and a refusal is the write's answer, which the page
+/// shows under the section.
 /// </summary>
 public sealed class PlainLanguagePageTests : IAsyncLifetime
 {
@@ -19,6 +21,13 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
         new(2026, 11, 14, 4, 30, 0, TimeSpan.Zero);
 
     private readonly WebUiHost _host = new(now: Now);
+
+    private readonly ItemInPlace _inPlace;
+
+    public PlainLanguagePageTests()
+    {
+        _inPlace = new ItemInPlace(_host);
+    }
 
     public async Task InitializeAsync()
     {
@@ -125,10 +134,10 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
         var list = await UiPage.OpenAsync(_host, "/waiting");
         var next = await UiPage.OpenAsync(_host, "/next");
 
-        Assert.Equal("2026-11-27", item.Fields("due")["date"]);
-        Assert.Equal("09:05:07", item.Fields("due")["time"]);
-        Assert.Equal("2026-11-20", item.Fields("defer")["deferUntil"]);
-        Assert.Equal("2026-11-13", item.Fields("complete")["occurrence"]);
+        Assert.Equal("2026-11-27", item.Section("due")["date"]);
+        Assert.Equal("09:05:07", item.Section("due")["time"]);
+        Assert.Equal("2026-11-20", item.Section("defer")["deferUntil"]);
+        Assert.Equal("2026-11-13", item.Section("complete")["occurrence"]);
         Assert.Empty(list.Texts("li.item > a"));
         Assert.Empty(next.Texts("li.item > a"));
     }
@@ -198,9 +207,9 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
         var id = await RepeatingAsync(NoPresetRule);
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
 
-        var reply = await page.SubmitAsync("repeat");
+        var result = await _inPlace.SubmitAsync(page, "repeat");
 
-        Assert.Equal(HttpStatusCode.Redirect, reply.StatusCode);
+        Assert.Null(result.Error);
         Assert.Equal(NoPresetRule, await RuleAsync(id));
     }
 
@@ -211,15 +220,15 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
 
         foreach (var (form, fields) in new (string, (string, string?)[])[]
         {
-            ("edit", [("notes", "Invented note")]),
+            ("notes", [("notes", "Invented note")]),
             ("defer", [("deferUntil", "2026-11-14")]),
             ("due", [("date", "2026-11-16")]),
             ("add-reminder", []),
         })
         {
             var page = await UiPage.OpenAsync(_host, $"/items/{id}");
-            var reply = await page.SubmitAsync(form, fields);
-            Assert.True(reply.StatusCode == HttpStatusCode.Redirect, form);
+            var result = await _inPlace.SubmitAsync(page, form, fields);
+            Assert.True(result.Error is null, form);
             Assert.Equal(NoPresetRule, await RuleAsync(id));
         }
 
@@ -244,9 +253,9 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
         var id = await DueAsync("\"date\":\"2026-11-13\"");
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
 
-        var reply = await page.SubmitAsync("repeat", ("preset", preset));
+        var result = await _inPlace.SubmitAsync(page, "repeat", ("preset", preset));
 
-        Assert.Equal(HttpStatusCode.Redirect, reply.StatusCode);
+        Assert.Null(result.Error);
         Assert.Equal(rule, await RuleAsync(id));
         var after = await UiPage.OpenAsync(_host, $"/items/{id}");
         Assert.Equal(preset, SelectedPreset(after));
@@ -261,37 +270,36 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
 
         Assert.Contains("Every week on Monday", page.Texts("select[name=preset] option"));
-        await page.SubmitAsync("repeat", ("preset", "weekly-MO"));
+        await _inPlace.SubmitAsync(page, "repeat", ("preset", "weekly-MO"));
         Assert.Equal("FREQ=WEEKLY;BYDAY=MO", await RuleAsync(id));
     }
 
+    // The refusal shown under its field on the page:
+    // ItemDetailsTests.RuleTypedUnderAPreset_IsRefusedUnderItsField.
     [Fact]
     public async Task RuleTypedUnderAPreset_IsRefused_AndNothingChanges()
     {
         var id = await RepeatingAsync("FREQ=WEEKLY;BYDAY=FR");
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
 
-        var reply = await page.SubmitAsync("repeat", ("rule", "FREQ=DAILY"));
+        var result = await _inPlace.SubmitAsync(page, "repeat", ("rule", "FREQ=DAILY"));
 
-        var refused = await UiPage.FromAsync(_host, page.Path, reply);
-        Assert.Contains(
-            refused.Texts("[role=alert]"),
-            text => text.Contains("Choose Custom", StringComparison.Ordinal));
+        Assert.Contains("Choose Custom", result.Error, StringComparison.Ordinal);
         Assert.Equal("FREQ=WEEKLY;BYDAY=FR", await RuleAsync(id));
     }
 
+    // ItemEdits refuses a repeat with no choice of how often. The page
+    // itself never sends one: ItemDetailsTests.NoChoice_SendsNothing_
+    // AndShowsNoRefusal checks what it does instead.
     [Fact]
     public async Task NoChoice_IsRefused()
     {
         var id = await DueAsync("\"date\":\"2026-11-13\"");
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
 
-        var reply = await page.SubmitAsync("repeat");
+        var result = await _inPlace.SubmitAsync(page, "repeat");
 
-        var refused = await UiPage.FromAsync(_host, page.Path, reply);
-        Assert.Contains(
-            refused.Texts("[role=alert]"),
-            text => text.Contains("how often", StringComparison.Ordinal));
+        Assert.Contains("how often", result.Error, StringComparison.Ordinal);
         Assert.Null((await ItemAsync(id))["repeat"]);
     }
 
@@ -309,7 +317,7 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
         var id = await DueAsync("\"date\":\"2026-11-20\"");
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
 
-        await page.SubmitAsync("add-reminder", ("reminder", preset));
+        await _inPlace.SubmitAsync(page, "add-reminder", ("reminder", preset));
 
         Assert.Equal([offset], await OffsetsAsync(id));
         var after = await UiPage.OpenAsync(_host, $"/items/{id}");
@@ -336,7 +344,7 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
         var id = await DueAsync("\"date\":\"2026-11-20\",\"time\":\"14:00\"");
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
 
-        await page.SubmitAsync("add-reminder", ("reminder", preset));
+        await _inPlace.SubmitAsync(page, "add-reminder", ("reminder", preset));
 
         Assert.Equal([offset], await OffsetsAsync(id));
         var after = await UiPage.OpenAsync(_host, $"/items/{id}");
@@ -357,7 +365,7 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
             $"/api/items/{id}/due",
             """{"date":"2026-11-20","time":"10:00"}""");
 
-        await page.SubmitAsync("add-reminder", ("reminder", "day-0900"));
+        await _inPlace.SubmitAsync(page, "add-reminder", ("reminder", "day-0900"));
 
         Assert.Equal([-60], await OffsetsAsync(id));
     }
@@ -371,11 +379,12 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
         Assert.DoesNotContain(
             "09:00 on the due day",
             page.Texts("select[name=reminder] option"));
-        var reply = await page.SubmitAsync(
+        var result = await _inPlace.SubmitAsync(
+            page,
             "add-reminder",
             ("reminder", "day-0900"));
 
-        await UiPage.FromAsync(_host, page.Path, reply);
+        Assert.NotNull(result.Error);
         Assert.Empty(await OffsetsAsync(id));
     }
 
@@ -385,7 +394,8 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
         var id = await DueAsync("\"date\":\"2026-11-20\",\"time\":\"14:00\"");
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
 
-        await page.SubmitAsync(
+        await _inPlace.SubmitAsync(
+            page,
             "add-reminder",
             ("reminder", ReminderPresets.Custom),
             ("offsetMinutes", "-45"));
@@ -393,31 +403,32 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
         Assert.Equal([-45], await OffsetsAsync(id));
     }
 
+    // The refusal shown under its field on the page:
+    // ItemDetailsTests.MinutesTypedUnderAPreset_AreRefusedUnderTheirField.
     [Fact]
     public async Task MinutesTypedUnderAPreset_AreRefused()
     {
         var id = await DueAsync("\"date\":\"2026-11-20\"");
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
 
-        var reply = await page.SubmitAsync(
+        var result = await _inPlace.SubmitAsync(
+            page,
             "add-reminder",
             ("offsetMinutes", "120"));
 
-        var refused = await UiPage.FromAsync(_host, page.Path, reply);
-        Assert.Contains(
-            refused.Texts("[role=alert]"),
-            text => text.Contains("Choose Custom", StringComparison.Ordinal));
+        Assert.Contains("Choose Custom", result.Error, StringComparison.Ordinal);
         Assert.Empty(await OffsetsAsync(id));
     }
 
-    // The second named M1 regression, through the plain-language form.
+    // The second named M1 regression, through the plain-language
+    // fields, saved in place.
     [Fact]
     public async Task Rescheduling_KeepsTheRepeatRule()
     {
         var id = await RepeatingAsync("FREQ=WEEKLY;BYDAY=FR");
         var page = await UiPage.OpenAsync(_host, $"/items/{id}");
 
-        await page.SubmitAsync("due", ("date", "2026-11-17"));
+        await _inPlace.SubmitAsync(page, "due", ("date", "2026-11-17"));
 
         Assert.Equal("FREQ=WEEKLY;BYDAY=FR", await RuleAsync(id));
         Assert.Equal(

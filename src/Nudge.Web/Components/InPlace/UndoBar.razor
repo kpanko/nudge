@@ -9,7 +9,10 @@
             @(Change.Undoes is null ? "Done" : "Undone"):
             @Change.Description (change @Change.Id).
         </span>
-        <form class="inline" @onsubmit="UndoAsync">
+        @* The change as drawn: a click that reaches the server after
+           the bar was drawn again still takes back what was shown. *@
+        @{ var shown = Change.Id; }
+        <form class="inline" @onsubmit="() => UndoAsync(shown)">
             <button type="submit" disabled="@(!Ready)">Undo</button>
             @if (_error is not null)
             {
@@ -30,10 +33,14 @@
     [Parameter]
     public bool Ready { get; set; }
 
-    /// <summary>The undo, given its key; null if it was not sent.
-    /// </summary>
+    /// <summary>The undo, given its key and the change shown; null
+    /// if it was not sent.</summary>
     [Parameter, EditorRequired]
-    public Func<string, Task<WebWriteResult?>> Undo { get; set; } = default!;
+    public Func<string, long, Task<WebWriteResult?>> Undo
+    {
+        get;
+        set;
+    } = default!;
 
     /// <summary>A new change in the bar gets a key of its own and
     /// loses the last one's refusal.</summary>
@@ -47,14 +54,14 @@
         }
     }
 
-    private async Task UndoAsync()
+    private async Task UndoAsync(long change)
     {
         if (!Ready)
         {
             return;
         }
 
-        var result = await Undo(_key);
+        var result = await Undo(_key, change);
         if (result?.Error is { } error)
         {
             _error = error;

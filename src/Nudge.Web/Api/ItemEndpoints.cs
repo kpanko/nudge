@@ -338,11 +338,26 @@ internal static class ItemEndpoints
         return WriteOutcome.Ok(() => ItemView.Of(item));
     }
 
-    internal static async Task<WriteOutcome<ItemView>> RescheduleAsync(
+    internal static Task<WriteOutcome<ItemView>> RescheduleAsync(
         Write<DueInput> write)
     {
+        return RescheduleAsync(write, keepOmitted: false);
+    }
+
+    // The web UI edits one field. The public PUT still replaces both.
+    internal static async Task<WriteOutcome<ItemView>> RescheduleAsync(
+        Write<DueInput> write,
+        bool keepOmitted)
+    {
         var item = await FindAsync(write);
-        item.SetDue(write.Body.Date, write.Body.Time);
+        var date = !keepOmitted || write.Has(nameof(DueInput.Date))
+            ? write.Body.Date
+            : item.DueDate ?? throw ApiProblem.Invalid(
+                "time", "A time needs a date. Give the due date first.");
+        var time = !keepOmitted || write.Has(nameof(DueInput.Time))
+            ? write.Body.Time
+            : item.DueTime;
+        item.SetDue(date, time);
         return WriteOutcome.Ok(() => ItemView.Of(item));
     }
 

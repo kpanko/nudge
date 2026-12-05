@@ -84,8 +84,32 @@ internal sealed class UiPage
         var form = FindForm(name)
             ?? throw new InvalidOperationException(
                 $"{Path} has no form {name}.");
+        return Read(form.Elements);
+    }
+
+    /// <summary>The fields of a part of a page that updates in place,
+    /// by name, as shown: the elements under its
+    /// <c>data-section</c>, read as a form's would be.</summary>
+    public Dictionary<string, string> Section(string name)
+    {
+        var section = Document.QuerySelectorAll("[data-section]")
+            .SingleOrDefault(e => e.GetAttribute("data-section") == name)
+            ?? throw new InvalidOperationException(
+                $"{Path} has no section {name}.");
+        return Read(section.QuerySelectorAll("input, select, textarea"));
+    }
+
+    public bool HasSection(string name)
+    {
+        return Document.QuerySelectorAll("[data-section]")
+            .Any(e => e.GetAttribute("data-section") == name);
+    }
+
+    private static Dictionary<string, string> Read(
+        IEnumerable<AngleSharp.Dom.IElement> elements)
+    {
         var fields = new Dictionary<string, string>();
-        foreach (var element in form.Elements)
+        foreach (var element in elements)
         {
             switch (element)
             {
