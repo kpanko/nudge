@@ -239,11 +239,19 @@ public sealed class InPlaceTests
         Assert.Equal(new DateOnly(2099, 1, 9), item.DueDate);
         Assert.NotNull(item.Recurrence);
         Assert.Null(item.CompletedAt);
+        // Counted by kind, not by words: a second completion would
+        // name another next date. Only completions are made here.
         Assert.Equal(
             1,
             await ReadAsync(
                 host,
-                db => db.Changes.CountAsync(c => c.Description == Completed)));
+                db => db.Changes.CountAsync(
+                    c => c.Source == "web" && c.Undoes == null)));
+        Assert.Equal(
+            1,
+            await ReadAsync(
+                host,
+                db => db.Completions.CountAsync(c => c.ItemId == ferns.Id)));
     }
 
     // A double click on Complete completes the row clicked, not the
@@ -352,9 +360,7 @@ public sealed class InPlaceTests
             1,
             await ReadAsync(
                 host,
-                db => db.Changes.CountAsync(
-                    c => c.Description
-                        == "Undid: Completed 'Invented errand'")));
+                db => db.Changes.CountAsync(c => c.Undoes != null)));
     }
 
     // The bar of a write the page was opened with (from a static page,
