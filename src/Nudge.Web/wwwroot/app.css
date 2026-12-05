@@ -696,8 +696,14 @@ html:has(.notice) {
 .components-reconnect-rejected .connection-failed,
 .components-reconnect-paused .connection-failed,
 .components-reconnect-resume-failed .connection-failed,
-#blazor-error-ui p {
+#blazor-error-ui p,
+.update p {
     display: flex;
+}
+
+/* A newer build is running (version-check.js clears hidden). */
+.update:not([hidden]) {
+    display: block;
 }
 
 .hint,
