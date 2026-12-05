@@ -56,8 +56,9 @@
   DECISIONS.md (2026-12-02), above all the extra same-day skip for
   after-completion items. Not verified: the migration on a file
   database or the deployed app.
-- PR #24 ("Tell the owner when a newer build is running"), open,
-  reviewed on 2026-12-05, ready to merge; no new commits pushed.
+- PR #24 ("Tell the owner when a newer build is running"), merged
+  on 2026-12-05 with a merge commit (7883999) at the owner's
+  request, after a review that day; no new commits pushed.
   https://github.com/kpanko/nudge/pull/24
   A hidden, `data-permanent` bar (`UpdateNotice.razor`) holds the
   version and commit the page loaded with; `version-check.js` asks
@@ -419,9 +420,8 @@ pending migrations to the production database at `/data/nudge.db`.
    confirm its choices (DECISIONS.md, 2026-12-03); it deploys on
    merge. Confirm #25's choices (DECISIONS.md, 2026-12-02). The
    completion history could later back undo-last-completion and
-   simple stats (not yet tasks). Merge PR #24 (reviewed
-   2026-12-05, see In Progress); after #26 it needs the `App.razor`
-   script lines kept from both.
+   simple stats (not yet tasks). PR #24 is merged: #26
+   now conflicts in `App.razor`; keep both `<script>` lines.
 0b. M3.5: PR #20 and PR #21 (the version stamp) are deployed; the
    owner starts using the inbox and next actions; after a few days
    decide whether the Todoist import (M4) comes next, or the next
