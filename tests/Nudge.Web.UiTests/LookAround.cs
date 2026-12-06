@@ -1,5 +1,8 @@
+using System.Collections;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Nudge.Web.Auth;
 using Nudge.Web.Data;
@@ -100,13 +103,20 @@ internal static class LookAround
             $"nudge-look-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(folder, "scratch"));
         var zone = OwnerZone();
+        var database = Path.Combine(folder, "scratch", "nudge.db");
         var keep = false;
+        DropInheritedDatabase();
         try
         {
             await using var host = await BrowserHost.StartEmptyAsync(
-                new BrowserHost.LookSettings(
-                    Path.Combine(folder, "scratch", "nudge.db"),
-                    zone));
+                new BrowserHost.LookSettings(database, zone));
+            if (!UsesDatabase(host, database))
+            {
+                await Console.Error.WriteLineAsync(
+                    "look: the host is not on its own database; stopping.");
+                return 1;
+            }
+
             Console.WriteLine($"look: seeding the host ({zone})");
             var seeded = await SeedAsync(
                 host,
@@ -125,9 +135,10 @@ internal static class LookAround
             {
                 keep = true;
                 await Console.Error.WriteLineAsync(
-                    "look: the seed failed; stopping. What it sent and"
-                    + " got back is in "
-                    + Path.Combine(folder, "evidence"));
+                    "look: the seed failed; stopping. Its folder, with"
+                    + " what it sent and got back if it got that far, is"
+                    + " kept: "
+                    + folder);
                 return 1;
             }
 
@@ -206,8 +217,24 @@ internal static class LookAround
         start.Environment["NUDGE_LOOK_TIME_ZONE"] = zone;
         start.Environment["NUDGE_LOOK_TOKEN_NAME"] = tokenName;
         start.Environment["NUDGE_LOOK_TOKEN"] = token;
-        using var seed = Process.Start(start)
-            ?? throw new InvalidOperationException("bash did not start");
+        Process? started;
+        try
+        {
+            started = Process.Start(start);
+        }
+        catch (Win32Exception e)
+        {
+            await Console.Error.WriteLineAsync(
+                $"look: could not start {bash}: {e.Message}");
+            started = null;
+        }
+
+        if (started is null)
+        {
+            return 127;
+        }
+
+        using var seed = started;
         try
         {
             await seed.WaitForExitAsync(stopped);
@@ -219,6 +246,43 @@ internal static class LookAround
             await seed.WaitForExitAsync();
             return null;
         }
+    }
+
+    /// <summary>
+    /// Takes any <c>ConnectionStrings</c> setting out of this
+    /// process's environment before the host starts. The test
+    /// factory's own setting wins over it today, but the host
+    /// migrates the database it opens at once, before any check.
+    /// </summary>
+    private static void DropInheritedDatabase()
+    {
+        foreach (DictionaryEntry entry in
+            Environment.GetEnvironmentVariables())
+        {
+            var name = (string)entry.Key;
+            if (name.StartsWith(
+                    "ConnectionStrings",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                Environment.SetEnvironmentVariable(name, null);
+            }
+        }
+    }
+
+    /// <summary>Whether the running host's database is the file it
+    /// was given.</summary>
+    private static bool UsesDatabase(BrowserHost host, string database)
+    {
+        using var scope = host.Services.CreateScope();
+        var used = scope.ServiceProvider
+            .GetRequiredService<NudgeDbContext>()
+            .Database
+            .GetDbConnection()
+            .DataSource;
+        return string.Equals(
+            Path.GetFullPath(used),
+            Path.GetFullPath(database),
+            StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Until Ctrl+C, a termination signal or the stop file.

@@ -158,8 +158,12 @@ Stopping deletes the database and its folder.
   address, and, before any write, the database file it was given is a
   Nudge database with a token of the name it was given, and the server
   accepts the random token the host made there and refuses a request
-  without one. `nv_seed` is unchanged. If the seed fails, the host
-  stops and keeps its folder, with the evidence, and says where.
+  without one. `nv_seed` is unchanged. If the seed fails or bash
+  cannot start, the host stops and keeps its folder, with the seed's
+  evidence if it got that far, and says where.
+- **Its own database only.** It drops any inherited `ConnectionStrings`
+  environment variable before starting, and stops if the running
+  host's database is not the file it made.
 - `NUDGE_BASH` overrides which bash runs the seed. On Windows the
   program finds Git Bash itself and never uses the `bash.exe` that
   starts WSL.
