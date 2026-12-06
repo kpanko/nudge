@@ -265,6 +265,27 @@ pending migrations to the production database at `/data/nudge.db`.
      account, and check that another account is refused.
 
 ## Recently Completed
+- Looking around the seeded data, PR #35, merged on 2026-12-06
+  with a merge commit (db92569) after CI passed.
+  `dotnet run --project tests/Nudge.Web.UiTests` starts the browser
+  tests' host (fake Google) on an empty database,
+  seeds it with the verify skill's own seed through the API
+  (`look.sh`, `nv_look_seed`; the data stays defined once, in
+  `seed.sh`), prints an address on `http://127.0.0.1` and stays up
+  until Ctrl+C or a stop file. Plain HTTP behind a stand-in for
+  Fly's proxy, so the desktop app's built-in browser signs in with
+  no clicks. It is the test host: nothing seen there is evidence
+  about the launched app. SKILL.md "Looking around"; DECISIONS.md
+  2026-12-06 "Looking around the seeded data". Checked on Windows in
+  the built-in browser: signed in, Today view Overdue 2, Today 3,
+  Next seven days 8, a completion and sign-out and in worked.
+  `dotnet build` 0 warnings; CI ran all tests with the browser tests
+  and passed. Locally, full parallel runs time out three browser
+  tests at 30 s under load (the browser tests alone pass 65/65);
+  not caused by this change, but a full local run on this machine
+  is not a reliable signal. An independent review (8 risks and
+  nits) and CodeRabbit (2: an inherited `ConnectionStrings`
+  variable, a bash that cannot start) were all fixed and answered.
 - The `/verify` skill (`.claude/skills/verify/`), PR #34, merged on
   2026-12-06 with a merge commit (fe78105) after CI passed. It
   replaces PR #12, closed: #12's branch had a commit with AI
@@ -532,15 +553,10 @@ pending migrations to the production database at `/data/nudge.db`.
 2. M4, the Todoist import. M3 builds on the M1 design in #2 to #6,
    which the owner has not reviewed yet, and it changed M1 code:
    `WriteRunner` is split into a core and the API's adapter (#10).
-3. A way to look around the seeded app in a browser: the verify
-   skill's launched app is locked without Google sign-in. Either a
-   local run with the owner's Google client (a localhost redirect
-   registered) or a test-host mode that serves the seed. Not a
-   task yet.
-4. Confirm the two choices in the CodeRabbit fixes of 2026-11-15
+3. Confirm the two choices in the CodeRabbit fixes of 2026-11-15
    (see "Blockers / Open Questions"); both can still be changed by
    a new commit on main.
-5. Keep the `planning-agent` token for the MCP server (M6);
+4. Keep the `planning-agent` token for the MCP server (M6);
    nothing reads it until then.
 
 ## Blockers / Open Questions
