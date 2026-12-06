@@ -85,7 +85,7 @@ public sealed class VisibleUndoTests
                 })
             .ClickAsync();
         var notice = page.Locator(".notice");
-        await Expect(notice).ToContainTextAsync("Complete item");
+        await Expect(notice).ToContainTextAsync($"Completed '{title}'.");
         await Expect(row).ToHaveCountAsync(0);
         Assert.True(
             await page.EvaluateAsync<double>("() => window.scrollY") > 0,
@@ -119,7 +119,8 @@ public sealed class VisibleUndoTests
             .ClickAsync(new LocatorClickOptions { Trial = true });
 
         await undo.ClickAsync();
-        await Expect(notice).ToContainTextAsync("Undone");
+        await Expect(notice)
+            .ToContainTextAsync($"Undid: Completed '{title}'.");
         await Expect(row).ToHaveCountAsync(1);
     }
 

@@ -6,8 +6,7 @@
 {
     <div class="notice in-place" role="status">
         <span tabindex="0">
-            @(Change.Undoes is null ? "Done" : "Undone"):
-            @Change.Description (change @Change.Id).
+            @ChangeWords.Sentence(Change.Description)
         </span>
         @* The change as drawn: a click that reaches the server after
            the bar was drawn again still takes back what was shown. *@

@@ -113,19 +113,22 @@ public sealed class InPlaceTests
 
         var row = Row(page, "Invented chore");
         await Expect(row).ToHaveCountAsync(1);
-        await Expect(notice).ToContainTextAsync("Done: Create item");
+        await Expect(notice).ToContainTextAsync("Create item.");
+        await Expect(notice).Not.ToContainTextAsync("change");
         await Expect(capture).ToHaveValueAsync("");
         await Expect(capture).ToBeFocusedAsync();
 
         await Complete(row, "Invented chore").ClickAsync();
 
         await Expect(row).ToHaveCountAsync(0);
-        await Expect(notice).ToContainTextAsync("Done: Complete item");
+        await Expect(notice)
+            .ToContainTextAsync("Completed 'Invented chore'.");
 
         await Button(notice, "Undo").ClickAsync();
 
         await Expect(row).ToHaveCountAsync(1);
-        await Expect(notice).ToContainTextAsync("Undone: Undo change");
+        await Expect(notice)
+            .ToContainTextAsync("Undid: Completed 'Invented chore'.");
         Assert.True(await page.EvaluateAsync<bool>(Marked), "a page loaded");
         var sources = await ReadAsync(
             host,
@@ -199,7 +202,9 @@ public sealed class InPlaceTests
         await Button(row, "Process").ClickAsync();
 
         await Expect(row).ToHaveCountAsync(0);
-        await Expect(page.Locator(".notice")).ToContainTextAsync("Edit item");
+        await Expect(page.Locator(".notice")).ToContainTextAsync(
+            "Moved 'Fix the gate' to Next actions · Garden,"
+            + " deferred until Thu 15 Jan 2099.");
         var item = await ReadAsync(
             host,
             db => db.Items
@@ -241,8 +246,10 @@ public sealed class InPlaceTests
         await Expect(complete).ToBeEnabledAsync();
 
         await complete.DblClickAsync();
+        const string Completed =
+            "Completed 'Water the ferns'; next on Fri 9 Jan 2099";
 
-        await Expect(page.Locator(".notice")).ToContainTextAsync("Complete item");
+        await Expect(page.Locator(".notice")).ToContainTextAsync(Completed);
         await Expect(row).ToContainTextAsync("Fri 9 Jan 2099");
         // Past the list's hold, so a second completion would show.
         await Expect(complete).ToBeEnabledAsync();
@@ -252,11 +259,19 @@ public sealed class InPlaceTests
         Assert.Equal(new DateOnly(2099, 1, 9), item.DueDate);
         Assert.NotNull(item.Recurrence);
         Assert.Null(item.CompletedAt);
+        // Counted by kind, not by words: a second completion would
+        // name another next date. Only completions are made here.
         Assert.Equal(
             1,
             await ReadAsync(
                 host,
-                db => db.Changes.CountAsync(c => c.Description == "Complete item")));
+                db => db.Changes.CountAsync(
+                    c => c.Source == "web" && c.Undoes == null)));
+        Assert.Equal(
+            1,
+            await ReadAsync(
+                host,
+                db => db.Completions.CountAsync(c => c.ItemId == ferns.Id)));
     }
 
     // A double click on Complete completes the row clicked, not the
@@ -348,7 +363,8 @@ public sealed class InPlaceTests
         var row = Row(page, "Invented errand");
         await Complete(row, "Invented errand").ClickAsync();
         var notice = page.Locator(".notice");
-        await Expect(notice).ToContainTextAsync("Complete item");
+        await Expect(notice)
+            .ToContainTextAsync("Completed 'Invented errand'.");
         var undo = Button(notice, "Undo");
         await Expect(undo).ToBeEnabledAsync();
 
@@ -356,14 +372,15 @@ public sealed class InPlaceTests
 
         // Time for a second write to land, had the click been taken.
         await page.WaitForTimeoutAsync(1500);
-        await Expect(notice).ToContainTextAsync("Undone");
+        await Expect(notice)
+            .ToContainTextAsync("Undid: Completed 'Invented errand'.");
         await Expect(row).ToHaveCountAsync(1);
         await Expect(undo).ToBeEnabledAsync();
         Assert.Equal(
             1,
             await ReadAsync(
                 host,
-                db => db.Changes.CountAsync(c => c.Description == "Undo change")));
+                db => db.Changes.CountAsync(c => c.Undoes != null)));
     }
 
     // The bar of a write the page was opened with (from a static page,
@@ -382,7 +399,8 @@ public sealed class InPlaceTests
         await page.GotoAsync($"/items/{item.Id}");
         await Button(page.Locator("main"), "Delete this item").ClickAsync();
         await Expect(page).ToHaveURLAsync(new Regex("/inbox\\?change="));
-        await Expect(page.Locator(".notice")).ToContainTextAsync("Delete item");
+        await Expect(page.Locator(".notice"))
+            .ToContainTextAsync("Deleted 'Invented leftover'.");
         await Expect(page.GetByLabel("Capture")).ToBeEnabledAsync();
 
         await page.GetByLabel("Capture").FillAsync("Invented next thing");
