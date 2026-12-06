@@ -1821,6 +1821,62 @@ design calls to Claude.
 tried); one large pull request for both batches (too much to
 review).
 
+## 2026-12-05 Lighter list rows and the quick date menu
+
+**Context:** M3.5's third task (#28, items 2 and 3): the rows of the
+inbox and the next actions were heavy, and moving a date meant a
+trip to the item page.
+
+**Decision:**
+- The complete button is a round, empty box drawn inside a full-size
+  target (44px on a phone), named "Complete '<title>'". Its form,
+  key, occurrence and Undo bar are as before. The static rows
+  (project page, Waiting, Someday, Missed) get the same look, since
+  ItemRow shares the markup; their forms still post.
+- A row's facts are one line, cut short with an ellipsis, with no
+  chip backgrounds. Only a due date today (accent) or late (red) has
+  a colour. In rows the project is plain text, not a link: a link
+  must be 44px high on a phone, which would make the line two
+  touch targets tall. This holds on every list, the weekly review's
+  too; the item page still links it.
+- The quick date control is a native popover (`popover` and
+  `popovertarget`), not a script: the browser closes it on Escape,
+  a click or tap outside, and a choice, and Tab moves from the
+  button into it. It is anchored under its button with CSS anchor
+  positioning where supported, centred where not, and a sheet along
+  the bottom on a phone. Its choices are buttons, not an ARIA menu
+  with arrow keys.
+- The popover lets the click that closes it, and a double click's
+  second click on a choice, go on to what is underneath. A small
+  script (`DateMenu.razor.js`) stops both in the capture phase:
+  the click after a pointerdown outside an open menu, and a click
+  whose count is two or more within 600 ms of a choice.
+- A choice's day is worked out when it is clicked, on the server,
+  in the owner's zone; opening the menu draws its days again. After
+  a choice the focus goes back to the row's date button (the next
+  row's if the row has gone), which is no longer held after a
+  write, so that it can take the focus.
+- Choices: Today, Tomorrow, This weekend (the coming Saturday; on a
+  Saturday or Sunday, the next one), Next week (the coming Monday,
+  which on a Sunday is tomorrow), Pick a date (a date field and a
+  Set button, as a date field sends a change for every typed
+  digit), and Clear only for a dated item that does not repeat.
+  Each shows its day. Today is the owner's, from `OwnerTimeZone`.
+- A choice is the item page's write (`WebWrites.UpdateDueAsync`,
+  date only, the time kept; or `ClearDueAsync`), through
+  `QuickDates.SetAsync`, so the change log, source, undo and
+  idempotency are the same, and a repeating item moves one
+  occurrence.
+- Organize on the inbox is a small chevron button named
+  "Organize '<title>'" with `aria-expanded`, on the row's line; it
+  shows the same form below the row.
+
+**Alternatives considered:** A script-driven ARIA menu (more code,
+and the popover already does the closing and focus); `@onchange` on
+the date field (writes a partial year while typing); keeping the
+project a link and the facts on a 44px line on phones (rows almost
+as tall as before).
+
 ---
 
 ## 2026-12-05 Web changes say what happened to which item
@@ -1886,8 +1942,8 @@ seen is in `TODOIST-REFERENCE.md` (behaviour only, no task content).
   commit.
 - #29 (date words at the end): reading a trailing day word ("Plan for
   Monday") matches Todoist; keep. Change to match Todoist: "next
-  friday" is read, as the Friday of next week (on a Saturday, 13
-  days on); numbers before the phrase stay in the title, decimals
+  friday" is read, as the coming Friday plus seven days (on a
+  Saturday, 13 days on); numbers before the phrase stay in the title, decimals
   too (CodeRabbit's "pay 3.5 friday"); when date words sit at both
   ends, only the end is read and the start stays in the title.
   The backspace that dismisses before deleting stays: it was chosen
@@ -1914,7 +1970,53 @@ seen is in `TODOIST-REFERENCE.md` (behaviour only, no task content).
 choice (the cause of the stalls); copying Todoist wholesale (Nudge's
 lists, contexts and defer have no Todoist twin).
 
----
+## 2026-12-05 The Today view
+
+**Context:** M3.5's fourth task (#28, item 1): no view answered "what
+do I do now?". Overdue items sat among undated ones, and the weekly
+review's dated lists could not be acted on.
+
+**Decision:**
+- `/today`, first in the navigation, shows open items in Inbox, Next
+  action and Waiting for, not deferred past today, due before today
+  (Overdue), today (Today), or on the seven days after (Next seven
+  days). Groups with no rows are left out; an empty view says so
+  once. A row names its list as a fact unless it is a next action.
+- Within a group: by date, then due time (a timed item before an
+  untimed one on the same day, earliest first), then priority (high
+  first), then title. The selection is `UiQueries.AgendaOf`, a pure
+  function of the items and the owner's today, so that its edges
+  are tested without a database.
+- Rows are the shared `LiveRow` (complete, quick date menu, title
+  link) in a `TodayLive` island built on `InPlaceView`, as the next
+  actions are. After a write the view is read again, so a completed
+  repeating item or a rescheduled one lands in its new group, or
+  leaves the view.
+- The Today link shows how many items are overdue or due today,
+  counted by the layout when a page is loaded. The layout is static,
+  so the count does not change with writes made in place until the
+  next page load; a live count would need the layout to be
+  interactive or a notification between islands. It is a database
+  `COUNT` with no includes (`UiQueries.AgendaCountAsync`), in a scope
+  of its own so that the layout never shares the page's database
+  context; the page loads only items it may show. A test checks
+  that both agree with `AgendaOf` on items of every list, date,
+  defer date and state.
+- The weekly review keeps its own read-only lists, with rules that
+  differ on purpose. The review's "next seven days" is today to
+  today+6, and its Overdue includes Someday and deferred items: it is
+  a look over everything, and a deferred item that is late should be
+  seen there. Today's week is the seven days after today, since today
+  has its own group; and it leaves out Someday and items deferred past
+  today, because deferring an item means not seeing it until its day.
+  So an item due yesterday but deferred to tomorrow is Overdue in the
+  review and absent from Today and its count until tomorrow.
+
+**Alternatives considered:** Untimed items before timed ones (an
+all-day item is "any time today", but a timed one is the more
+pressing); a live count (more plumbing than the badge is worth for
+now); putting the count on Inbox, as #28 suggested (the count that
+says "act now" is Today's).
 
 ## 2026-12-05 Date words at the end of a capture as well as the start
 

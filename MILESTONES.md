@@ -108,10 +108,10 @@ the owner's phone before building the real app.
       item, no change number in the bar (#28, item 7)
 - [x] Date words at the end of a capture as well as the start
       (#28, item 6)
-- [ ] Lighter list rows: a round complete checkbox, one line of
+- [x] Lighter list rows: a round complete checkbox, one line of
       metadata, and a quick date control (Today, Tomorrow, This
       weekend, Next week, Pick a date) (#28, items 2 and 3)
-- [ ] Today view: overdue, today and the next seven days, every
+- [x] Today view: overdue, today and the next seven days, every
       row actionable (#28, item 1)
 - [ ] Fuller Organize: context and due date while processing the
       inbox (#28, item 4)

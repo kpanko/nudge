@@ -1,10 +1,14 @@
-@* An item in a list that updates in place: a button to complete it,
-   its title as a link to its page, and what is set on it. The same
-   markup as ItemRow, whose forms post the page instead. *@
+@* An item in a list that updates in place: a round button to
+   complete it, its title as a link to its page, what is set on it on
+   one line, and, where the list has one, a quick date control. The
+   same markup as ItemRow, whose forms post the page instead. *@
 <li class="item">
     <form class="inline" @onsubmit="CompleteAsync">
-        <button type="submit" class="complete" disabled="@(!Ready)">
-            Complete
+        <button type="submit"
+                class="complete check"
+                aria-label="@($"Complete '{Item.Title}'")"
+                title="Complete"
+                disabled="@(!Ready)">
         </button>
         @if (_error is not null)
         {
@@ -12,7 +16,14 @@
         }
     </form>
     <a href="@($"/items/{Item.Id}")">@Item.Title</a>
-    <ItemFacts Item="Item" />
+    <ItemFacts Item="Item" Linked="false" ShowList="ShowList" />
+    @if (SetDue is not null)
+    {
+        <DateMenu Item="Item"
+                  Ready="Ready"
+                  Set="SetDue"
+                  StableId="@DateMenuId" />
+    }
     @ChildContent
 </li>
 
@@ -39,6 +50,25 @@
         get;
         set;
     } = default!;
+
+    /// <summary>The quick date write, given its key and the date (null
+    /// to clear it); no date control when null.</summary>
+    [Parameter]
+    public Func<string, DateOnly?, Task<WebWriteResult?>>? SetDue
+    {
+        get;
+        set;
+    }
+
+    /// <summary>The date menu's stable id, for a view that shows each
+    /// item once (see <see cref="DateMenu.StableId"/>).</summary>
+    [Parameter]
+    public string? DateMenuId { get; set; }
+
+    /// <summary>Whether its facts name its list (see ItemFacts).
+    /// </summary>
+    [Parameter]
+    public bool ShowList { get; set; }
 
     [Parameter]
     public RenderFragment? ChildContent { get; set; }

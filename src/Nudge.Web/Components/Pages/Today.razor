@@ -1,0 +1,15 @@
+@page "/today"
+@inject UiQueries Queries
+
+<PageTitle>Today - Nudge</PageTitle>
+
+<h1>Today</h1>
+<p class="hint">
+    What is late, due today
+    (@Plain.Absolute(Queries.Today(), Queries.Today())),
+    and due in the next seven days, from every list but Someday.
+    Items deferred past today are left out until their day.
+</p>
+
+@* Updates in place; see TodayLive. *@
+<TodayLive @rendermode="InteractiveServer" />

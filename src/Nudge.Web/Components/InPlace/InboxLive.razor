@@ -2,9 +2,9 @@
 @inject TimeProvider Clock
 @inject OwnerTimeZone Zone
 
-@* The inbox, updating in place: capture, complete and organize
-   without a page load, each with the Undo bar. The capture keeps the
-   focus the page gave it. *@
+@* The inbox, updating in place: capture, complete, move the due
+   date and organize without a page load, each with the Undo bar.
+   The capture keeps the focus the page gave it. *@
 <form class="capture" @onsubmit="CaptureAsync">
     <label>
         Capture
@@ -37,49 +37,59 @@ else if (Loaded)
             <LiveRow @key="item.Id"
                      Item="item"
                      Ready="Ready"
-                     Complete="(key, day) => CompleteAsync(item, key, day)">
+                     Complete="(key, day) => CompleteAsync(item, key, day)"
+                     SetDue="(key, date) => SetDueAsync(item, key, date)">
+                @* Opens the row's organize controls, below the row. *@
+                <button type="button"
+                        class="organize-toggle"
+                        aria-label="@($"Organize '{item.Title}'")"
+                        aria-expanded="@(organize.Open ? "true" : "false")"
+                        aria-controls="@($"organize-{item.Id:N}")"
+                        title="Organize"
+                        disabled="@(!RendererInfo.IsInteractive)"
+                        @onclick="() => organize.Open = !organize.Open">
+                </button>
                 <form class="process" @onsubmit="() => ProcessAsync(item)">
-                    @* Inside the form, so that its error comes after
-                       the disclosure and shows even when closed. *@
-                    <details class="organize" open="@organize.Open">
-                        <summary>Organize</summary>
-                        <div class="field-row">
-                            <label>
-                                List
-                                <select name="list" @bind="organize.List">
-                                    @foreach (var list in Lists)
-                                    {
-                                        <option value="@list">
-                                            @Words.List(list)
-                                        </option>
-                                    }
-                                </select>
-                            </label>
-                            <label>
-                                Project
-                                <select name="projectId"
-                                        @bind="organize.ProjectId">
-                                    <option value="">No project</option>
-                                    @foreach (var project in _projects)
-                                    {
-                                        <option value="@project.Id">
-                                            @project.Name
-                                        </option>
-                                    }
-                                </select>
-                            </label>
-                            <label>
-                                Defer until
-                                <input type="date"
-                                       name="deferUntil"
-                                       value="@organize.DeferUntil"
-                                       @onchange="e => organize.DeferUntil = Text(e)" />
-                            </label>
-                            <button type="submit" disabled="@(!Ready)">
-                                Process
-                            </button>
-                        </div>
-                    </details>
+                    @* The error is outside the controls, so that it
+                       shows even when they are closed. *@
+                    <div class="field-row organize"
+                         id="@($"organize-{item.Id:N}")"
+                         hidden="@(!organize.Open)">
+                        <label>
+                            List
+                            <select name="list" @bind="organize.List">
+                                @foreach (var list in Lists)
+                                {
+                                    <option value="@list">
+                                        @Words.List(list)
+                                    </option>
+                                }
+                            </select>
+                        </label>
+                        <label>
+                            Project
+                            <select name="projectId"
+                                    @bind="organize.ProjectId">
+                                <option value="">No project</option>
+                                @foreach (var project in _projects)
+                                {
+                                    <option value="@project.Id">
+                                        @project.Name
+                                    </option>
+                                }
+                            </select>
+                        </label>
+                        <label>
+                            Defer until
+                            <input type="date"
+                                   name="deferUntil"
+                                   value="@organize.DeferUntil"
+                                   @onchange="e => organize.DeferUntil = Text(e)" />
+                        </label>
+                        <button type="submit" disabled="@(!Ready)">
+                            Process
+                        </button>
+                    </div>
                     @if (organize.Error is not null)
                     {
                         <p class="error" role="alert">@organize.Error</p>
@@ -247,6 +257,15 @@ else if (Loaded)
         DateOnly? occurrence)
     {
         return WriteAsync(() => Writes.CompleteAsync(key, item.Id, occurrence));
+    }
+
+    private Task<WebWriteResult?> SetDueAsync(
+        Item item,
+        string key,
+        DateOnly? date)
+    {
+        return WriteAsync(
+            () => QuickDates.SetAsync(Writes, key, item.Id, date));
     }
 
     /// <summary>Moves an item out of the inbox: onto a list, into a
