@@ -48,18 +48,36 @@
         };
     }
 
-    // The words read as a date: at the start, as the server tries
-    // first, then at the end. Or, with only spaces after them so far,
-    // the words at the start that will be once a title follows
-    // (pending). An end whose words were dismissed is not tried.
+    // The words read as a date, as the server reads them: at the
+    // end, and only if there are none there, at the start; or, with
+    // only spaces after them so far, the words at the start that will
+    // be once a title follows (pending). Words at the start stay in
+    // the title when there are words at the end. None if the words
+    // that would be read were dismissed.
     function dateWords(input, dismissed) {
         const value = input.value;
         const start = leadingBlanks(value);
         const rest = asciiLower(value.slice(start));
-        const tryStart = !dismissed || dismissed.atEnd;
-        const tryEnd = !dismissed || !dismissed.atEnd;
-        const words = tryStart
-            && new RegExp(input.dataset.captureWords).exec(rest);
+
+        // The match ends with the words, after the title's last word.
+        const end = new RegExp(input.dataset.captureEnd).exec(rest);
+        if (end) {
+            const to = start + end.index + end[0].length;
+            return dismissed?.atEnd
+                ? null
+                : found(
+                    value,
+                    to - end.groups.words.length,
+                    to,
+                    false,
+                    true);
+        }
+
+        if (dismissed && !dismissed.atEnd) {
+            return null;
+        }
+
+        const words = new RegExp(input.dataset.captureWords).exec(rest);
         if (words) {
             return found(
                 value,
@@ -69,21 +87,7 @@
                 false);
         }
 
-        // The match ends with the words, after the title's last word.
-        const end = tryEnd
-            && new RegExp(input.dataset.captureEnd).exec(rest);
-        if (end) {
-            const to = start + end.index + end[0].length;
-            return found(
-                value,
-                to - end.groups.words.length,
-                to,
-                false,
-                true);
-        }
-
-        const pending = tryStart
-            && new RegExp(input.dataset.capturePending).exec(rest);
+        const pending = new RegExp(input.dataset.capturePending).exec(rest);
         return pending
             ? found(value, start, start + pending[0].length, true, false)
             : null;
@@ -92,7 +96,7 @@
     // The words dismissed, and at which end, while they are still
     // there as whole words: at the start, followed by the end, a
     // space or a tab; at the end, after a space or a tab, with only
-    // spaces and tabs after them. A dismissal covers its own end only.
+    // spaces and tabs after them.
     function dismissal(input) {
         const raw = input.dataset.captureDismissed ?? "";
         const atEnd = raw.startsWith(endMark);
@@ -176,9 +180,7 @@
             words,
             input.value.slice(date.end));
         matchMirror(input, mirror);
-        // With words at the other end already dismissed, a backspace
-        // goes through as typed: only one dismissal is kept.
-        const hint = dismissed ? "" : " Backspace to keep it as text.";
+        const hint = " Backspace to keep it as text.";
         const message = date.pending
             ? `Date once a title follows: ${date.text}.${hint}`
             : `Date: ${date.text}.${hint}`;
@@ -217,12 +219,13 @@
             || !event.cancelable
             || event.isComposing
             || !input.matches?.(selector)
-            || input.selectionStart !== input.selectionEnd
-            || dismissal(input)) {
+            || input.selectionStart !== input.selectionEnd) {
             return;
         }
 
-        const date = dateWords(input, null);
+        // The words read now: dismissing them takes the place of any
+        // dismissed before, which are not read while these are.
+        const date = dateWords(input, dismissal(input));
         const caret = input.selectionStart;
         if (date
             && caret >= date.end

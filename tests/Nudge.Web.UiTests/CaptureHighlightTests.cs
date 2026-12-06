@@ -133,21 +133,33 @@ public sealed class CaptureHighlightTests
         await field.PressSequentiallyAsync("call mom tomorrow");
         await Expect(date).ToHaveTextAsync("tomorrow");
 
-        // A dismissal covers its own end only: words typed at the
-        // other end are still read.
+        // With words at both ends, only the end is read, and the
+        // start stays in the title.
         await field.FillAsync("");
+        await field.PressSequentiallyAsync("tomorrow Call mom every week");
+        await Expect(date).ToHaveTextAsync("every week");
+        await Expect(pending).ToHaveCountAsync(0);
+        await field.PressAsync("Enter");
+        await Expect(field).ToHaveValueAsync("");
+        var both = await ItemAsync(host, "tomorrow Call mom");
+        Assert.NotNull(both.Recurrence);
+
+        // With the end dismissed, words typed at the start stay in
+        // the title too.
         await field.PressSequentiallyAsync("Plan for sunday");
         await field.PressAsync("Backspace");
         await Expect(date).ToHaveCountAsync(0);
         await field.PressAsync("Home");
         await field.PressSequentiallyAsync("tomorrow ");
-        await Expect(date).ToHaveTextAsync("tomorrow");
+        await Expect(date).ToHaveCountAsync(0);
         await field.PressAsync("Enter");
         await Expect(field).ToHaveValueAsync("");
-        var atStart = await ItemAsync(host, "Plan for sunday");
-        Assert.NotNull(atStart.DueDate);
-        Assert.Null(atStart.Recurrence);
+        var dismissed = await ItemAsync(host, "tomorrow Plan for sunday");
+        Assert.Null(dismissed.DueDate);
+        Assert.Null(dismissed.Recurrence);
 
+        // With the start dismissed, words typed at the end are read,
+        // and a backspace after them dismisses them in turn.
         await field.PressSequentiallyAsync("friday ");
         await field.PressAsync("Backspace");
         await Expect(pending).ToHaveCountAsync(0);
@@ -156,8 +168,21 @@ public sealed class CaptureHighlightTests
         await field.PressAsync("Enter");
         await Expect(field).ToHaveValueAsync("");
         var atEnd = await ItemAsync(host, "friday dinner");
-        Assert.Equal(atStart.DueDate, atEnd.DueDate);
+        Assert.NotNull(atEnd.DueDate);
         Assert.Null(atEnd.Recurrence);
+
+        await field.PressSequentiallyAsync("friday ");
+        await field.PressAsync("Backspace");
+        await field.PressSequentiallyAsync("lunch next monday");
+        await Expect(date).ToHaveTextAsync("next monday");
+        await field.PressAsync("Backspace");
+        await Expect(date).ToHaveCountAsync(0);
+        await Expect(field).ToHaveValueAsync("friday lunch next monday");
+        await field.PressAsync("Enter");
+        await Expect(field).ToHaveValueAsync("");
+        var keptAtEnd = await ItemAsync(host, "friday lunch next monday");
+        Assert.Null(keptAtEnd.DueDate);
+        Assert.Null(keptAtEnd.Recurrence);
     }
 
     [PlaywrightFact]
@@ -266,12 +291,17 @@ public sealed class CaptureHighlightTests
             ("call mom every other friday", null, null),
             ("call mom the day after tomorrow", null, null),
             ("pay every 3 weeks friday", null, null),
+            ("pay 3.5 friday", "friday", null),
+            ("call mom next friday", "next friday", null),
+            ("call mom on Next Friday ", "on Next Friday", null),
+            ("next friday call mom", null, null),
+            ("tomorrow Call mom every week", "every week", null),
             ("Shop Black Friday", null, null),
             ("Plan for Monday", "Monday", null),
             ("eat a snack every friday", "every friday", null),
             ("pay every week on Friday \t", "every week on Friday", null),
             ("call Mom on Friday", "on Friday", null),
-            ("tomorrow call mom friday", "tomorrow", null),
+            ("tomorrow call mom friday", "friday", null),
             ("every friday", null, null),
             ("call mom friday night", null, null),
             ("call mom \u0085 friday", null, null),

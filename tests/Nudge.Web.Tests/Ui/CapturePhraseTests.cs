@@ -170,18 +170,37 @@ public sealed class CapturePhraseTests : IAsyncLifetime
         Assert.Null(read.Repeat);
     }
 
-    // Words at the start win, and the end is left in the title.
+    // Numbers before the words stay in the title, decimals too, as
+    // Todoist reads them.
+    [Theory]
+    [InlineData("pay 3.5 friday", "pay 3.5")]
+    [InlineData("pay 3 friday", "pay 3")]
+    [InlineData("buy 2 tomorrow", "buy 2")]
+    [InlineData("Pay 1,000.50 on Friday", "Pay 1,000.50")]
+    public void NumbersBeforeTheWords_StayInTheTitle(
+        string text,
+        string title)
+    {
+        var read = CapturePhrase.Read(text, Today);
+
+        Assert.Equal(title, read.Title);
+        Assert.NotNull(read.Due);
+        Assert.Null(read.Repeat);
+    }
+
+    // Words at the end win, and the start is left in the title, as
+    // Todoist reads it: only one phrase is read.
     [Theory]
     [InlineData(
         "tomorrow call mom friday",
-        "call mom friday",
-        "2026-11-24")]
-    [InlineData(
-        "friday call mom every week",
-        "call mom every week",
+        "tomorrow call mom",
         "2026-11-27")]
-    [InlineData("tomorrow friday", "friday", "2026-11-24")]
-    public void WordsAtBothEnds_TheStartWins(
+    [InlineData("tomorrow friday", "tomorrow", "2026-11-27")]
+    [InlineData(
+        "friday dinner next tuesday",
+        "friday dinner",
+        "2026-12-01")]
+    public void WordsAtBothEnds_TheEndWins(
         string text,
         string title,
         string date)
@@ -191,6 +210,101 @@ public sealed class CapturePhraseTests : IAsyncLifetime
         Assert.Equal(title, read.Title);
         Assert.Equal(DateOnly.Parse(date), read.Due!.Date);
         Assert.Null(read.Repeat);
+    }
+
+    [Theory]
+    [InlineData("tomorrow Call mom every week", "tomorrow Call mom")]
+    [InlineData("friday call mom every week", "friday call mom")]
+    [InlineData(
+        "every day call mom every 2 weeks on friday",
+        "every day call mom")]
+    public void WordsAtBothEnds_TheEndRepeats(
+        string text,
+        string title)
+    {
+        var read = CapturePhrase.Read(text, Today);
+
+        Assert.Equal(title, read.Title);
+        Assert.Null(read.Due);
+        Assert.NotNull(read.Repeat);
+    }
+
+    // "next friday" is the Friday after the coming one, as Todoist
+    // reads it: typed on Saturday 5 December 2026, it gave Friday 18
+    // December, not 11 December.
+    [Theory]
+    [InlineData("2026-12-05", "call mom next friday", "2026-12-18")]
+    [InlineData("2026-12-04", "call mom next friday", "2026-12-18")]
+    [InlineData("2026-12-03", "call mom next friday", "2026-12-11")]
+    [InlineData("2026-12-05", "call mom next saturday", "2026-12-19")]
+    [InlineData("2026-12-06", "call mom next monday", "2026-12-14")]
+    [InlineData("2026-12-05", "Call Mom Next Friday", "2026-12-18")]
+    [InlineData("2026-12-05", "call mom on next friday", "2026-12-18")]
+    [InlineData("2026-12-05", "call mom next\t friday ", "2026-12-18")]
+    // Over the end of a year.
+    [InlineData("2026-12-31", "call mom next friday", "2027-01-08")]
+    [InlineData("2026-12-31", "call mom next thursday", "2027-01-14")]
+    [InlineData("2026-12-30", "call mom next monday", "2027-01-11")]
+    [InlineData("2026-12-26", "call mom next friday", "2027-01-08")]
+    [InlineData("2027-01-01", "call mom next friday", "2027-01-15")]
+    public void NextWeekday_IsAWeekAfterTheComingOne(
+        string today,
+        string text,
+        string date)
+    {
+        var read = CapturePhrase.Read(
+            CapturePhrase.Trim(text),
+            DateOnly.Parse(today));
+
+        Assert.Equal("call mom", read.Title, ignoreCase: true);
+        Assert.Equal(DateOnly.Parse(date), read.Due!.Date);
+        Assert.Null(read.Due.Time);
+        Assert.Null(read.Repeat);
+    }
+
+    /// <summary>Every weekday as today against every weekday named,
+    /// in two weeks: the one Todoist was seen in, and one over the
+    /// end of a year.</summary>
+    public static TheoryData<string, DayOfWeek> EveryDayAgainstEveryDay()
+    {
+        var data = new TheoryData<string, DayOfWeek>();
+        foreach (var monday in new[]
+        {
+            new DateOnly(2026, 11, 30),
+            new DateOnly(2026, 12, 28),
+        })
+        {
+            for (var i = 0; i < 7; i++)
+            {
+                foreach (var day in Enum.GetValues<DayOfWeek>())
+                {
+                    data.Add(monday.AddDays(i).ToString("O"), day);
+                }
+            }
+        }
+
+        return data;
+    }
+
+    // The coming day is one to seven days on, so "next" is eight to
+    // fourteen: the only day of that name in that week.
+    [Theory]
+    [MemberData(nameof(EveryDayAgainstEveryDay))]
+    public void NextWeekday_IsEightToFourteenDaysOn(
+        string date,
+        DayOfWeek day)
+    {
+        var today = DateOnly.Parse(date);
+        var expected = Enumerable.Range(8, 7)
+            .Select(today.AddDays)
+            .Single(d => d.DayOfWeek == day);
+
+        var read = CapturePhrase.Read(
+            $"call mom next {day.ToString().ToLowerInvariant()}",
+            today);
+
+        Assert.Equal("call mom", read.Title);
+        Assert.Equal(expected, read.Due!.Date);
     }
 
     // A line of date words alone stays a plain title, whichever way
@@ -219,9 +333,14 @@ public sealed class CapturePhraseTests : IAsyncLifetime
     [InlineData("call mom every other friday")]
     [InlineData("x every monday and friday")]
     [InlineData("pay every 3 weeks friday")]
-    [InlineData("call mom next friday")]
-    [InlineData("pay 3 friday")]
     [InlineData("pay rent by friday")]
+    [InlineData("call mom every next friday")]
+    [InlineData("call mom next fridays")]
+    [InlineData("call mom next")]
+    [InlineData("next friday")]
+    [InlineData("on next friday")]
+    // "next friday" is read at the end only, as "on friday" is.
+    [InlineData("next friday call mom")]
     // Nor is a weekday that ends a holiday's name.
     [InlineData("Shop Black Friday")]
     [InlineData("Prep for Cyber Monday")]
@@ -251,23 +370,19 @@ public sealed class CapturePhraseTests : IAsyncLifetime
         return match.Success ? rest[..match.Length] : null;
     }
 
-    /// <summary>The words the page highlights as a date: at the start,
-    /// else at the end, as CaptureBox.razor.js tries them; or null.
+    /// <summary>The words the page highlights as a date: at the end,
+    /// else at the start, as CaptureBox.razor.js tries them; or null.
     /// </summary>
     private static string? Shown(string typed)
     {
-        var start = Highlighted(typed, CapturePhrase.Words);
-        if (start is not null)
-        {
-            return start;
-        }
-
         var rest = typed.TrimStart(' ', '\t');
         var words = System.Text.RegularExpressions.Regex.Match(
                 CapturePhrase.AsciiLower(rest),
                 CapturePhrase.EndWords)
             .Groups["words"];
-        return words.Success ? rest.Substring(words.Index, words.Length) : null;
+        return words.Success
+            ? rest.Substring(words.Index, words.Length)
+            : Highlighted(typed, CapturePhrase.Words);
     }
 
     // The page highlights with this pattern, and the server reads the
@@ -296,7 +411,13 @@ public sealed class CapturePhraseTests : IAsyncLifetime
     [InlineData("pay every week on Friday", "every week on Friday")]
     [InlineData("call Mom on Friday", "on Friday")]
     [InlineData("  call mom TOMORROW", "TOMORROW")]
-    [InlineData("tomorrow call mom friday", "tomorrow")]
+    [InlineData("tomorrow call mom friday", "friday")]
+    [InlineData("tomorrow Call mom every week", "every week")]
+    [InlineData("tomorrow friday", "friday")]
+    [InlineData("call mom next friday", "next friday")]
+    [InlineData("call mom on Next  Friday", "on Next  Friday")]
+    [InlineData("pay 3.5 friday", "friday")]
+    [InlineData("next friday call mom", null)]
     [InlineData("call mom friday night", null)]
     [InlineData("every week on friday", "every week")]
     [InlineData("every 2 weeks on friday", "every 2 weeks")]
@@ -341,11 +462,11 @@ public sealed class CapturePhraseTests : IAsyncLifetime
         }
 
         // The title is the text less the words, at whichever end they
-        // were found.
+        // were found: the end first.
         Assert.True(read.Due is not null || read.Repeat is not null);
-        var title = text.StartsWith(words, StringComparison.Ordinal)
-            ? text[words.Length..]
-            : text[..^words.Length];
+        var title = text.EndsWith(words, StringComparison.Ordinal)
+            ? text[..^words.Length]
+            : text[words.Length..];
         Assert.Equal(CapturePhrase.Trim(title), read.Title);
     }
 
@@ -387,7 +508,8 @@ public sealed class CapturePhraseTests : IAsyncLifetime
     [InlineData("call mom today", "end:day", false)]
     [InlineData("plan for friday dinner", "end:friday", false)]
     [InlineData("end:friday", "end:friday", false)]
-    // A dismissal covers its own end only.
+    [InlineData("call mom next friday", "end:next friday", true)]
+    // A dismissal is of its own end only.
     [InlineData("plan for friday", "friday", false)]
     [InlineData("friday night dinner", "end:friday", false)]
     [InlineData("friday", "end:friday", false)]
@@ -423,18 +545,33 @@ public sealed class CapturePhraseTests : IAsyncLifetime
         Assert.Null(read.Repeat);
     }
 
-    // A dismissal at one end does not hide words at the other.
+    // With words at the end dismissed, the start is not read
+    // either: it would stay in the title even if they were read.
     [Theory]
-    [InlineData("tomorrow Plan for monday", "end:monday", "Plan for monday")]
-    [InlineData("friday dinner tomorrow", "friday", "friday dinner")]
-    public void Read_WithOneEndDismissed_ReadsTheOther(
+    [InlineData("tomorrow Plan for monday", "end:monday")]
+    [InlineData("tomorrow call mom next friday", "end:next friday")]
+    public void Read_WithTheEndDismissed_LeavesTheStartInTheTitle(
         string text,
-        string dismissed,
-        string title)
+        string dismissed)
     {
         var read = CapturePhrase.Read(text, Today, dismissed);
 
-        Assert.Equal(title, read.Title);
+        Assert.Equal(text, read.Title);
+        Assert.Null(read.Due);
+        Assert.Null(read.Repeat);
+    }
+
+    // Words dismissed at the start were left in the title, and words
+    // typed at the end are read.
+    [Fact]
+    public void Read_WithTheStartDismissed_ReadsTheEnd()
+    {
+        var read = CapturePhrase.Read(
+            "friday dinner tomorrow",
+            Today,
+            "friday");
+
+        Assert.Equal("friday dinner", read.Title);
         Assert.Equal(new DateOnly(2026, 11, 24), read.Due!.Date);
         Assert.Null(read.Repeat);
     }

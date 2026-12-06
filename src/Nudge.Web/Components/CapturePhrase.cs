@@ -22,10 +22,12 @@ public sealed record CapturedText(
 /// The basic date words a capture understands, at the start of the
 /// line with a title after them ("every friday eat a snack",
 /// "tomorrow call the bank") or at its end with a title before them
-/// ("eat a snack every friday", "call the bank on friday"). Words at
-/// the start win: the end is then left in the title. Anything else
-/// is a plain title. Repeats are on a fixed schedule. A weekday
-/// means the next one, today included.
+/// ("eat a snack every friday", "call the bank on friday", "call
+/// mom next friday"). Only one phrase is read: with words at both
+/// ends, the end is, and the start is left in the title, as Todoist
+/// reads it. Anything else is a plain title. Repeats are on a fixed
+/// schedule. A weekday means the next one, today included; "next
+/// friday" means the one a week after that, counted from tomorrow.
 /// </summary>
 /// <remarks>
 /// <see cref="Words"/> and <see cref="EndWords"/> pick out the words,
@@ -109,28 +111,32 @@ public static class CapturePhrase
 
     /// <summary>Date words at the end, in the group <c>words</c>: after
     /// a title, a gap, and followed by nothing but spaces and tabs.
-    /// At the end, a weekday may also be "on friday". Matched as
-    /// <see cref="Words"/> is, and only when it finds nothing. The
-    /// match ends with the words, and starts with the last word of
-    /// the title, which has a character of a title in it
-    /// (<see cref="TitleStart"/>). That word is not one that could
+    /// At the end, a weekday may also be "on friday", "next friday"
+    /// or "on next friday". Matched as <see cref="Words"/> is, and
+    /// tried first: when it finds words, words at the start stay in
+    /// the title. The match ends with the words, and starts with the
+    /// last word of the title, which has a character of a title in
+    /// it (<see cref="TitleStart"/>). That word is not one that could
     /// make the words the tail of a longer date phrase
-    /// (<see cref="Connectors"/>, a number, or "on" before a
-    /// weekday), so "every other friday" or "the day after tomorrow"
-    /// stays a title, and "every friday" alone is not "friday" titled
-    /// "every". Nor is a lone weekday read after a word that makes it
-    /// a holiday (<see cref="Holidays"/>): "shop black friday". The
-    /// first match is the longest: "pay rent every 2 weeks on friday"
-    /// reads all five words.</summary>
+    /// (<see cref="Connectors"/>, or "on" before a weekday), so
+    /// "every other friday" or "the day after tomorrow" stays a
+    /// title, and "every friday" alone is not "friday" titled
+    /// "every". A number may be that word, decimal or not: "pay 3.5
+    /// friday" is "pay 3.5", due Friday, as Todoist reads it. Nor is
+    /// a lone weekday read after a word that makes it a holiday
+    /// (<see cref="Holidays"/>): "shop black friday". The first match
+    /// is the longest: "pay rent every 2 weeks on friday" reads all
+    /// five words.</summary>
     public const string EndWords =
         "(?:^|[ \\t])"
-        + "(?!(?:" + Connectors + "|[0-9]+|on(?=" + Gap
-        + "(?:" + Days + ")))" + Gap
+        + "(?!(?:" + Connectors + "|on(?=" + Gap
+        + "(?:next" + Gap + ")?(?:" + Days + ")))" + Gap
         + "|(?:" + Holidays + ")" + Gap + "(?:" + Days + ")"
         + "(?=" + End + "))"
         + "(?=[^ \\t]*" + TitleStart + ")[^ \\t]+"
         + Gap
-        + "(?<words>" + Body + "|on" + Gap + "(?:" + Days + "))"
+        + "(?<words>" + Body
+        + "|(?:on" + Gap + ")?(?:next" + Gap + ")?(?:" + Days + "))"
         + "(?=" + End + ")";
 
     private const string Weekdays = "MO,TU,WE,TH,FR";
@@ -142,6 +148,10 @@ public static class CapturePhrase
     private static readonly Regex Closing = new(EndWords, Options);
 
     private static readonly Regex OnDay = new("^on" + Gap, Options);
+
+    private static readonly Regex NextDay = new(
+        "^next" + Gap + "(?<day>" + Days + ")$",
+        Options);
 
     private static readonly Regex Repeating = new(
         "^every" + Gap + "(?:"
@@ -239,19 +249,14 @@ public static class CapturePhrase
         return still ? true : null;
     }
 
-    /// <summary>Reads a trimmed captured line, leaving out the end
-    /// whose date words were dismissed.</summary>
+    /// <summary>Reads a trimmed captured line, as a plain title if
+    /// the date words it would be read with were dismissed.</summary>
     public static CapturedText Read(
         string text,
         DateOnly today,
         string? dismissed)
     {
-        var atEnd = Dismissal(text, dismissed);
-        return Read(
-            text,
-            today,
-            atEnd != false,
-            atEnd != true);
+        return ReadOne(text, today, Dismissal(text, dismissed));
     }
 
     /// <summary>Reads a trimmed captured line.</summary>
@@ -259,28 +264,30 @@ public static class CapturePhrase
         string text,
         DateOnly today)
     {
-        return Read(text, today, true, true);
+        return ReadOne(text, today, null);
     }
 
-    private static CapturedText Read(
+    /// <summary>The words at the end if there are any, else those at
+    /// the start; none if the end that would be read is
+    /// <paramref name="dismissedAtEnd"/> (false for the start, true
+    /// for the end).</summary>
+    private static CapturedText ReadOne(
         string text,
         DateOnly today,
-        bool start,
-        bool end)
+        bool? dismissedAtEnd)
     {
         var lowered = AsciiLower(text);
-        var opening = Opening.Match(lowered);
-        if (start && opening.Success)
+        var closing = Closing.Match(lowered).Groups["words"];
+        if (closing.Success)
         {
-            return Parse(
-                opening.Value,
-                Trim(text[opening.Length..]),
-                today);
+            return dismissedAtEnd == true
+                ? CapturedText.Plain(text)
+                : Parse(closing.Value, Trim(text[..closing.Index]), today);
         }
 
-        var closing = Closing.Match(lowered).Groups["words"];
-        return end && closing.Success
-            ? Parse(closing.Value, Trim(text[..closing.Index]), today)
+        var opening = Opening.Match(lowered);
+        return opening.Success && dismissedAtEnd != false
+            ? Parse(opening.Value, Trim(text[opening.Length..]), today)
             : CapturedText.Plain(text);
     }
 
@@ -360,6 +367,14 @@ public static class CapturePhrase
             return today;
         }
 
+        var next = NextDay.Match(word);
+        if (next.Success)
+        {
+            return NextWeeks(
+                today,
+                Enum.Parse<DayOfWeek>(next.Groups["day"].Value, true));
+        }
+
         return word.Equals("tomorrow", StringComparison.OrdinalIgnoreCase)
             ? today.AddDays(1)
             : NextOnOrAfter(today, Enum.Parse<DayOfWeek>(word, true));
@@ -375,6 +390,16 @@ public static class CapturePhrase
             DayOfWeek.Sunday => today.AddDays(1),
             _ => today,
         };
+    }
+
+    // "next friday", as Todoist reads it: the Friday after the next
+    // one, counting from tomorrow. On a Saturday that is 13 days on,
+    // on a Thursday 8 days on, and on a Friday 14.
+    private static DateOnly NextWeeks(
+        DateOnly today,
+        DayOfWeek day)
+    {
+        return NextOnOrAfter(today.AddDays(1), day).AddDays(7);
     }
 
     private static DateOnly NextOnOrAfter(

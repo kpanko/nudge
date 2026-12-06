@@ -1831,10 +1831,18 @@ tomorrow" were saved whole as titles, silently (#28, item 6).
 - The same date words are read at the end of the line, after a
   title, with a space or tab before them and nothing but spaces and
   tabs after them. At the end only, a weekday may also be written
-  "on friday". The words leave the title, as at the start.
-- Words at the start win: "tomorrow call mom friday" is due
-  tomorrow, titled "call mom friday". The end is read only when the
-  start finds nothing.
+  "on friday", "next friday" or "on next friday". The words leave
+  the title, as at the start.
+- "next friday" is read as Todoist reads it: the coming Friday
+  (tomorrow at the earliest) and then a week on. Typed in Todoist on
+  Saturday 5 December 2026 it gave Friday 18 December, not 11
+  December; so on a Saturday it is 13 days on, on a Thursday 8, on
+  a Friday 14, always 8 to 14 days on. "next" is read at the end
+  only, as "on" is; the words at the start are as #23 left them.
+- Only one phrase is read, and words at the end win, as in Todoist:
+  "tomorrow Call mom every week" repeats every week, titled
+  "tomorrow Call mom". The start is read only when the end finds
+  nothing.
 - One more pattern, `CapturePhrase.EndWords`, rendered as
   `data-capture-end`, decides both what the page highlights and
   what the server reads, as `Words` does; its group `words` holds
@@ -1848,31 +1856,39 @@ tomorrow" were saved whole as titles, silently (#28, item 6).
 - Words at the end are not read when the word just before them
   could make them the tail of a longer date phrase: after, before,
   other, and, or, every, next, this, last, until, by, from, to, of,
-  week(s), day(s), month(s), year(s), any number, or "on" before a
-  weekday. The whole line then stays the title, as before. So
-  "call mom the day after tomorrow", "call mom every other friday",
-  "x every monday and friday", "pay every 3 weeks friday" and
-  "every friday" alone are plain titles.
+  week(s), day(s), month(s), year(s), or "on" before a weekday (or
+  before "next" and a weekday). The whole line then stays the
+  title, as before. So "call mom the day after tomorrow", "call mom
+  every other friday", "x every monday and friday", "pay every 3
+  weeks friday" and "every friday" alone are plain titles.
+- A number before the words stays in the title, decimal or not, as
+  Todoist keeps it: "pay 3.5 friday" is "pay 3.5", due Friday
+  (CodeRabbit's finding on #29, which first left the whole line a
+  title).
 - A bare weekday at the end (no "every", no "on") is not read after
   black, cyber, good, giving, super, palm, ash, easter or holy, so
   "Shop Black Friday" and "Good Friday" keep their names.
 - Other titles that end in a day word ("Plan for Monday") are read
   as a date, as Todoist reads them, with the title "Plan for". The
   highlight shows it as it is typed, and a backspace keeps it as
-  text. To confirm with the owner.
+  text.
 - Dismissing works as at the start: a backspace right after the
   words (spaces between allowed) keeps them as text. A dismissal
   remembers its end: words at the start are kept as they are, words
   at the end after the mark `end:` (`CapturePhrase.EndMark`), in
-  the same field and attribute as before. It covers only its own
-  end, and lasts while the words are still there as whole words; at
-  the end, after a space or tab and followed by nothing but spaces
-  and tabs. "day" dismissed does not cover "call mom today". Words
-  at the other end are still read, on the page and by the server:
-  "monday" dismissed in "Plan for monday", then "tomorrow " typed
-  at the start, is due tomorrow. Only one dismissal is kept: while
-  one holds, a backspace goes through as typed, and the status line
-  drops its backspace hint.
+  the same field and attribute as before. It lasts while the words
+  are still there as whole words; at the end, after a space or tab
+  and followed by nothing but spaces and tabs. "day" dismissed does
+  not cover "call mom today". As only one phrase is ever read, one
+  dismissal is enough: with the end dismissed, the start is not read
+  either ("monday" dismissed in "Plan for monday", then "tomorrow "
+  typed at the start, stays a plain title); with the start
+  dismissed, words typed at the end are read, and a backspace after
+  them dismisses them in place of the start.
+- The backspace that dismisses before it deletes stays, though
+  Todoist has none (there a phrase is dismissed by a click): it was
+  chosen for words at the start in #23, and a click has no keyboard
+  equivalent on a phone.
 - Words at the end are read at once: there is no pending state, as
   the title is already there.
 
@@ -1882,7 +1898,11 @@ start form, and Todoist users expect it to work); a lookbehind for
 the excluded words (simpler pattern, but a browser without
 lookbehind would fail to compile it and lose every highlight);
 reading words at both ends at once (two dates or repeats would have
-to be merged or refused).
+to be merged or refused); the start winning over the end (the
+first version of #29; Todoist reads the end); "next friday" as the
+Friday of the next Monday-to-Sunday week (11 December on 5
+December, which is not what Todoist gave); reading "next friday" at
+the start too (left as #23 settled the start).
 
 **Consequences:** A backspace typed to correct the last word of a
 title that is a date word dismisses first, and deletes on the
