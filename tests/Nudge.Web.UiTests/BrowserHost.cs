@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Nudge.Core;
 using Nudge.Web.Auth;
@@ -66,6 +67,12 @@ internal sealed class BrowserHost : IAsyncDisposable
                     builder.ConfigureLogging(
                         logging => logging.AddFilter(
                             level => level >= LogLevel.Warning));
+                    // An open page keeps its circuit's connection,
+                    // which would hold up stopping for a minute.
+                    builder.ConfigureServices(
+                        services => services.Configure<HostOptions>(
+                            options => options.ShutdownTimeout =
+                                TimeSpan.FromSeconds(3)));
                 }
 
                 builder.UseSetting(
