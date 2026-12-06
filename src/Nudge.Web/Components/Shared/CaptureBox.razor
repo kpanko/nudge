@@ -4,8 +4,9 @@
 
 @* The capture box, on a static page (the header's quick-add, posted
    as a form) or one that updates in place (the inbox). Its script,
-   CaptureBox.razor.js, highlights the opening date words as they are
-   typed, from CapturePhrase.Words, and a backspace right after them
+   CaptureBox.razor.js, highlights the date words at the start or the
+   end as they are typed, from CapturePhrase.Words and EndWords, and
+   a backspace right after them
    says they are not a date. The words dismissed are rendered back
    (data-capture-dismissed), so that a refusal or a redraw keeps
    them: on a static page in the hidden field that is posted, in place
@@ -16,6 +17,7 @@
            name="title"
            data-capture-words="@CapturePhrase.Words"
            data-capture-pending="@CapturePhrase.PendingWords"
+           data-capture-end="@CapturePhrase.EndWords"
            data-capture-dismissed="@(Blank(Dismissed) ? null : Dismissed)"
            @bind:get="Value"
            @bind:set="OnInputAsync"
@@ -40,8 +42,8 @@
     [Parameter]
     public EventCallback<string> ValueChanged { get; set; }
 
-    /// <summary>The opening words the owner said are not a date, or
-    /// null.</summary>
+    /// <summary>The date words the owner said are not a date, after
+    /// CapturePhrase.EndMark if they are at the end, or null.</summary>
     [Parameter]
     public string? Dismissed { get; set; }
 
@@ -57,7 +59,7 @@
     }
 
     /// <summary>Called by the script when a backspace dismisses the
-    /// opening words.</summary>
+    /// date words.</summary>
     [JSInvokable]
     public async Task Dismiss(string words)
     {
