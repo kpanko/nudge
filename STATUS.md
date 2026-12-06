@@ -283,7 +283,13 @@ pending migrations to the production database at `/data/nudge.db`.
   database passed in through the environment stayed byte-identical.
   An independent review (7 findings) and CodeRabbit (19) were fixed
   or answered; the two left open are the journeys' fixed 2030
-  dates, which must move to later years before 2030. Not verified:
+  dates, which must move to later years before 2030. CodeRabbit's
+  replies after cdd101b named three more failure-of-a-failure edge
+  cases in the skill's own scripts, not fixed: a seed validation
+  failure goes uncounted if `results.tsv` cannot be written; the
+  pre-launch `_nv_save_state` in `lib.sh` is not checked; a file
+  name with a newline can make `_nv_fingerprint` skip a file.
+  Not verified:
   the seed on Linux; the seeded data in the signed-in pages (the
   launched app's pages stay locked).
   https://github.com/kpanko/nudge/pull/34
