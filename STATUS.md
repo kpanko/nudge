@@ -20,9 +20,9 @@
     #31 first): reviewed, four concerns fixed, CI passed.
     https://github.com/kpanko/nudge/pull/32
   - Fuller Organize: stopped mid-build on 2026-12-05 when the usage
-    limit was reached. Uncommitted work, not pushed, sits in the
+    limit was reached. A local WIP commit, not pushed, sits in the
     agent worktree `.claude/worktrees/agent-a95ee64cc0dc69e57`
-    (branch `ux-organize`, based on `ux-light-rows`). It touches the
+    (local branch `ux-organize`, based on `ux-light-rows`). It touches the
     API files (`ItemEndpoints.cs`, `Requests.cs`, `Write.cs`), which
     the brief said to keep unchanged in meaning: check that first.
     Resume there; not built or tested as it stands.
@@ -476,6 +476,16 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
+00. UX polish (#28): review and merge #29, #30, #31, then #32
+   (stacked on #31; GitHub retargets it to main once #31 merges).
+   #29 and #30 conflict only in MILESTONES.md and DECISIONS.md,
+   where each ticks its own task and adds an entry: keep both.
+   Confirm the choices each PR lists. Then resume Fuller Organize
+   from its saved WIP commit (see In Progress), have it reviewed,
+   and build the last task, the item editor in a panel, once the
+   row and Today PRs are merged (it touches every list).
+   Batch 3 of #28 (navigation, project pages, search, shortcuts)
+   is not yet planned as tasks.
 0. Confirm #26's choices (DECISIONS.md, 2026-12-03) and #25's
    (DECISIONS.md, 2026-12-02); both are merged and deployed, so
    changes go in a new PR. The completion history could later back
