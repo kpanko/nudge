@@ -2106,3 +2106,66 @@ title that is a date word dismisses first, and deletes on the
 second press; the status line says so. The weekend start of "every
 weekday" and the white space and case rules hold at the end too, as
 the same code reads the words.
+
+## 2026-12-06 The verify skill seeds its scratch app through the API
+
+**Context:** `/verify` (`.claude/skills/verify/`) drives a published
+build on a scratch database, which started empty, so its runs showed
+little and every journey made its own few items. The design
+walkthrough of #28 used about 20 invented items through a scratch
+test that was never committed. The owner wants verification that
+never touches the live app, on data that looks like real use.
+
+**Decision:**
+- `nv_seed` (`seed.sh`), run right after a doctor that passed, writes
+  29 invented items, 5 projects (one nested) and 4 contexts: Inbox,
+  Next actions (one item under two contexts, one with none), Waiting,
+  Someday, two deferred, three done; a fixed weekly, an
+  after-completion and a monthly repeating item; five reminders, one
+  already missed (the others fire at or after 07:00 the next day, so
+  only that one is missed whatever the hour). `seed-data.md` lists
+  them.
+- Every write goes through the REST API with the token the launch
+  makes, never into SQLite, so each item passes the API's checks, has
+  its change log entry and source, and stays valid as the schema
+  changes. The web UI's own writes (`WebWrites`) share the same
+  runner, so nothing is stored differently.
+- Dates count from the owner's today in the app's zone, so the Today
+  view's Overdue, Today and Next seven days groups have rows on any
+  day. The skill's zone stays `Etc/UTC`. The seed proves the app
+  agrees on the day: the after-completion item, done once, must come
+  back three days after the seed's today.
+- Deterministic and idempotent: on a fresh database the same 42
+  changes in the same order, then read-only checks of the counts.
+  Each write carries an `Idempotency-Key` of the day and a label, so
+  a second `nv_seed` in the same run finishes one cut short from the
+  app's own records, writing nothing twice; a database seeded on
+  another day is left alone; one holding anything before the first
+  write is refused. Every launch starts a fresh database, so there is
+  nothing to resume across runs.
+- It runs only inside a launched run: after a passing doctor, to this
+  run's `127.0.0.1` port, behind the same connection string guard.
+  The decoy database check still holds with the seed (an inherited
+  `ConnectionStrings:Nudge` file stayed byte-identical).
+- The seed is bash on the skill's own helpers (`nv_api`, `nv_sql`),
+  not a C# tool: no new project to build, and its requests are kept
+  as evidence like any journey's.
+- `nv_ui_smoke` takes a `dotnet test` filter, so a change to the
+  Today view or the item page can run just those browser tests. The
+  browser tests keep their own small data set on the test host: the
+  launched app's pages stay locked, with no bypass.
+
+**Alternatives considered:** Inserting rows with SQL (fast, but it
+would skip the API's checks and the change log, and break with each
+migration); seeding inside the test host in C# (the launched app
+would stay empty, and the data would be defined twice); fixed dates
+(the Today view would be empty or all overdue, depending on the day);
+the machine's local day for "today" (it differs from the app's
+`Etc/UTC` day for some hours of every day).
+
+**Consequences:** Journeys run on a populated app and must not count
+rows the seed also has without saying so; they act on seeded items
+through `NV_SEED_*` ids or make their own "Invented" items. A run
+that crosses midnight in the app's zone may see the seed one day
+off. The seeded data is not yet visible in the signed-in pages: that
+needs a sign-in path for a local instance, which is left for later.
