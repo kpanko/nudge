@@ -15,6 +15,7 @@ NV_HEALTH_DEADLINE=60
 NV_STOPPED=1
 NV_HEADERS=()
 NV_DOCTOR_PASSED=0
+NV_RECORD_FAILED=0
 
 case "$(uname -s)" in
     MINGW* | MSYS* | CYGWIN*) NV_OS=windows ;;
@@ -140,6 +141,7 @@ _nv_run_pids() {
     else
         local dir
         local -a argv
+        [ -d /proc/self ] && [ -r /proc ] || return 1
         for dir in /proc/[0-9]*; do
             mapfile -d '' -t argv 2> /dev/null < "$dir/cmdline" || continue
             if [ "${argv[0]##*/}" = dotnet ] \
@@ -292,10 +294,14 @@ _nv_guard_home() {
 _nv_fingerprint() {
     local repo list
     repo=$(_nv_repo) || return 1
-    list=$(git -C "$repo" ls-files -cmo --exclude-standard -- \
-        src Directory.Build.props | sort -u | while IFS= read -r f; do
-        [ -f "$repo/$f" ] && printf '%s\n' "$f"
-    done)
+    # NUL-delimited, so that a name git would quote (non-ASCII, a
+    # tab) is kept as it is on disk. A name with a newline in it
+    # cannot be hashed by path and is not supported.
+    list=$(git -C "$repo" ls-files -z -cmo --exclude-standard -- \
+        src Directory.Build.props | sort -zu \
+        | while IFS= read -r -d '' f; do
+            [ -f "$repo/$f" ] && printf '%s\n' "$f"
+        done)
     paste <(printf '%s\n' "$list") \
         <(printf '%s\n' "$list" | git -C "$repo" hash-object --stdin-paths) \
         | sha256sum | cut -d' ' -f1
@@ -309,8 +315,13 @@ _nv_next() {
 }
 
 _nv_record() {
-    printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" \
-        >> "$NV_EVIDENCE/results.tsv"
+    if ! printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" \
+        >> "$NV_EVIDENCE/results.tsv"; then
+        # Sticky: the doctor and nv_summary fail the run on it, even
+        # if later writes succeed.
+        NV_RECORD_FAILED=1
+        printf 'verify: could not record "%s"; the run fails\n' "$2" >&2
+    fi
     printf '%-10s %s\n' "$1" "$2"
 }
 
@@ -328,11 +339,20 @@ _nv_scrub() {
 }
 
 # Fails if anything shaped like an API token is in the evidence.
+# Returns 1 for a token found, 2 if the scan could not finish.
 _nv_scan_evidence() {
-    if grep -rqE 'nudge_[A-Za-z0-9_-]{43}' "$NV_EVIDENCE"; then
-        printf 'FAIL       evidence contains a token\n' >&2
-        return 1
-    fi
+    local rc
+    grep -rqE 'nudge_[A-Za-z0-9_-]{43}' "$NV_EVIDENCE"
+    rc=$?
+    case "$rc" in
+        1) return 0 ;;
+        0)
+            printf 'FAIL       evidence contains a token\n' >&2
+            return 1
+            ;;
+    esac
+    printf 'FAIL       evidence could not be scanned for tokens\n' >&2
+    return 2
 }
 
 # Whether a value is the mark of a failed read.
@@ -501,6 +521,7 @@ _nv_prove_scratch() {
 nv_launch() {
     NV_STOPPED=1
     NV_DOCTOR_PASSED=0
+    NV_RECORD_FAILED=0
     NV_RUN_RC=0
     trap _nv_on_exit EXIT
     if ! _nv_guard_home; then
@@ -532,7 +553,8 @@ nv_launch() {
     NV_PID=
     NV_WINPID=
     NV_PORT=
-    if ! mkdir -p "$NV_SCRATCH" "$NV_EVIDENCE" "$NV_APP"; then
+    if ! mkdir -p "${NV_RUN%/*}" || ! mkdir "$NV_RUN" \
+        || ! mkdir "$NV_SCRATCH" "$NV_EVIDENCE" "$NV_APP"; then
         NV_RUN_RC=1
         NV_SHELL_FAILED=1
         _nv_die "could not create the run folder"
@@ -583,6 +605,9 @@ nv_launch() {
     # Port 0: the system picks a free port as Kestrel binds, so no
     # other process can take it between choosing and binding. A direct
     # background job of this shell, with only the listed environment.
+    # Saved before the start, so that a shell that dies at once still
+    # leaves nv_recover the run's paths; it finds the app by its dll.
+    _nv_save_state
     local back=$PWD
     cd "$NV_APP" || { _nv_refuse "cannot enter the build folder"; return 1; }
     env -i "${NV_APP_ENV[@]}" ASPNETCORE_URLS=http://127.0.0.1:0 \
@@ -614,7 +639,8 @@ nv_launch() {
 
     local healthy=0 deadline=$((SECONDS + NV_HEALTH_DEADLINE))
     while [ "$SECONDS" -lt "$deadline" ]; do
-        if curl -fsS --connect-timeout 2 --max-time 5 -o /dev/null \
+        if curl --disable --noproxy '*' -fsS --connect-timeout 2 \
+            --max-time 5 -o /dev/null \
             "$NV_BASE/healthz" 2> /dev/null; then
             healthy=1
             break
@@ -648,7 +674,8 @@ _nv_save_state() {
         printf 'NV_PID=%q\nNV_WINPID=%q\n' "$NV_PID" "${NV_WINPID:-}"
         printf 'NV_PORT=%q\nNV_LOG=%q\n' "${NV_PORT:-}" "$NV_LOG"
         printf 'NV_STEP=0\n'
-    } > "$NV_RUN/state.env"
+    } > "$NV_RUN/state.env.new" && mv -f "$NV_RUN/state.env.new" \
+        "$NV_RUN/state.env"
 }
 
 # --- Doctor -----------------------------------------------------------
@@ -698,7 +725,7 @@ nv_doctor() {
         200 "$NV_STATUS"
 
     after=$(grep -c '^FAIL' "$NV_EVIDENCE/results.tsv")
-    if [ "$after" != "$before" ]; then
+    if [ "$after" != "$before" ] || [ "${NV_RECORD_FAILED:-0}" = 1 ]; then
         printf 'verify: DOCTOR FAILED: do not drive; fix or report\n' >&2
         return 1
     fi
@@ -731,7 +758,9 @@ nv_api() {
     fi
     _nv_next "$label"
     # A deadline, and never --retry: a write must not be sent twice.
-    args=(-sS --connect-timeout 5 --max-time "$NV_HTTP_TIMEOUT"
+    # --disable (first on each command line) skips any .curlrc that
+    # could add retries; no proxy may see a scratch request.
+    args=(--noproxy '*' -sS --connect-timeout 5 --max-time "$NV_HTTP_TIMEOUT"
         -X "$method" -o "$(_nv_native "$NV_BODY")"
         -D "$(_nv_native "$head")" -w '%{http_code}')
     args+=("${NV_HEADERS[@]}")
@@ -741,12 +770,12 @@ nv_api() {
             --data-binary "@$(_nv_native "$NV_SCRATCH/last.request")")
     fi
     if [ "${NV_ANON:-0}" = 1 ]; then
-        NV_STATUS=$(curl "${args[@]}" "$NV_BASE$path")
+        NV_STATUS=$(curl --disable "${args[@]}" "$NV_BASE$path")
         rc=$?
     else
         # By config on stdin: the token is never on a command line.
         NV_STATUS=$(printf 'header = "Authorization: Bearer %s"\n' \
-            "$NV_TOKEN" | curl -K - "${args[@]}" "$NV_BASE$path"
+            "$NV_TOKEN" | curl --disable -K - "${args[@]}" "$NV_BASE$path"
             exit "${PIPESTATUS[1]}")
         rc=$?
     fi
@@ -946,8 +975,27 @@ _nv_job_gone() {
 
 # Stops the job this shell started, by its own PID: this does not
 # depend on the command-line lookup. Never waits on a live process.
+# Whether PID is still this run's app, and not a process that took
+# its number after it exited.
+_nv_job_is_ours() {
+    local pid=$1 now
+    local -a argv
+    if [ "$NV_OS" = windows ]; then
+        [ -n "${NV_WINPID:-}" ] || return 1
+        now=$(cat "/proc/$pid/winpid" 2> /dev/null) || return 1
+        [ "$now" = "$NV_WINPID" ]
+    else
+        mapfile -d '' -t argv 2> /dev/null < "/proc/$pid/cmdline" \
+            || return 1
+        [ "${argv[1]:-}" = "$NV_DLL_NATIVE" ]
+    fi
+}
+
 _nv_stop_job() {
     local pid=$1 now
+    # Gone, or its number now names another process: nv_stop's lookup
+    # by the dll's path stops whatever of this run is left.
+    _nv_job_is_ours "$pid" || return 0
     kill "$pid" 2> /dev/null
     if ! _nv_job_gone "$pid" 20; then
         if [ "$NV_OS" = windows ] && [ -n "${NV_WINPID:-}" ]; then
@@ -1024,11 +1072,13 @@ nv_stop() {
     fi
 
     _nv_scrub
-    if ! _nv_scan_evidence; then
-        _nv_record FAIL "cleanup: evidence holds no token" none found
-    else
-        _nv_record PASS "cleanup: evidence holds no token" none none
-    fi
+    _nv_scan_evidence
+    case "$?" in
+        0) _nv_record PASS "cleanup: evidence holds no token" none none ;;
+        1) _nv_record FAIL "cleanup: evidence holds no token" none found ;;
+        *) _nv_record FAIL "cleanup: evidence holds no token" none \
+            scan-failed ;;
+    esac
     nv_summary
     NV_RUN_RC=$?
     [ "$NV_RUN_RC" = 0 ] || NV_SHELL_FAILED=1
@@ -1042,6 +1092,10 @@ nv_summary() {
     done
     printf '%s\n' "$line" | tee "$NV_EVIDENCE/summary.txt"
     printf 'verify: evidence kept in %s\n' "$NV_EVIDENCE"
+    if [ "${NV_RECORD_FAILED:-0}" = 1 ]; then
+        printf 'verify: a result could not be recorded; the run fails\n'
+        return 1
+    fi
     ! grep -q '^FAIL' "$file"
 }
 

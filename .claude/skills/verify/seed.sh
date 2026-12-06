@@ -82,7 +82,17 @@ _nv_seed_new() {
 # _nv_seed_item VAR LABEL JSON-FIELDS: an item, from the fields that
 # follow its title.
 _nv_seed_item() {
-    _nv_seed_new "$1" "$2" /api/items "{$3}"
+    _nv_seed_new "$1" "$2" /api/items "{$3}" || return 1
+    NV_SEED_IDS+=("${!1}")
+}
+
+# The seeded items' ids as a JSON array, for SQL that must count the
+# seed's rows only: ... WHERE upper(Id) IN
+# (SELECT upper(value) FROM json_each(?)) with this as the parameter.
+nv_seed_ids_json() {
+    local ids
+    ids=$(printf '"%s",' "${NV_SEED_IDS[@]}")
+    printf '[%s]\n' "${ids%,}"
 }
 
 # The data. Everything here is invented. Item ids are kept in
@@ -322,19 +332,29 @@ nv_seed() {
     fi
     NV_SEED_NOON=$(date -u -d "$NV_SEED_TODAY 12:00" +%s)
 
-    local data today any
+    local data today any changes before
     nv_sql seed-before "SELECT (SELECT count(*) FROM Items)
         + (SELECT count(*) FROM Projects) + (SELECT count(*) FROM Contexts)"
     data=$NV_ROWS
+    nv_sql seed-before-changes "SELECT count(*) FROM Changes"
+    changes=$NV_ROWS
     nv_sql seed-before-today "SELECT count(*) FROM IdempotencyRecords
         WHERE Key LIKE ?" "$NV_SEED_KEY-$NV_SEED_TODAY-%"
     today=$NV_ROWS
     nv_sql seed-before-any "SELECT count(*) FROM IdempotencyRecords
         WHERE Key LIKE ?" "$NV_SEED_KEY-%"
     any=$NV_ROWS
-    if ! [[ "$data$today$any" =~ ^[0-9]+$ ]]; then
+    if ! [[ "$data$today$any$changes" =~ ^[0-9]+$ ]]; then
         _nv_record FAIL "seed: read the database first" counts \
-            "$data/$today/$any"
+            "$data/$today/$any/$changes"
+        return 1
+    fi
+    # Every seed write made one change and kept one record, so a
+    # database that holds a change more than today's records has been
+    # written by something else: refused before any write.
+    if [ "$today" != 0 ] && [ "$changes" != "$today" ]; then
+        _nv_record FAIL "seed: database holds only the seed's changes" \
+            "$today" "$changes"
         return 1
     fi
     if [ "$data" != 0 ] && [ "$today" = 0 ]; then
@@ -353,6 +373,8 @@ nv_seed() {
 
     NV_SEED_WRITES=0
     NV_SEED_FAILED=0
+    NV_SEED_IDS=()
+    before=$(grep -c '^FAIL' "$NV_EVIDENCE/results.tsv")
     _nv_seed_data
     if [ "$data" = 0 ]; then
         _nv_seed_check
@@ -362,6 +384,10 @@ nv_seed() {
         nv_sql seed-again "SELECT count(*) FROM Changes"
         nv_expect "seed: the database holds one seed, whole" \
             "$NV_SEED_EXPECTED_WRITES" "$NV_ROWS"
+    fi
+    # A check that failed fails the seed, and so the launch line.
+    if [ "$(grep -c '^FAIL' "$NV_EVIDENCE/results.tsv")" != "$before" ]; then
+        NV_SEED_FAILED=1
     fi
     [ "$NV_SEED_FAILED" = 0 ] || return 1
     NV_SEED_DONE_DAY=$NV_SEED_TODAY

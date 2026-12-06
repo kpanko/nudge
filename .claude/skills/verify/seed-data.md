@@ -53,6 +53,11 @@ seven days, and its count is 5. Open items: Inbox 4, Next 16, Waiting
 good, one occurrence of the plants). The change log has 42 changes,
 all from the run's token.
 
+Journeys that count rows by the Today view's rules, or any rule that
+items of their own could also meet, count the seed's rows only:
+`upper(Id) IN (SELECT upper(value) FROM json_each(?))` with
+`"$(nv_seed_ids_json)"` as the parameter.
+
 ## Rules for changing it
 
 - Invented content only, never anything from the owner's lists.

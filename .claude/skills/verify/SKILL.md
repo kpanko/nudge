@@ -107,9 +107,11 @@ every item, its `NV_SEED_*` id variable, and where it shows.
   alone.
 - **Scratch only.** It runs only after `nv_launch` and a doctor that
   passed, sends only to this run's `127.0.0.1` port, re-checks the
-  connection string guard, and refuses a database that holds anything
-  before it first writes. Called again in the same run after journeys
-  have written, it sends nothing new but its change count check fails.
+  connection string guard, and refuses, before any write, a database
+  that holds anything it did not write: rows before its first write,
+  or more changes than its own records once it has written.
+- Journeys that count rows the seed also has restrict the count to
+  `nv_seed_ids_json` (see [seed-data.md](seed-data.md)).
 
 A refusal or a failed write is a FAIL, and the launch line stops the
 run. Its requests are in the evidence like any other.
@@ -173,8 +175,11 @@ inside the repository is refused).
 | `ui-test-host-N.log` | Each browser test run, if any |
 
 Tokens are never written there, and cleanup fails the run if anything
-shaped like a token is found. Home folders are scrubbed from paths.
-Use invented data only, so the evidence is safe to quote.
+shaped like a token is found or the scan cannot finish. Home folders
+are scrubbed from paths. Use invented data only, so the evidence is
+safe to quote; but if that cleanup check failed, quote and attach
+nothing from the run until the value is removed and the evidence is
+scanned again.
 
 Report the counts from `summary.txt`, the evidence path, and every
 FAIL and UNVERIFIED line.
@@ -234,7 +239,8 @@ Say these plainly in any report that touches them.
   skill makes no claim about Android emulators.
 - **Time.** The app uses the real clock. The seed counts from today,
   so a run that crosses midnight in the app's zone can be one day
-  off: run again. Journeys of their own use fixed dates in 2030. DST
+  off: run again. Journeys of their own use fixed dates in 2030,
+  which must move to later years before 1 January 2030. DST
   and month-end behaviour are proven by the property tests, not here.
 - **The seeded data in a browser.** The browser tests use the test
   host's own small data set, and the launched app's pages are locked,

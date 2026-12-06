@@ -70,7 +70,9 @@ done
 nv_ui_smoke "$PAGES"
 ```
 
-Pick the classes the change touches:
+Today's rows (complete, move, undo in place) are in
+[today-and-quick-dates.md](today-and-quick-dates.md), with
+`TodayTests`. Pick the classes the change touches:
 
 | Class | Covers |
 | --- | --- |

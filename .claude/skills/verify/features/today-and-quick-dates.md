@@ -18,7 +18,9 @@ an `h2` (Overdue, Today, Next seven days); groups with no rows are
 left out, and an empty view says so once. Rows are the same as on
 Next: a round complete box named `Complete '<title>'`, the title as a
 link to the item, and a date button that opens the quick date menu (a
-native popover). Every choice is one write with one Undo bar entry.
+native popover). A choice that changes the item is one write with
+one Undo bar entry; choosing the day it already has changes nothing
+and adds no entry.
 
 As an API client there is no Today endpoint: the view is
 `UiQueries.AgendaOf` over the items. A quick date choice is the item
@@ -33,7 +35,8 @@ days from the seed's today (`$NV_SEED_TODAY`, in the app's zone).
 
 ### The seed's agenda
 
-The view's rules as SQL, over the seeded rows: proves that every
+The view's rules as SQL, over the seeded rows only (journeys run
+before this one may have items due this week): proves that every
 group has rows whatever day the run is on. The view itself is proven
 by the browser tests below.
 
@@ -44,12 +47,15 @@ nv_sql today-groups "SELECT CASE WHEN DueDate < ? THEN 'overdue'
     FROM Items WHERE DeletedAt IS NULL AND CompletedAt IS NULL
         AND State <> 'Someday' AND (DeferUntil IS NULL OR DeferUntil <= ?)
         AND DueDate IS NOT NULL AND DueDate <= ?
-    GROUP BY 1 ORDER BY 1" "$T" "$T" "$T" "$(_nv_day 7)"
+        AND upper(Id) IN (SELECT upper(value) FROM json_each(?))
+    GROUP BY 1 ORDER BY 1" "$T" "$T" "$T" "$(_nv_day 7)" \
+    "$(nv_seed_ids_json)"
 nv_expect "today: seed has overdue, today and week rows" \
     "overdue|2 today|3 week|8" "$(printf '%s' "$NV_ROWS" | tr '\n' ' ')"
 nv_sql today-deferred "SELECT count(*) FROM Items
-    WHERE DueDate <= ? AND DeferUntil > ? AND CompletedAt IS NULL" \
-    "$(_nv_day 7)" "$T"
+    WHERE DueDate <= ? AND DeferUntil > ? AND CompletedAt IS NULL
+        AND upper(Id) IN (SELECT upper(value) FROM json_each(?))" \
+    "$(_nv_day 7)" "$T" "$(nv_seed_ids_json)"
 nv_expect "today: one dated item is deferred out of the view" 1 "$NV_ROWS"
 ```
 

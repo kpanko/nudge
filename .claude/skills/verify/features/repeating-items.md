@@ -54,9 +54,16 @@ nv_expect "M1 once: occurrence advanced" 2030-01-11 \
 nv_expect "M1 once: item stays open" null "$(nv_get data.completedAt)"
 
 # The same request again, with its key: answered, not redone.
+cp "$NV_BODY" "$NV_SCRATCH/m1a-first.body"
 NV_HEADERS=(-H "Idempotency-Key: verify-m1-once")
 nv_api m1a-replay POST "/api/items/$ITEM/complete" "$BODY"
 nv_expect "M1 once: replay answers 200" 200 "$NV_STATUS"
+if [ -s "$NV_BODY" ] && cmp -s "$NV_SCRATCH/m1a-first.body" "$NV_BODY"
+then
+    nv_expect "M1 once: replay body is the first answer" same same
+else
+    nv_expect "M1 once: replay body is the first answer" same different
+fi
 nv_expect "M1 once: replay is marked" 1 \
     "$(grep -ci '^Idempotent-Replayed: true' "$NV_SCRATCH/last.headers")"
 
@@ -130,14 +137,19 @@ nv_expect "M1 due: rule still there" "$R" "$(nv_get data.repeat.rule)"
 
 - Chore A: `DueDate` and `OccurrenceDate` are `2030-01-11`, rule intact,
   `CompletedAt` NULL, exactly one `Complete item` entry in the log.
-- Chore B after the move: `DueDate` `2030-01-15`, `OccurrenceDate` still
-  `2030-01-04`, rule, mode, anchor and reminder row unchanged.
+- Chore B: after the move, `DueDate` `2030-01-15` with
+  `OccurrenceDate` still `2030-01-04`; after completing that
+  occurrence, both are `2030-01-11`. Rule, mode, anchor and reminder
+  row unchanged throughout.
 
 ## Gotchas
 
 - A repeating item **requires** `occurrence` on complete: without it, a
   400. A stale one is a 409 with `currentOccurrence`. That refusal is
-  what stops a double complete, so a 409 on resend is the pass.
+  what stops a double complete, so a 409 on a resend that names a
+  stale occurrence is the pass. An after-completion item completed
+  early can keep the same occurrence; a keyless resend then names the
+  current one, and a 200 with no new change is right.
 - The due date and the occurrence differ after a reschedule. Complete by
   `repeat.occurrence`, not `due.date`.
 - `afterCompletion` counts from today in the owner's zone, so its next
