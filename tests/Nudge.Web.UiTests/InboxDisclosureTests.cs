@@ -22,9 +22,17 @@ public sealed class InboxDisclosureTests
             new PageLocatorOptions { HasText = title });
     }
 
-    private static ILocator Summary(ILocator row)
+    private static ILocator Toggle(
+        ILocator row,
+        string title)
     {
-        return row.Locator("details.organize > summary");
+        return row.GetByRole(
+            AriaRole.Button,
+            new LocatorGetByRoleOptions
+            {
+                Name = $"Organize '{title}'",
+                Exact = true,
+            });
     }
 
     private static ILocator Process(ILocator row)
@@ -101,7 +109,11 @@ public sealed class InboxDisclosureTests
         await ExpectClosedAsync(second);
         await Expect(first.GetByRole(
                 AriaRole.Button,
-                new LocatorGetByRoleOptions { Name = "Complete" }))
+                new LocatorGetByRoleOptions
+                {
+                    Name = $"Complete '{First}'",
+                    Exact = true,
+                }))
             .ToBeVisibleAsync();
         await Expect(first.GetByRole(
                 AriaRole.Link,
@@ -109,26 +121,31 @@ public sealed class InboxDisclosureTests
             .ToBeVisibleAsync();
         await ExpectFitsAsync(page);
 
-        // By keyboard: Tab from the title reaches the summary, with a
-        // visible focus ring, and Enter opens it.
+        // By keyboard: Tab from the title passes the date button and
+        // reaches Organize, with a visible focus ring, and Enter opens
+        // it.
         await first.GetByRole(
                 AriaRole.Link,
                 new LocatorGetByRoleOptions { Name = First })
             .FocusAsync();
         await page.Keyboard.PressAsync("Tab");
-        var summary = Summary(first);
-        await Expect(summary).ToBeFocusedAsync();
+        await Expect(first.Locator(".when-button")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Tab");
+        var toggle = Toggle(first, First);
+        await Expect(toggle).ToBeFocusedAsync();
+        await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "false");
         Assert.True(
-            await summary.EvaluateAsync<bool>(
+            await toggle.EvaluateAsync<bool>(
                 """
                 e => e.matches(':focus-visible')
                   && getComputedStyle(e).outlineStyle === 'solid'
                   && parseFloat(getComputedStyle(e).outlineWidth) >= 2
                 """),
-            "the focused summary shows no focus ring");
+            "the focused Organize shows no focus ring");
         await page.Keyboard.PressAsync("Enter");
 
         await ExpectOpenAsync(first);
+        await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "true");
         await ExpectClosedAsync(second);
         await ExpectFitsAsync(page);
 
@@ -149,7 +166,7 @@ public sealed class InboxDisclosureTests
         await OpenInboxAsync(page);
 
         var row = Row(page, First);
-        await Summary(row).ClickAsync();
+        await Toggle(row, First).ClickAsync();
         await row.GetByLabel("List").SelectOptionAsync("Someday");
         await Process(row).ClickAsync();
 
@@ -175,7 +192,7 @@ public sealed class InboxDisclosureTests
         await OpenInboxAsync(page);
 
         var row = Row(page, First);
-        await Summary(row).ClickAsync();
+        await Toggle(row, First).ClickAsync();
 
         // A date field cannot hold a bad date, so make it a text field.
         // The page reads a field when it changes, as typing would tell
@@ -200,7 +217,7 @@ public sealed class InboxDisclosureTests
         await ExpectClosedAsync(Row(page, Second));
 
         // Closing the controls does not hide the refusal.
-        await Summary(row).ClickAsync();
+        await Toggle(row, First).ClickAsync();
         await ExpectClosedAsync(row);
         await Expect(error).ToBeVisibleAsync();
     }

@@ -43,9 +43,9 @@ internal sealed class BrowserHost : IAsyncDisposable
     private readonly WebApplicationFactory<Program> _app;
     private readonly X509Certificate2 _certificate = Certificate();
 
-    private BrowserHost()
+    private BrowserHost(FixedClock? clock)
     {
-        Factory = new NudgeWebFactory();
+        Factory = new NudgeWebFactory { Clock = clock };
         _app = Factory.WithWebHostBuilder(
             builder =>
             {
@@ -123,9 +123,12 @@ internal sealed class BrowserHost : IAsyncDisposable
             });
     }
 
-    public static async Task<BrowserHost> StartAsync()
+    /// <param name="clock">A clock for the app to take the time from
+    /// instead of the real one.</param>
+    public static async Task<BrowserHost> StartAsync(
+        FixedClock? clock = null)
     {
-        var host = new BrowserHost();
+        var host = new BrowserHost(clock);
         host._app.StartServer();
         host.BaseAddress = host._app.Services
             .GetRequiredService<IServer>()

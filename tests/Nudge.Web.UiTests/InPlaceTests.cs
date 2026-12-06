@@ -45,13 +45,33 @@ public sealed class InPlaceTests
             new PageLocatorOptions { HasText = title });
     }
 
+    /// <summary>The button of that name, or of that name for a named
+    /// item: Complete is also the row's "Complete 'Water the ferns'".
+    /// </summary>
     private static ILocator Button(
         ILocator scope,
         string name)
     {
         return scope.GetByRole(
             AriaRole.Button,
-            new LocatorGetByRoleOptions { Name = name, Exact = true });
+            new LocatorGetByRoleOptions
+            {
+                NameRegex = new Regex($"^{Regex.Escape(name)}( '.*')?$"),
+            });
+    }
+
+    /// <summary>A row's complete button, named for its item.</summary>
+    private static ILocator Complete(
+        ILocator row,
+        string title)
+    {
+        return row.GetByRole(
+            AriaRole.Button,
+            new LocatorGetByRoleOptions
+            {
+                Name = $"Complete '{title}'",
+                Exact = true,
+            });
     }
 
     private static async Task<T> ReadAsync<T>(
@@ -98,7 +118,7 @@ public sealed class InPlaceTests
         await Expect(capture).ToHaveValueAsync("");
         await Expect(capture).ToBeFocusedAsync();
 
-        await Button(row, "Complete").ClickAsync();
+        await Complete(row, "Invented chore").ClickAsync();
 
         await Expect(row).ToHaveCountAsync(0);
         await Expect(notice)
@@ -174,7 +194,7 @@ public sealed class InPlaceTests
         await InboxDisclosureTests.OpenInboxAsync(page);
         var row = Row(page, "Fix the gate");
 
-        await row.Locator("details.organize > summary").ClickAsync();
+        await Button(row, "Organize").ClickAsync();
         await Expect(row.GetByLabel("List")).ToHaveValueAsync("NextAction");
         await Expect(row.GetByLabel("Project"))
             .ToHaveValueAsync(gate.Project!.Id.ToString());
@@ -287,7 +307,7 @@ public sealed class InPlaceTests
             var rows = page.Locator("li.item");
             var title = (await rows.Nth(0).Locator("a").InnerTextAsync()).Trim();
             var other = (await rows.Nth(1).Locator("a").InnerTextAsync()).Trim();
-            var complete = Button(rows.Nth(0), "Complete");
+            var complete = Complete(rows.Nth(0), title);
             await Expect(complete).ToBeEnabledAsync();
 
             // Two clicks at one spot, as slow as a double click can be
@@ -299,7 +319,7 @@ public sealed class InPlaceTests
             var clicked = System.Diagnostics.Stopwatch.StartNew();
             await page.Mouse.ClickAsync(x, y);
             await Expect(Row(page, title)).ToHaveCountAsync(0);
-            var moved = (await Button(Row(page, other), "Complete")
+            var moved = (await Complete(Row(page, other), other)
                 .BoundingBoxAsync())!;
             Assert.True(
                 Math.Abs(moved.Y - box.Y) < 1,
@@ -341,7 +361,7 @@ public sealed class InPlaceTests
         var page = await OpenAsync(browser, host);
         await InboxDisclosureTests.OpenInboxAsync(page);
         var row = Row(page, "Invented errand");
-        await Button(row, "Complete").ClickAsync();
+        await Complete(row, "Invented errand").ClickAsync();
         var notice = page.Locator(".notice");
         await Expect(notice)
             .ToContainTextAsync("Completed 'Invented errand'.");

@@ -178,7 +178,10 @@ public sealed class SmokeTests
         // Process it to a next action, with a double click: the form
         // is gone after the first, and the second must still be
         // answered as the first, with no error shown.
-        await row.GetByText("Organize").ClickAsync();
+        await row.GetByRole(
+                AriaRole.Button,
+                new LocatorGetByRoleOptions { Name = $"Organize '{Title}'" })
+            .ClickAsync();
         await row.GetByLabel("List").SelectOptionAsync("NextAction");
         await Button(row, "Process").DblClickAsync();
         await ExpectNoticeAsync(page, $"Moved '{Title}' to Next actions.");
@@ -208,7 +211,7 @@ public sealed class SmokeTests
             "li.item",
             new LocatorLocatorOptions { HasText = Title });
         await Expect(next).ToHaveCountAsync(1);
-        await Button(next, "Complete").ClickAsync();
+        await Button(next, $"Complete '{Title}'").ClickAsync();
         await ExpectNoticeAsync(page, $"Completed '{Title}'.");
         await Expect(page.Locator("li.item", new PageLocatorOptions { HasText = Title }))
             .ToHaveCountAsync(0);
