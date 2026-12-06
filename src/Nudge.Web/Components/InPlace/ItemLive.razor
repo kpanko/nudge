@@ -36,7 +36,7 @@ else if (_item is { } item)
     @* Title and notes, then one line per field beside them (below on
        a narrow screen); defer, repeat and reminders are folded into a
        line that says what is set, open on the page and closed in the
-       dialog over a list. *@
+       dialog over a list unless it shows a refusal. *@
     <div class="editor@(Embedded ? " embedded" : "")">
         <div class="editor-main">
             @if (item.CompletedAt is { } completed)
@@ -220,7 +220,7 @@ else if (_item is { } item)
             </div>
 
             <section class="group fold">
-                <details open="@(!Embedded)">
+                <details open="@(Unfolded("defer"))">
                     <summary>
                         <h2>Defer</h2>
                         <span class="sum">@DeferWords(item)</span>
@@ -241,7 +241,7 @@ else if (_item is { } item)
             </section>
 
             <section class="group fold">
-                <details open="@(!Embedded)">
+                <details open="@(Unfolded("repeat", "stop-repeating"))">
                     <summary>
                         <h2>Repeat</h2>
                         <span class="sum">@RepeatWords(item)</span>
@@ -315,7 +315,7 @@ else if (_item is { } item)
             </section>
 
             <section class="group fold">
-                <details open="@(!Embedded)">
+                <details open="@(Unfolded("add-reminder", "remove-reminder-"))">
                     <summary>
                         <h2>Reminders</h2>
                         <span class="sum">@ReminderCount(item)</span>
@@ -1117,6 +1117,38 @@ else if (_item is { } item)
             + (fires is { } f
                 ? $" ({Plain.Instant(f, _zone, _today)})"
                 : "");
+    }
+
+    /// <summary>The folds a refusal has opened in the dialog.
+    /// </summary>
+    private readonly HashSet<string> _unfolded = [];
+
+    /// <summary>Whether a fold is open: always on the item's page,
+    /// and in the dialog from when a section in it (by name, or by the
+    /// start of its name) shows a refusal, which a closed fold would
+    /// hide. It is then left open, so that a save that clears the
+    /// refusal does not close it under the pointer.</summary>
+    private bool Unfolded(params string[] names)
+    {
+        if (!Embedded)
+        {
+            return true;
+        }
+
+        var refused = _sections.Any(
+            section => section.Value.Error is not null
+                && names.Any(
+                    name => section.Key == name
+                        || (name.EndsWith('-')
+                            && section.Key.StartsWith(
+                                name,
+                                StringComparison.Ordinal))));
+        if (refused)
+        {
+            _unfolded.Add(names[0]);
+        }
+
+        return _unfolded.Contains(names[0]);
     }
 
     /// <summary>The defer fold's line.</summary>

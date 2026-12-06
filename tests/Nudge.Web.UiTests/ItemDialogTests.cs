@@ -163,6 +163,7 @@ public sealed class ItemDialogTests
         await Links(page).Nth(1).ClickAsync();
 
         await ExpectShowingAsync(page, second, ids[second]);
+        await Expect(Dialog(page)).ToBeFocusedAsync();
         await Expect(Dialog(page).Locator(".position"))
             .ToHaveTextAsync($"2 of {Titles.Length}");
         await Expect(Dialog(page).Locator(".crumb")).ToHaveTextAsync("Inbox");
@@ -174,6 +175,7 @@ public sealed class ItemDialogTests
 
         await ExpectClosedAsync(page);
         await Expect(Link(page, "Invented errand renamed")).ToHaveCountAsync(1);
+        await Expect(Link(page, "Invented errand renamed")).ToBeFocusedAsync();
         await Expect(ListNotice(page)).ToContainTextAsync(
             $"Renamed '{second}' to 'Invented errand renamed'.");
         Assert.Equal(
@@ -363,5 +365,193 @@ public sealed class ItemDialogTests
         var box = await Dialog(page).BoundingBoxAsync();
         Assert.NotNull(box);
         Assert.Equal(375, box.Width, 1);
+    }
+    private static ILocator Nav(
+        IPage page,
+        string name)
+    {
+        return page.GetByRole(AriaRole.Navigation).GetByRole(
+            AriaRole.Link,
+            new LocatorGetByRoleOptions { Name = name, Exact = true });
+    }
+
+    // Review finding: a dialog that had gone kept the list's address,
+    // and Back from another page to the list was swallowed.
+    [PlaywrightFact]
+    public async Task BackFromAnotherPage_ShowsTheList()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        await SeedAsync(host);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host);
+        await using var _ = context;
+        await OpenInboxAsync(page);
+
+        await Nav(page, "Changes").ClickAsync();
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Changes");
+        await page.GoBackAsync();
+
+        await Expect(page).ToHaveURLAsync(new Regex("/inbox$"));
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Inbox");
+    }
+
+    // Review finding: a Back while another page was still loading
+    // was taken as the dialog's, and that page loaded under the list's
+    // address.
+    [PlaywrightFact]
+    public async Task BackDuringASlowNavigation_ShowsTheList()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        await SeedAsync(host);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host);
+        await using var _ = context;
+        await OpenInboxAsync(page);
+        await page.RouteAsync(
+            "**/changes",
+            async route =>
+            {
+                await Task.Delay(1500);
+                await route.ContinueAsync();
+            });
+
+        await Nav(page, "Changes").ClickAsync();
+        await Expect(page).ToHaveURLAsync(new Regex("/changes$"));
+        await page.EvaluateAsync("() => history.back()");
+
+        await Expect(page).ToHaveURLAsync(new Regex("/inbox$"));
+        await page.WaitForTimeoutAsync(2500);
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Inbox");
+    }
+
+    // Review finding: a double click on a title replaced the list's
+    // history entry instead of adding the dialog's.
+    [PlaywrightFact]
+    public async Task DoubleClick_ThenBack_ClosesTheDialog()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var ids = await SeedAsync(host);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host);
+        await using var _ = context;
+        var order = await OpenInboxAsync(page);
+        var before = await page.EvaluateAsync<int>("() => history.length");
+
+        await Links(page).Nth(1).DblClickAsync();
+        await ExpectShowingAsync(page, order[1], ids[order[1]]);
+        Assert.Equal(
+            before + 1,
+            await page.EvaluateAsync<int>("() => history.length"));
+
+        await page.GoBackAsync();
+        await ExpectClosedAsync(page);
+    }
+
+    // Review finding: the list's address was kept from when the page
+    // went live, so after a static form's ?change= the dialog's Back
+    // loaded the page again and left the dialog open.
+    [PlaywrightFact]
+    public async Task AfterAStaticForm_BackAndEscapeKeepTheListsAddress()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NudgeDbContext>();
+            db.Source = "seed";
+            db.Description = "Invented data for the item dialog test";
+            db.Items.Add(new Item("Invented next one") { State = ItemState.NextAction });
+            db.Items.Add(new Item("Invented next two") { State = ItemState.NextAction });
+            await db.SaveChangesAsync();
+        }
+
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host);
+        await using var _ = context;
+        await page.GotoAsync("/next");
+        await BrowserHost.WaitUntilLiveAsync(page);
+        await page.GetByLabel("New context").FillAsync("phone");
+        await Button(page.Locator("main"), "Add context").ClickAsync();
+        await Expect(page).ToHaveURLAsync(new Regex(@"/next\?change=\d+$"));
+        var list = page.Url;
+        await page.EvaluateAsync(Mark);
+
+        await Links(page).First.ClickAsync();
+        await Expect(Dialog(page).Locator("[data-live]")).ToHaveCountAsync(1);
+        await Expect(page).ToHaveURLAsync(new Regex(@"/next\?change=\d+#item-"));
+
+        await page.GoBackAsync();
+        await Expect(Dialog(page)).ToHaveCountAsync(0);
+        Assert.Equal(list, page.Url);
+        Assert.True(await page.EvaluateAsync<bool>(Marked));
+
+        await Links(page).First.ClickAsync();
+        await Expect(Dialog(page).Locator("[data-live]")).ToHaveCountAsync(1);
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(Dialog(page)).ToHaveCountAsync(0);
+        await Expect(page).ToHaveURLAsync(list);
+        Assert.True(await page.EvaluateAsync<bool>(Marked));
+    }
+
+    // Review finding: with the connection lost, the modal dialog
+    // covered the banner and its Reload, and could not be closed. The
+    // circuit's WebSocket is closed, and its fallback refused, as in
+    // InPlaceTests.ConnectionLost_SaysSo_AndComesBack.
+    [PlaywrightFact]
+    public async Task LostConnection_ClosesTheDialog_ToShowTheBanner()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        await SeedAsync(host);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host);
+        await using var _ = context;
+        var cut = false;
+        IWebSocketRoute? circuit = null;
+        var blazor = new Regex("/_blazor");
+        await page.RouteWebSocketAsync(
+            blazor,
+            async socket =>
+            {
+                if (cut)
+                {
+                    await socket.CloseAsync();
+                    return;
+                }
+
+                circuit = socket;
+                socket.ConnectToServer();
+            });
+        await page.RouteAsync(
+            blazor,
+            async route =>
+            {
+                if (cut)
+                {
+                    await route.AbortAsync();
+                }
+                else
+                {
+                    await route.ContinueAsync();
+                }
+            });
+        await OpenInboxAsync(page);
+        await Links(page).First.ClickAsync();
+        await Expect(Dialog(page).Locator("[data-live]")).ToHaveCountAsync(1);
+
+        cut = true;
+        await circuit!.CloseAsync();
+
+        var bar = page.Locator("#components-reconnect-modal");
+        await Expect(bar).ToBeVisibleAsync();
+        await Expect(Dialog(page)).ToHaveCountAsync(0);
     }
 }

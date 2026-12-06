@@ -14,9 +14,13 @@
    the editor's saves are let finish, so a field left by doing so is
    saved first. Each write is shown in the list's Undo bar too, and
    the list read again. See ItemDialog.razor.js. *@
+@* The dialog takes the focus as it opens (not by autofocus, which
+   the page keeps for its capture box), and when an arrow it was on is
+   disabled at the end of the list (see ItemDialog.razor.js). *@
 <dialog class="item-dialog"
         @ref="_dialog"
-        aria-label="@(Shown?.Title ?? "Item")">
+        tabindex="-1"
+        aria-label="@(Shown?.Title ?? _title ?? "Item")">
     @if (_id is { } id)
     {
         <div class="dialog-head">
@@ -75,6 +79,19 @@
     /// </summary>
     private bool _busy;
 
+    /// <summary>The last close or show asked for while one waited:
+    /// run once it is done, so that none is dropped (a Back during a
+    /// step still closes the dialog).</summary>
+    private Func<Task>? _after;
+
+    /// <summary>The item's title as last seen in the list, for the
+    /// dialog's name once the item has left it.</summary>
+    private string? _title;
+
+    /// <summary>Tells this dialog apart from the next one attached on
+    /// the page (see ItemDialog.razor.js).</summary>
+    private readonly string _token = Guid.NewGuid().ToString("N");
+
     /// <summary>The list's items, in the order shown, each once.
     /// </summary>
     [Parameter, EditorRequired]
@@ -121,9 +138,10 @@
 
     protected override void OnParametersSet()
     {
-        if (At >= 0)
+        if (Shown is { } shown)
         {
             _anchor = At;
+            _title = shown.Title;
         }
     }
 
@@ -137,7 +155,8 @@
                 var start = await JS.InvokeAsync<string?>(
                     "nudgeItemDialog.attach",
                     _self,
-                    _dialog);
+                    _dialog,
+                    _token);
                 if (Guid.TryParse(start, out var id))
                 {
                     await ShowAsync(id, "none");
@@ -194,62 +213,90 @@
 
     /// <summary>Shows an item: opens the dialog, or moves it on to
     /// another item, which replaces the address rather than adding to
-    /// the history.</summary>
-    private async Task ShowAsync(
+    /// the history. A second click on the item being opened is
+    /// ignored, and keeps the history entry the first one adds.
+    /// </summary>
+    private Task ShowAsync(
         Guid id,
         string how)
     {
-        if (_busy)
+        if (_id == id && how != "none")
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        _busy = true;
-        try
-        {
-            var opening = _id is null;
-            if (!opening && _editor is not null)
+        return InTurnAsync(
+            async () =>
             {
-                await _editor.SettleAsync();
-            }
+                var opening = _id is null;
+                if (!opening && _editor is not null)
+                {
+                    await _editor.SettleAsync();
+                }
 
-            _id = id;
-            _anchor = Math.Max(IndexOf(id), 0);
-            _show = opening || how == "none" ? how : "replace";
-            StateHasChanged();
-        }
-        finally
-        {
-            _busy = false;
-        }
+                _id = id;
+                _anchor = Math.Max(IndexOf(id), 0);
+                _title = Shown?.Title;
+                var next = opening || how == "none" ? how : "replace";
+                // A push not yet made stays one.
+                _show = _show == "push" ? _show : next;
+                StateHasChanged();
+            });
     }
 
-    private async Task CloseAsync(bool history)
+    private Task CloseAsync(bool history)
     {
-        if (_id is null || _busy)
+        return InTurnAsync(
+            async () =>
+            {
+                if (_id is null)
+                {
+                    return;
+                }
+
+                if (_editor is not null)
+                {
+                    await _editor.SettleAsync();
+                }
+
+                _id = null;
+                _show = null;
+                StateHasChanged();
+                try
+                {
+                    await JS.InvokeVoidAsync("nudgeItemDialog.hide", history);
+                }
+                catch (JSDisconnectedException)
+                {
+                }
+            });
+    }
+
+    /// <summary>Runs a close or a show, or, while one waits for the
+    /// editor, keeps it to run next (only the last asked for).
+    /// </summary>
+    private async Task InTurnAsync(Func<Task> work)
+    {
+        if (_busy)
         {
+            _after = work;
             return;
         }
 
         _busy = true;
         try
         {
-            if (_editor is not null)
-            {
-                await _editor.SettleAsync();
-            }
-
-            _id = null;
-            _show = null;
-            StateHasChanged();
-            await JS.InvokeVoidAsync("nudgeItemDialog.hide", history);
-        }
-        catch (JSDisconnectedException)
-        {
+            await work();
         }
         finally
         {
             _busy = false;
+        }
+
+        if (_after is { } after)
+        {
+            _after = null;
+            await InTurnAsync(after);
         }
     }
 
@@ -259,7 +306,7 @@
         {
             if (_self is not null)
             {
-                await JS.InvokeVoidAsync("nudgeItemDialog.detach", _dialog);
+                await JS.InvokeVoidAsync("nudgeItemDialog.detach", _token);
             }
         }
         catch (JSDisconnectedException)

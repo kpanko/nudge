@@ -31,6 +31,17 @@ public abstract class InPlaceView : ComponentBase
 
     private long _heldUntil;
 
+    /// <summary>Done when no write of the list's own is running.
+    /// </summary>
+    private TaskCompletionSource _idle = Done();
+
+    private static TaskCompletionSource Done()
+    {
+        var done = new TaskCompletionSource();
+        done.SetResult();
+        return done;
+    }
+
     [Inject]
     private IServiceScopeFactory Scopes { get; set; } = default!;
 
@@ -96,6 +107,8 @@ public abstract class InPlaceView : ComponentBase
         // Drawn here as well as by the component whose event it was:
         // a row's button is the row's, and the list must redraw.
         Busy = true;
+        _idle = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
         StateHasChanged();
         try
         {
@@ -151,6 +164,7 @@ public abstract class InPlaceView : ComponentBase
             _heldUntil = Environment.TickCount64 + HoldMilliseconds;
             _ = ReleaseAsync();
             Busy = false;
+            _idle.TrySetResult();
             StateHasChanged();
         }
     }
@@ -176,11 +190,13 @@ public abstract class InPlaceView : ComponentBase
     /// Shows a change made in the item dialog over the list (see
     /// <see cref="InPlace.ItemDialog"/>) in the list's Undo bar, and
     /// reads the list again, so that it is up to date under the
-    /// dialog and when it closes. A failed read is logged; the list
-    /// stays as it was.
+    /// dialog and when it closes. After a write of the list's own that
+    /// was still running, so that its older change and read do not
+    /// land last. A failed read is logged; the list stays as it was.
     /// </summary>
     protected async Task ShowChangeAsync(Change? change)
     {
+        await _idle.Task;
         if (change is not null)
         {
             Notice = change;

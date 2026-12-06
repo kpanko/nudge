@@ -1070,6 +1070,16 @@ html:has(.notice) {
     grid-column: 1 / -1;
 }
 
+/* The clear button's form is laid out in the line, so that its
+   refusal can take the line's whole width. */
+.editor-side .line.due > form {
+    display: contents;
+}
+
+.editor-side .line.due > form > .error {
+    grid-column: 1 / -1;
+}
+
 .editor-side .line.contexts {
     display: flex;
     flex-wrap: wrap;
@@ -1079,12 +1089,11 @@ html:has(.notice) {
 
 .editor-side .line.contexts > .field-row {
     flex: 1 1 100%;
-    flex-wrap: nowrap;
     gap: var(--space-2);
 }
 
 .editor-side .line.contexts > .field-row > select {
-    flex: 1 1 auto;
+    flex: 1 1 8rem;
 }
 
 .editor-side .line.contexts > .field-row > button {

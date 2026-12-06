@@ -2256,8 +2256,17 @@ right, and arrows to step through the list.
   before `blazor.web.js` so that its `popstate` handler runs first
   and stops Blazor's: Blazor's enhanced navigation would fetch the
   list's page again on a Back from a hash address to the bare one.
-  It only does so while a dialog is attached for the current page's
-  path, so Back and Forward between pages are Blazor's as before.
+  It only takes a Back or Forward that leaves the dialog's entry or
+  arrives at one (marked in `history.state`), on the list's own
+  address, while the dialog is on the page; every other Back and
+  Forward is Blazor's as before. The list's address is taken again
+  when the dialog opens, so a list at `?change=` keeps it.
+- When the connection drops (Blazor's reconnect banner shows) or a
+  call to the server fails, the dialog closes in the browser, so the
+  banner and its Reload are not under it.
+- The dialog takes the focus as it opens; on close the focus goes to
+  the row of the item shown last, or back where it was. A fold in the
+  dialog opens, and stays open, when a refusal shows in it.
 - Escape, the close button and Back close it; the list is where it
   was. The focused field is blurred first, so its change is sent
   before the close, and the dialog waits for the editor's queued
