@@ -2,7 +2,9 @@
 
 @* The Today view, updating in place: complete and move the due date
    without a page load, with the Undo bar. A row moves to the group
-   of its new date, or leaves the view, as the list is read again. *@
+   of its new date, or leaves the view, as the list is read again.
+   Each item is shown once, so its date menu keeps one id wherever it
+   is drawn, and the focus follows a row that moves group. *@
 @if (Loaded && _agenda.IsEmpty)
 {
     <p class="empty">
@@ -21,6 +23,7 @@
                          Item="item"
                          Ready="Ready"
                          ShowList="true"
+                         DateMenuId="@item.Id.ToString("N")"
                          Complete="(key, day) => CompleteAsync(item, key, day)"
                          SetDue="(key, date) => SetDueAsync(item, key, date)" />
             }

@@ -9,14 +9,14 @@
    and Tab moves from the button into it. DateMenu.razor.js keeps the
    click that closes it, and a choice's second click, from reaching
    what is underneath. *@
-<div class="when" style="@($"anchor-name: --{_id}")">
+<div class="when" style="@($"anchor-name: --{MenuId}")">
     @* Drawn again when clicked, so the days shown are today's even
        on a page left open overnight. Not held after a write, so that
        the focus can come back to it. *@
     <button type="button"
             id="@ButtonId"
             class="when-button"
-            popovertarget="@_id"
+            popovertarget="@MenuId"
             aria-label="@($"Due date for '{Item.Title}'")"
             title="Due date"
             disabled="@(!RendererInfo.IsInteractive)"
@@ -26,17 +26,17 @@
             <path d="M3 8.5h14M7 3v3M13 3v3" />
         </svg>
     </button>
-    <div id="@_id"
+    <div id="@MenuId"
          popover
          class="when-menu"
          role="group"
          aria-label="@($"Due date for '{Item.Title}'")"
-         style="@($"position-anchor: --{_id}")">
+         style="@($"position-anchor: --{MenuId}")">
         @foreach (var choice in QuickDates.For(Today()))
         {
             var name = choice.Name;
             <button type="button"
-                    popovertarget="@_id"
+                    popovertarget="@MenuId"
                     popovertargetaction="hide"
                     disabled="@(!Ready)"
                     @onclick="() => ChooseAsync(name)">
@@ -52,7 +52,7 @@
                        @onchange="e => _picked = e.Value?.ToString() ?? string.Empty" />
             </label>
             <button type="button"
-                    popovertarget="@_id"
+                    popovertarget="@MenuId"
                     popovertargetaction="hide"
                     disabled="@(!Ready)"
                     @onclick="PickAsync">
@@ -62,7 +62,7 @@
         @if (Item.DueDate is not null && Item.Recurrence is null)
         {
             <button type="button"
-                    popovertarget="@_id"
+                    popovertarget="@MenuId"
                     popovertargetaction="hide"
                     disabled="@(!Ready)"
                     @onclick="() => SetAsync(null)">
@@ -77,9 +77,9 @@
 </div>
 
 @code {
-    /// <summary>The menu's id, the component's own: an item under two
-    /// contexts is listed twice on a page.</summary>
-    private readonly string _id = "when-" + Guid.NewGuid().ToString("N");
+    /// <summary>The component's own id, used unless the view gives one
+    /// (see <see cref="StableId"/>).</summary>
+    private readonly string _own = "when-" + Guid.NewGuid().ToString("N");
 
     private string _key = WebWrites.NewKey();
     private (Guid, DateOnly?, TimeOnly?)? _shown;
@@ -101,7 +101,19 @@
         set;
     } = default!;
 
-    private string ButtonId => _id + "-button";
+    /// <summary>
+    /// An id for the menu that stays the same when its row is drawn
+    /// again in another group, so that the focus can follow the row
+    /// there: for a view that shows each item once, such as Today.
+    /// By default the menu has an id of its own, as an item under two
+    /// contexts is listed twice on a page.
+    /// </summary>
+    [Parameter]
+    public string? StableId { get; set; }
+
+    private string MenuId => StableId is null ? _own : "when-" + StableId;
+
+    private string ButtonId => MenuId + "-button";
 
     private DateOnly Today()
     {
@@ -142,8 +154,9 @@
     }
 
     /// <summary>Sends the write, then gives the focus back to this
-    /// row's date button, or, if the row has gone, to the next row's
-    /// (see DateMenu.razor.js).</summary>
+    /// row's date button (its new one, under a stable id, if the row
+    /// moved to another group), or, if the row has gone, to the next
+    /// row's (see DateMenu.razor.js).</summary>
     private async Task SetAsync(DateOnly? date)
     {
         if (!Ready)

@@ -194,6 +194,87 @@ public sealed class TodayTests
             .ToHaveCountAsync(1);
     }
 
+    // A choice by keyboard that moves a row to another group leaves the
+    // focus on that row's date button, in its new group; one that
+    // takes the row off the view gives it to the next row's.
+    [PlaywrightFact]
+    public async Task KeyboardChoice_FocusFollowsTheRow()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        var today = QuickDates.Today(clock.Now, Zone);
+        await using var host = await BrowserHost.StartAsync(clock);
+        await SeedAsync(host, today);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        await using var context = await browser.NewContextAsync(
+            new BrowserNewContextOptions
+            {
+                BaseURL = host.BaseAddress,
+                IgnoreHTTPSErrors = true,
+                ViewportSize = new ViewportSize { Width = 1280, Height = 900 },
+            });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/today");
+        await BrowserHost.WaitUntilLiveAsync(page);
+        var main = page.Locator("main");
+        var books = Named(Row(main, Books), $"Due date for '{Books}'");
+        var menu = Row(main, Books).Locator(".when-menu");
+
+        // Opens the books' menu by keyboard and, once its buttons take
+        // a choice again, Tabs to one and takes it.
+        async Task ChooseAsync(
+            string name,
+            int tabs)
+        {
+            var choice = menu.GetByRole(
+                AriaRole.Button,
+                new LocatorGetByRoleOptions { Name = name });
+            await books.FocusAsync();
+            await page.Keyboard.PressAsync("Enter");
+            await Expect(menu).ToBeVisibleAsync();
+            await Expect(choice).ToBeEnabledAsync();
+            for (var i = 0; i < tabs; i++)
+            {
+                await page.Keyboard.PressAsync("Tab");
+            }
+
+            await Expect(choice).ToBeFocusedAsync();
+            await page.Keyboard.PressAsync("Enter");
+        }
+
+        // Overdue to Today.
+        await ChooseAsync("Today", 1);
+        await Expect(Group(page, "Overdue")).ToHaveCountAsync(0);
+        await Expect(Row(Group(page, "Today"), Books)).ToHaveCountAsync(1);
+        await Expect(books).ToBeFocusedAsync();
+        await page.WaitForTimeoutAsync(1200);
+        await Expect(books).ToBeFocusedAsync();
+
+        // Today to the next seven days.
+        await ChooseAsync("Tomorrow", 2);
+        await Expect(Row(Group(page, "Next seven days"), Books))
+            .ToHaveCountAsync(1);
+        await Expect(books).ToBeFocusedAsync();
+        await page.WaitForTimeoutAsync(1200);
+        await Expect(books).ToBeFocusedAsync();
+
+        // Clearing the date takes the row off Today: the focus goes to
+        // the next row's date button, the plumber's.
+        var clear = Named(menu, "Clear");
+        await books.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(menu).ToBeVisibleAsync();
+        await Expect(clear).ToBeEnabledAsync();
+        await clear.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(Row(main, Books)).ToHaveCountAsync(0);
+        var plumber = Named(Row(main, Plumber), $"Due date for '{Plumber}'");
+        await Expect(plumber).ToBeFocusedAsync();
+        await page.WaitForTimeoutAsync(1200);
+        await Expect(plumber).ToBeFocusedAsync();
+    }
+
     [PlaywrightFact]
     public async Task EmptyView_SaysSo_Once()
     {
