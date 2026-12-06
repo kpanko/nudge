@@ -116,7 +116,8 @@ public sealed class ItemDetailsTests
         await Field(page, "title", "title").FillAsync("Invented errand, renamed");
         await Field(page, "title", "title").BlurAsync();
 
-        await Expect(notice).ToContainTextAsync("Done: Edit item");
+        await Expect(notice).ToContainTextAsync(
+            "Renamed 'Invented errand' to 'Invented errand, renamed'.");
         await Expect(page.Locator("main h1"))
             .ToHaveTextAsync("Invented errand, renamed");
         Assert.Equal(
@@ -140,7 +141,12 @@ public sealed class ItemDetailsTests
             i => i.DueDate == new DateOnly(2099, 3, 4));
         Assert.Equal(new DateOnly(2099, 3, 4), saved.DueDate);
         Assert.Equal(
-            ["Edit item", "Edit item", "Reschedule item"],
+            [
+                "Renamed 'Invented errand' to 'Invented errand, renamed'",
+                "Set 'Invented errand, renamed' to high priority",
+                "Changed the due date of 'Invented errand, renamed'"
+                    + " to Wed 4 Mar 2099",
+            ],
             await WebChangesAsync(host));
         Assert.True(await page.EvaluateAsync<bool>(Marked), "a page loaded");
     }
@@ -160,14 +166,16 @@ public sealed class ItemDetailsTests
 
         await notes.FillAsync("Second note.");
         await notes.BlurAsync();
-        await Expect(notice).ToContainTextAsync("Done: Edit item");
+        await Expect(notice)
+            .ToContainTextAsync("Changed the notes of 'Invented errand'.");
         Assert.Equal("Second note.", (await ItemAsync(host, item.Id)).Notes);
 
         await notice
             .GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Undo" })
             .ClickAsync();
 
-        await Expect(notice).ToContainTextAsync("Undone: Undo change");
+        await Expect(notice).ToContainTextAsync(
+            "Undid: Changed the notes of 'Invented errand'.");
         await Expect(notes).ToHaveValueAsync("First note.");
         Assert.Equal("First note.", (await ItemAsync(host, item.Id)).Notes);
         Assert.True(await page.EvaluateAsync<bool>(Marked), "a page loaded");
@@ -230,7 +238,9 @@ public sealed class ItemDetailsTests
                 host,
                 item.Id,
                 i => i.Title == "Invented errand, fixed")).Title);
-        Assert.Equal(["Edit item"], await WebChangesAsync(host));
+        Assert.Equal(
+            ["Renamed 'Invented errand' to 'Invented errand, fixed'"],
+            await WebChangesAsync(host));
     }
 
     // Edits made while the one before is still being saved wait their
@@ -270,10 +280,18 @@ public sealed class ItemDetailsTests
         Assert.Equal(Priority.Low, saved.Priority);
         Assert.Equal(new DateOnly(2099, 5, 6), saved.DeferUntil);
         Assert.Equal(
-            Enumerable.Repeat("Edit item", 5),
+            [
+                "Renamed 'Invented errand' to 'Invented errand, first'",
+                "Changed the notes of 'Invented errand, first'",
+                "Renamed 'Invented errand, first'"
+                    + " to 'Invented errand, quick'",
+                "Set 'Invented errand, quick' to low priority",
+                "Deferred 'Invented errand, quick' until Wed 6 May 2099",
+            ],
             await WebChangesAsync(host));
         await Expect(page.Locator(".notice.in-place"))
-            .ToContainTextAsync("Done: Edit item");
+            .ToContainTextAsync(
+                "Deferred 'Invented errand, quick' until Wed 6 May 2099.");
         await Expect(Field(page, "title", "title"))
             .ToHaveValueAsync("Invented errand, quick");
         await Expect(Field(page, "notes", "notes"))
@@ -293,6 +311,8 @@ public sealed class ItemDetailsTests
             new BrowserTypeLaunchOptions { Headless = true });
         var page = await OpenAsync(browser, host, item);
         var preset = Field(page, "repeat", "preset");
+        const string DailyFromMonday = "Set 'Invented chore' to repeat every"
+            + " day, on a fixed schedule; next on Mon 2 Mar 2099";
 
         await preset.SelectOptionAsync("daily");
 
@@ -302,14 +322,14 @@ public sealed class ItemDetailsTests
             i => i.Recurrence is not null);
         Assert.Equal("FREQ=DAILY", saved.Recurrence?.Rule.ToString());
         await Expect(page.Locator(".notice.in-place"))
-            .ToContainTextAsync("Set repeat rule");
+            .ToContainTextAsync(DailyFromMonday);
 
         await preset.SelectOptionAsync("custom");
 
         var rule = Field(page, "repeat", "rule");
         await Expect(rule).ToBeVisibleAsync();
         await Expect(preset).ToHaveValueAsync("custom");
-        Assert.Equal(["Set repeat rule"], await WebChangesAsync(host));
+        Assert.Equal([DailyFromMonday], await WebChangesAsync(host));
 
         await rule.FillAsync("FREQ=WEEKLY;BYDAY=MO");
         await rule.PressAsync("Enter");
@@ -320,7 +340,11 @@ public sealed class ItemDetailsTests
             i => i.Recurrence?.Rule.ToString() == "FREQ=WEEKLY;BYDAY=MO");
         Assert.Equal("FREQ=WEEKLY;BYDAY=MO", saved.Recurrence?.Rule.ToString());
         Assert.Equal(
-            ["Set repeat rule", "Set repeat rule"],
+            [
+                DailyFromMonday,
+                "Set 'Invented chore' to repeat every week on Monday,"
+                    + " on a fixed schedule; next on Mon 2 Mar 2099",
+            ],
             await WebChangesAsync(host));
         Assert.True(await page.EvaluateAsync<bool>(Marked), "a page loaded");
     }
@@ -379,12 +403,15 @@ public sealed class ItemDetailsTests
 
         await Expect(page.Locator("p.done")).ToContainTextAsync("Completed");
         await Expect(page.Locator(".notice.in-place"))
-            .ToContainTextAsync("Done: Complete item");
+            .ToContainTextAsync("Completed 'Invented errand, done'.");
         var saved = await ItemAsync(host, item.Id);
         Assert.Equal("Invented errand, done", saved.Title);
         Assert.NotNull(saved.CompletedAt);
         Assert.Equal(
-            ["Edit item", "Complete item"],
+            [
+                "Renamed 'Invented errand' to 'Invented errand, done'",
+                "Completed 'Invented errand, done'",
+            ],
             await WebChangesAsync(host));
         Assert.True(await page.EvaluateAsync<bool>(Marked), "a page loaded");
     }
@@ -402,24 +429,30 @@ public sealed class ItemDetailsTests
             new BrowserTypeLaunchOptions { Headless = true });
         var page = await OpenAsync(browser, host, item);
         var notice = page.Locator(".notice.in-place");
+        const string Noted = "Changed the notes of 'Invented errand'";
         await Field(page, "notes", "notes").FillAsync("Second note.");
         await Field(page, "notes", "notes").BlurAsync();
-        await Expect(notice).ToContainTextAsync("Done: Edit item");
+        await Expect(notice)
+            .ToContainTextAsync("Changed the notes of 'Invented errand'.");
 
         host.Saves.Hold();
         await Field(page, "title", "title").FillAsync("Invented errand, renamed");
         await Button(notice, "Undo").ClickAsync();
         await host.Saves.ReachedAsync();
         await Task.Delay(500);
-        Assert.Equal(["Edit item"], await WebChangesAsync(host));
+        Assert.Equal([Noted], await WebChangesAsync(host));
         host.Saves.Release();
 
-        await Expect(notice).ToContainTextAsync("Undone: Undo change");
+        await Expect(notice).ToContainTextAsync("Undid: " + Noted + ".");
         var saved = await ItemAsync(host, item.Id);
         Assert.Equal("Invented errand, renamed", saved.Title);
         Assert.Equal("First note.", saved.Notes);
         Assert.Equal(
-            ["Edit item", "Edit item", "Undo change"],
+            [
+                Noted,
+                "Renamed 'Invented errand' to 'Invented errand, renamed'",
+                "Undid: " + Noted,
+            ],
             await WebChangesAsync(host));
         await Expect(Field(page, "notes", "notes")).ToHaveValueAsync("First note.");
         await Expect(Field(page, "title", "title"))
@@ -442,10 +475,12 @@ public sealed class ItemDetailsTests
         var notice = page.Locator(".notice.in-place");
         var complete = page.Locator("[data-section='complete'] button");
         await Expect(complete).ToContainTextAsync("Fri 2 Jan 2099");
+        const string Completed =
+            "Completed 'Invented watering'; next on Fri 9 Jan 2099";
 
         await complete.DblClickAsync();
 
-        await Expect(notice).ToContainTextAsync("Done: Complete item");
+        await Expect(notice).ToContainTextAsync(Completed + ".");
         await Expect(complete).ToContainTextAsync("Fri 9 Jan 2099");
         // Past the double click guard, so a second completion would
         // have been made by now.
@@ -454,11 +489,11 @@ public sealed class ItemDetailsTests
         Assert.Equal(new DateOnly(2099, 1, 9), saved.DueDate);
         Assert.NotNull(saved.Recurrence);
         Assert.Null(saved.CompletedAt);
-        Assert.Equal(["Complete item"], await WebChangesAsync(host));
+        Assert.Equal([Completed], await WebChangesAsync(host));
 
         await Button(notice, "Undo").ClickAsync();
 
-        await Expect(notice).ToContainTextAsync("Undone: Undo change");
+        await Expect(notice).ToContainTextAsync("Undid: " + Completed + ".");
         await Expect(complete).ToContainTextAsync("Fri 2 Jan 2099");
         Assert.Equal(
             new DateOnly(2099, 1, 2),
@@ -481,6 +516,9 @@ public sealed class ItemDetailsTests
         var page = await OpenAsync(browser, host, item);
         var preset = Field(page, "repeat", "preset");
         var rule = Field(page, "repeat", "rule");
+        const string AfterCompletion = "Set 'Invented watering' to repeat"
+            + " every week on Friday, at least a week after completion;"
+            + " next on Fri 2 Jan 2099";
 
         await preset.SelectOptionAsync("custom");
         await Expect(rule).ToBeVisibleAsync();
@@ -492,7 +530,7 @@ public sealed class ItemDetailsTests
             i => i.Recurrence?.Mode == RecurrenceMode.AfterCompletion);
         Assert.Equal(RecurrenceMode.AfterCompletion, saved.Recurrence?.Mode);
         Assert.Equal("FREQ=WEEKLY;BYDAY=FR", saved.Recurrence?.Rule.ToString());
-        Assert.Equal(["Set repeat rule"], await WebChangesAsync(host));
+        Assert.Equal([AfterCompletion], await WebChangesAsync(host));
 
         await preset.SelectOptionAsync("custom");
         await Expect(rule).ToBeVisibleAsync();
@@ -503,7 +541,10 @@ public sealed class ItemDetailsTests
         await Expect(rule).ToBeHiddenAsync();
         Assert.Null((await ItemAsync(host, item.Id)).Recurrence);
         Assert.Equal(
-            ["Set repeat rule", "Stop repeating"],
+            [
+                AfterCompletion,
+                "Stopped repeating 'Invented watering'",
+            ],
             await WebChangesAsync(host));
     }
 
@@ -580,7 +621,9 @@ public sealed class ItemDetailsTests
         await Button(page.Locator("main"), "Add reminder").ClickAsync();
 
         await Expect(page.Locator(".notice.in-place"))
-            .ToContainTextAsync("Add reminder");
+            .ToContainTextAsync(
+                "Added a reminder to 'Invented errand', 02:00 on the"
+                + " due day.");
         Assert.Equal(
             [TimeSpan.FromMinutes(120)],
             (await ItemAsync(host, item.Id))
@@ -665,7 +708,9 @@ public sealed class ItemDetailsTests
             i => i.DueDate == new DateOnly(2099, 3, 3));
         Assert.Equal(new DateOnly(2099, 3, 3), saved.DueDate);
         Assert.Equal(time, saved.DueTime);
-        Assert.Equal(["Reschedule item"], await WebChangesAsync(host));
+        Assert.Equal(
+            ["Changed the due date of 'Invented call' to Tue 3 Mar 2099 09:30"],
+            await WebChangesAsync(host));
     }
 
     // Starting is sent only with a change of the rule, and cleared
@@ -697,7 +742,12 @@ public sealed class ItemDetailsTests
         Assert.Equal("FREQ=DAILY", saved.Recurrence?.Rule.ToString());
         Assert.Equal(new DateOnly(2099, 3, 10), saved.DueDate);
         await Expect(start).ToHaveValueAsync("");
-        Assert.Equal(["Set repeat rule"], await WebChangesAsync(host));
+        Assert.Equal(
+            [
+                "Set 'Invented chore' to repeat every day, on a fixed"
+                    + " schedule; next on Tue 10 Mar 2099",
+            ],
+            await WebChangesAsync(host));
     }
 
     // A time changed and changed back before the first save is done
@@ -722,11 +772,15 @@ public sealed class ItemDetailsTests
         await time.BlurAsync();
 
         await Expect(page.Locator(".notice.in-place"))
-            .ToContainTextAsync("Reschedule item");
+            .ToContainTextAsync(
+                "Changed the due time of 'Invented call' to 09:00.");
         await Task.Delay(1000);
         Assert.Equal(nine, (await ItemAsync(host, item.Id)).DueTime);
         Assert.Equal(
-            ["Reschedule item", "Reschedule item"],
+            [
+                "Changed the due time of 'Invented call' to 10:00",
+                "Changed the due time of 'Invented call' to 09:00",
+            ],
             await WebChangesAsync(host));
         await Expect(time).ToHaveValueAsync("09:00");
     }
@@ -761,7 +815,12 @@ public sealed class ItemDetailsTests
         Assert.Equal("FREQ=MONTHLY", saved.Recurrence?.Rule.ToString());
         await Expect(Alert(page, "repeat")).ToHaveCountAsync(0);
         await Expect(rule).ToHaveValueAsync("FREQ=MONTHLY");
-        Assert.Equal(["Set repeat rule"], await WebChangesAsync(host));
+        Assert.Equal(
+            [
+                "Set 'Invented watering' to repeat every month, on a"
+                    + " fixed schedule; next on Fri 2 Jan 2099",
+            ],
+            await WebChangesAsync(host));
     }
 
     // The browser tab's title follows the item, after a rename and
@@ -784,7 +843,8 @@ public sealed class ItemDetailsTests
 
         await Expect(page).ToHaveTitleAsync("Invented errand, renamed - Nudge");
         await Button(notice, "Undo").ClickAsync();
-        await Expect(notice).ToContainTextAsync("Undone: Undo change");
+        await Expect(notice).ToContainTextAsync(
+            "Undid: Renamed 'Invented errand' to 'Invented errand, renamed'.");
         await Expect(page).ToHaveTitleAsync("Invented errand - Nudge");
     }
 
@@ -819,7 +879,9 @@ public sealed class ItemDetailsTests
         host.Saves.Release();
 
         await Expect(page.Locator(".notice.in-place"))
-            .ToContainTextAsync("Add reminder");
+            .ToContainTextAsync(
+                "Added a reminder to 'Invented errand', 30 minutes"
+                + " before the due time.");
         await Task.Delay(500);
         await Expect(minutes).ToHaveValueAsync("-60");
         await Expect(minutes).ToBeFocusedAsync();

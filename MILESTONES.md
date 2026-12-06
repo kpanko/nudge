@@ -104,7 +104,7 @@ the owner's phone before building the real app.
       occurrence date, completed at) written in the same change as
       every `Complete`, so repeating items keep a record of what
       was done; later backs undo-last-completion and simple stats
-- [ ] Plain Undo and Changes text: say what happened to which
+- [x] Plain Undo and Changes text: say what happened to which
       item, no change number in the bar (#28, item 7)
 - [x] Date words at the end of a capture as well as the start
       (#28, item 6)
