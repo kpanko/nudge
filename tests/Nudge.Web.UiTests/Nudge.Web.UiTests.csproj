@@ -5,6 +5,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- Its Main is the look-around host (LookAround.cs), started
+         with dotnet run; dotnet test loads it as a library. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
+    <StartupObject>Nudge.Web.UiTests.LookAround</StartupObject>
   </PropertyGroup>
 
   <ItemGroup>
