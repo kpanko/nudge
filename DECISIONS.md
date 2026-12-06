@@ -1820,3 +1820,46 @@ design calls to Claude.
 (changes where every capture habit starts, before the view is
 tried); one large pull request for both batches (too much to
 review).
+
+## 2026-12-05: Settle UX calls by Todoist; the open #28 choices
+
+**Context:** The owner does not want to review each PR or answer its
+"choices to confirm", and said merging does not need them either.
+They signed in to Todoist so its behaviour could be checked; what was
+seen is in `TODOIST-REFERENCE.md` (behaviour only, no task content).
+
+**Decision:**
+- UX questions are settled by doing what Todoist does, unless
+  VISION.md or an earlier decision says otherwise, and recorded here.
+  PRs list choices as decisions made, not questions. Claude merges
+  PRs once review comments are handled and CI passes, with a merge
+  commit.
+- #29 (date words at the end): reading a trailing day word ("Plan for
+  Monday") matches Todoist; keep. Change to match Todoist: "next
+  friday" is read, as the Friday of next week (on a Saturday, 13
+  days on); numbers before the phrase stay in the title, decimals
+  too (CodeRabbit's "pay 3.5 friday"); when date words sit at both
+  ends, only the end is read and the start stays in the title.
+  The backspace that dismisses before deleting stays: it was chosen
+  for words at the start in #23, and Todoist's click-to-dismiss has
+  no keyboard equivalent on a phone.
+- #30 (plain Undo text): confirmed as is; Todoist's toasts are plain
+  past-tense words too.
+- #31 (rows and quick dates): confirmed as is. Todoist's picker has
+  the same choices (Today, Tomorrow, weekend, Next week, a calendar);
+  its "No Date" on a repeating item is not copied, since a Nudge rule
+  needs a date.
+- #32 (Today): time order within a day (timed first) matches
+  Todoist; confirmed. Todoist counts both Inbox and Today and keeps
+  them live; Nudge adds that with the navigation work of batch 3,
+  not in #32. CodeRabbit's focus finding (focus left behind when a
+  row moves to another group) is fixed to follow the row, as #31
+  already does within a list.
+- The item editor in a panel follows Todoist's editor: a dialog over
+  the list with its own address, title and notes on the left, one
+  line per field on the right, and previous/next arrows to step
+  through the list (which also serves inbox processing).
+
+**Alternatives considered:** Keeping the owner as reviewer of each
+choice (the cause of the stalls); copying Todoist wholesale (Nudge's
+lists, contexts and defer have no Todoist twin).
