@@ -31,6 +31,8 @@
     </section>
 }
 
+<ItemDialog Items="Shown()" Name="Today" Changed="ShowChangeAsync" />
+
 <UndoBar Change="Notice" Ready="Ready" Undo="UndoAsync" />
 
 @if (Connected)
@@ -44,6 +46,12 @@
     protected override async Task LoadAsync(UiQueries queries)
     {
         _agenda = await queries.AgendaAsync();
+    }
+
+    /// <summary>The rows in order, for the dialog's arrows.</summary>
+    private IReadOnlyList<Item> Shown()
+    {
+        return Groups().SelectMany(group => group.Items).ToList();
     }
 
     /// <summary>The groups that have rows, in order.</summary>

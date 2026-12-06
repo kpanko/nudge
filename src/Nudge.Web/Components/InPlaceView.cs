@@ -172,6 +172,32 @@ public abstract class InPlaceView : ComponentBase
         return WriteAsync(() => Writes.UndoAsync(key, change));
     }
 
+    /// <summary>
+    /// Shows a change made in the item dialog over the list (see
+    /// <see cref="InPlace.ItemDialog"/>) in the list's Undo bar, and
+    /// reads the list again, so that it is up to date under the
+    /// dialog and when it closes. A failed read is logged; the list
+    /// stays as it was.
+    /// </summary>
+    protected async Task ShowChangeAsync(Change? change)
+    {
+        if (change is not null)
+        {
+            Notice = change;
+        }
+
+        try
+        {
+            await ReadAsync(LoadAsync);
+        }
+        catch (Exception e)
+        {
+            Logger.LogError(e, "The list could not be read again.");
+        }
+
+        StateHasChanged();
+    }
+
     /// <summary>Draws the buttons again once the hold is over, unless
     /// the page has gone meanwhile.</summary>
     private async Task ReleaseAsync()

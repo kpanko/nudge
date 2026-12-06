@@ -188,16 +188,23 @@ public sealed class SmokeTests
         await Expect(page.Locator(".error")).ToHaveCountAsync(0);
         await Expect(page.Locator(".empty")).ToHaveTextAsync("The inbox is empty.");
 
-        // Give it the context, on its own page.
+        // Give it the context, in the item dialog over the list; the
+        // list's Undo bar shows it once the dialog is closed.
         await GoAsync(page, "Next", "Next actions");
         await page.GetByRole(
                 AriaRole.Link,
                 new PageGetByRoleOptions { Name = Title, Exact = true })
             .ClickAsync();
-        await Expect(page.Locator("h1")).ToHaveTextAsync(Title);
-        await page.GetByLabel("Context", new PageGetByLabelOptions { Exact = true })
+        var dialog = page.Locator("dialog[open]");
+        await Expect(dialog.GetByLabel("Title", new LocatorGetByLabelOptions { Exact = true }))
+            .ToHaveValueAsync(Title);
+        await dialog.GetByLabel("Context", new LocatorGetByLabelOptions { Exact = true })
             .SelectOptionAsync(new SelectOptionValue { Label = "phone" });
-        await Button(page.Locator("body"), "Add context").ClickAsync();
+        await Button(dialog, "Add context").ClickAsync();
+        await Expect(dialog.Locator(".notice")).ToContainTextAsync(
+            $"Added the context phone to '{Title}'.");
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(dialog).ToHaveCountAsync(0);
         await ExpectNoticeAsync(
             page,
             $"Added the context phone to '{Title}'.");
