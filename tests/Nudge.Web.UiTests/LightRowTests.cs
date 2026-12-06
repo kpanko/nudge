@@ -235,7 +235,7 @@ public sealed class LightRowTests
         await check.ClickAsync();
         await Expect(row).ToHaveCountAsync(0);
         await Expect(page.Locator(".notice"))
-            .ToContainTextAsync("Complete item");
+            .ToContainTextAsync("Completed '");
         await Named(page.Locator(".notice"), "Undo").ClickAsync();
         await Expect(row).ToHaveCountAsync(1);
     }
@@ -293,7 +293,7 @@ public sealed class LightRowTests
         }
 
         await Expect(menu).ToBeHiddenAsync();
-        await Expect(page.Locator(".notice")).ToContainTextAsync("Reschedule");
+        await Expect(page.Locator(".notice")).ToContainTextAsync("Changed the due date of");
         await Expect(row.Locator(".facts"))
             .ToContainTextAsync("due Tomorrow 08:00");
         var moved = await ItemAsync(host, ferns);
@@ -310,7 +310,7 @@ public sealed class LightRowTests
             moved.Reminders.Select(r => r.Offset));
 
         await Named(page.Locator(".notice"), "Undo").ClickAsync();
-        await Expect(page.Locator(".notice")).ToContainTextAsync("Undone");
+        await Expect(page.Locator(".notice")).ToContainTextAsync("Undid: ");
         Assert.Equal(before.DueDate, (await ItemAsync(host, ferns)).DueDate);
     }
 
@@ -355,7 +355,7 @@ public sealed class LightRowTests
         await Expect(Choice(row, "This weekend")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Enter");
         await Expect(menu).ToBeHiddenAsync();
-        await Expect(page.Locator(".notice")).ToContainTextAsync("Reschedule");
+        await Expect(page.Locator(".notice")).ToContainTextAsync("Changed the due date of");
         var weekend = QuickDates.For(Today())
             .Single(c => c.Name == "This weekend")
             .Date;
@@ -422,7 +422,7 @@ public sealed class LightRowTests
 
         await DateButton(row, Title).TapAsync();
         await Choice(row, "Next week").TapAsync();
-        await Expect(page.Locator(".notice")).ToContainTextAsync("Reschedule");
+        await Expect(page.Locator(".notice")).ToContainTextAsync("Changed the due date of");
         var monday = QuickDates.For(Today()).Single(c => c.Name == "Next week");
         await Expect(row.Locator(".facts"))
             .ToContainTextAsync(Plain.Day(monday.Date, Today()));
@@ -470,7 +470,7 @@ public sealed class LightRowTests
         await Expect(Choice(row, "Tomorrow"))
             .ToContainTextAsync(Plain.Absolute(after.AddDays(1), after));
         await Choice(row, "Today").ClickAsync();
-        await Expect(page.Locator(".notice")).ToContainTextAsync("Reschedule");
+        await Expect(page.Locator(".notice")).ToContainTextAsync("Changed the due date of");
         Assert.Equal(after, (await ItemAsync(host, parcel)).DueDate);
     }
 
@@ -546,7 +546,7 @@ public sealed class LightRowTests
 
         await tomorrow.DblClickAsync();
 
-        await Expect(page.Locator(".notice")).ToContainTextAsync("Reschedule");
+        await Expect(page.Locator(".notice")).ToContainTextAsync("Changed the due date of");
         var under = await page.EvaluateAsync<string>(
             $"() => document.elementFromPoint({box.X + 5}, {box.Y + 5})"
             + "?.tagName ?? ''");
@@ -602,7 +602,7 @@ public sealed class LightRowTests
         await Expect(Choice(row, "Today")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Enter");
 
-        await Expect(page.Locator(".notice")).ToContainTextAsync("Reschedule");
+        await Expect(page.Locator(".notice")).ToContainTextAsync("Changed the due date of");
         await Expect(titles.Nth(0)).ToHaveTextAsync(Parcel);
         await Expect(button).ToBeFocusedAsync();
         await page.WaitForTimeoutAsync(1200);

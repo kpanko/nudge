@@ -1877,6 +1877,99 @@ the date field (writes a partial year while typing); keeping the
 project a link and the facts on a 44px line on phones (rows almost
 as tall as before).
 
+---
+
+## 2026-12-05 Web changes say what happened to which item
+
+**Context:** The Undo bar showed "Done: Edit item (change 3)." and
+"Done: Complete item (change 5).", and the Changes page listed web
+edits without the item they touched (#28, item 7). A web write's
+description was a fixed literal, the API endpoint's, chosen before
+the write was carried out.
+
+**Decision:**
+- The web UI's writes describe themselves in plain words
+  (`ChangeWords`): "Completed 'Water the plants'; next on Tue 8
+  Dec", "Moved 'Book recommendation from Sam' to Next actions ·
+  Work", "Changed the due date of 'Call the bank' to Mon 7 Dec".
+  The words are worked out in the write's own transaction, after
+  its work and before the save, from the item as the write left
+  it, so they say what was done (the next occurrence, the project
+  as saved), not what the page asked for. Every write still goes
+  through `WebWrites` and `WriteRunner`.
+- Dates are absolute ("Mon 7 Dec", with the year when it is not
+  this one), never "Tomorrow": the words are kept and read later.
+- An undo is "Undid: " and the words of the change it took back;
+  taking back an undo is "Redid: ", and taking that back "Undid: "
+  again, so the prefixes do not pile up.
+- The Undo bar shows the words as a sentence, with no "Done:" or
+  "Undone:" and no change number; the Changes page keeps the
+  number in its # column.
+- A refused write gets no words: the work throws before they are
+  made, and the refusal is still logged by method and path only.
+- Changes made through the API keep their endpoint's description
+  ("Complete item"); undoing one from the web is "Undid: Complete
+  item".
+- Captures keep their words for now ("Create item", or "Create
+  item 'meeting notes', due Mon 23 Nov" with date words), because
+  pull request #29 changes the capture code and its tests.
+
+**Alternatives considered:** Working the words out on the page,
+before the write (it cannot know the next occurrence, and a page
+left open would describe a stale item); making the API's
+descriptions name the item too (agents read them, and the API's
+contract would change for no request of theirs); keeping "Done:"
+before the words (redundant once they are in the past tense).
+
+**Consequences:** Web descriptions now name item titles in the
+change log, as captures with date words already did; they are
+app data, shown to the owner, and never logged. Older changes keep
+their old words. The capture wording should follow ("Added
+'meeting notes' to the inbox") once #29 has merged.
+
+## 2026-12-05: Settle UX calls by Todoist; the open #28 choices
+
+**Context:** The owner does not want to review each PR or answer its
+"choices to confirm", and said merging does not need them either.
+They signed in to Todoist so its behaviour could be checked; what was
+seen is in `TODOIST-REFERENCE.md` (behaviour only, no task content).
+
+**Decision:**
+- UX questions are settled by doing what Todoist does, unless
+  VISION.md or an earlier decision says otherwise, and recorded here.
+  PRs list choices as decisions made, not questions. Claude merges
+  PRs once review comments are handled and CI passes, with a merge
+  commit.
+- #29 (date words at the end): reading a trailing day word ("Plan for
+  Monday") matches Todoist; keep. Change to match Todoist: "next
+  friday" is read, as the Friday of next week (on a Saturday, 13
+  days on); numbers before the phrase stay in the title, decimals
+  too (CodeRabbit's "pay 3.5 friday"); when date words sit at both
+  ends, only the end is read and the start stays in the title.
+  The backspace that dismisses before deleting stays: it was chosen
+  for words at the start in #23, and Todoist's click-to-dismiss has
+  no keyboard equivalent on a phone.
+- #30 (plain Undo text): confirmed as is; Todoist's toasts are plain
+  past-tense words too.
+- #31 (rows and quick dates): confirmed as is. Todoist's picker has
+  the same choices (Today, Tomorrow, weekend, Next week, a calendar);
+  its "No Date" on a repeating item is not copied, since a Nudge rule
+  needs a date.
+- #32 (Today): time order within a day (timed first) matches
+  Todoist; confirmed. Todoist counts both Inbox and Today and keeps
+  them live; Nudge adds that with the navigation work of batch 3,
+  not in #32. CodeRabbit's focus finding (focus left behind when a
+  row moves to another group) is fixed to follow the row, as #31
+  already does within a list.
+- The item editor in a panel follows Todoist's editor: a dialog over
+  the list with its own address, title and notes on the left, one
+  line per field on the right, and previous/next arrows to step
+  through the list (which also serves inbox processing).
+
+**Alternatives considered:** Keeping the owner as reviewer of each
+choice (the cause of the stalls); copying Todoist wholesale (Nudge's
+lists, contexts and defer have no Todoist twin).
+
 ## 2026-12-05 The Today view
 
 **Context:** M3.5's fourth task (#28, item 1): no view answered "what
