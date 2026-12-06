@@ -4,6 +4,32 @@
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
+- UX polish from issue #28 (a walkthrough on invented data found
+  ten friction points; the owner asked for the first two batches
+  and left the design calls to Claude, recorded in DECISIONS.md
+  2026-12-05). Six M3.5 tasks, each its own PR, none merged yet:
+  - #29 date words at the end of a capture: reviewed, four review
+    defects fixed, CI passed. https://github.com/kpanko/nudge/pull/29
+  - #30 plain Undo and Changes text: reviewed, one defect and
+    three weaker spots fixed, CI passed.
+    https://github.com/kpanko/nudge/pull/30
+  - #31 lighter rows, round complete box, quick date menu:
+    reviewed, three issues fixed (stale today, clicks through the
+    menu, focus), CI passed. https://github.com/kpanko/nudge/pull/31
+  - #32 Today view, stacked on #31 (base `ux-light-rows`; merge
+    #31 first): reviewed, four concerns fixed, CI passed.
+    https://github.com/kpanko/nudge/pull/32
+  - Fuller Organize: stopped mid-build on 2026-12-05 when the usage
+    limit was reached. A local WIP commit, not pushed, sits in the
+    agent worktree `.claude/worktrees/agent-a95ee64cc0dc69e57`
+    (local branch `ux-organize`, based on `ux-light-rows`). It touches the
+    API files (`ItemEndpoints.cs`, `Requests.cs`, `Write.cs`), which
+    the brief said to keep unchanged in meaning: check that first.
+    Resume there; not built or tested as it stands.
+  - Still to build: item editor in a panel.
+  #29 and #30 conflict only in MILESTONES.md and DECISIONS.md.
+  Each PR lists choices for the owner to confirm. Not verified on
+  any: a real phone, browsers other than Chromium, dark mode.
 - M3.5 "Item details edited in place", PR #26, merged on
   2026-12-05 with a merge commit (5942b99) at the owner's request.
   Before that, main (with #24) was merged into the branch (57b3aab):
@@ -450,6 +476,16 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
+00. UX polish (#28): review and merge #29, #30, #31, then #32
+   (stacked on #31; GitHub retargets it to main once #31 merges).
+   #29 and #30 conflict only in MILESTONES.md and DECISIONS.md,
+   where each ticks its own task and adds an entry: keep both.
+   Confirm the choices each PR lists. Then resume Fuller Organize
+   from its saved WIP commit (see In Progress), have it reviewed,
+   and build the last task, the item editor in a panel, once the
+   row and Today PRs are merged (it touches every list).
+   Batch 3 of #28 (navigation, project pages, search, shortcuts)
+   is not yet planned as tasks.
 0. Confirm #26's choices (DECISIONS.md, 2026-12-03) and #25's
    (DECISIONS.md, 2026-12-02); both are merged and deployed, so
    changes go in a new PR. The completion history could later back
