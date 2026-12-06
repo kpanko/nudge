@@ -15,13 +15,17 @@ be weakened or removed. They are the live counterparts of
 
 ## How to get to it
 
-As the owner, in the browser: open an item (`/items/{id}`). Under
-**Repeat**, fill **Rule (RRULE)** and **Mode**, press **Set the repeat
-rule**. Under **Due**, press **Reschedule**. At the top, press
-**Complete the occurrence of YYYY-MM-DD**.
+As the owner, in the browser: open an item (`/items/{id}`); each field
+saves on its own, with no Save button. Under **Repeat**, choose a
+preset ("Every week", ...) or **Custom** and type an RRULE, and a
+**Mode**. Under **Due**, change the date or time. At the top, press
+**Complete the occurrence of <day>**. From a list or Today, the row's
+date button opens the quick date menu, which moves one occurrence
+(see [today-and-quick-dates.md](today-and-quick-dates.md)).
 
-Selectors: `input[name=rule]`, `select[name=mode]`, `input[name=date]`,
-`input[name=time]`, `input[name=offsetMinutes]`, `button.complete`.
+Selectors: `select[name=preset]`, `input[name=rule]`,
+`select[name=mode]`, `input[name=date]`, `input[name=time]`,
+`input[name=offsetMinutes]`, `button.complete`.
 
 As an API client: `PUT /api/items/{id}/repeat`,
 `PUT /api/items/{id}/due`, `POST /api/items/{id}/complete` with

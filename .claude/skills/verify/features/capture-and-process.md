@@ -9,12 +9,17 @@
 
 ## How to get to it
 
-As the owner, in the browser: open **Inbox** (`/`), type in **Capture**,
-press **Add to inbox**. On the row choose a **List** and press
-**Process**. Then **Next** (`/next`) and **Complete**.
+As the owner, in the browser: open **Inbox** (`/` or `/inbox`), type
+in **Capture**, press **Add to inbox** (or use **Quick add** in the
+header of any other view). On the row press the chevron
+**Organize '<title>'**, choose a **List** and press **Process**. Then
+**Next** (`/next`) and the row's round box, **Complete '<title>'**.
+Everything happens in place, with no page load, and the Undo bar at
+the bottom says what was done.
 
-Selectors: `nav.views`, `input[name=title]`, `li.item`,
-`select[name=list]`, `button.complete`, `.notice`, `.empty`.
+Selectors: `nav.views`, `form.capture input[name=title]`, `li.item`,
+`button.organize-toggle`, `select[name=list]`, `button.complete`,
+`.notice.in-place`, `.empty`.
 
 As an API client: `POST /api/items`, `PATCH /api/items/{id}`,
 `POST /api/items/{id}/complete`.

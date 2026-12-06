@@ -20,9 +20,10 @@ In the browser: any page goes to `/signin`, then to Google. With sign-in
 not configured, as on the launched app, it ends at
 `/sign-in-unavailable` (503, heading "Sign-in is not configured").
 
-Signed-in views (`nav.views`): Inbox `/`, Next `/next`, Projects
-`/projects`, Waiting `/waiting`, Someday `/someday`, Review `/review`,
-Missed `/missed`, Changes `/changes`.
+Signed-in views (`nav.views`): Today `/today` (with a count), Inbox
+`/` or `/inbox`, Next `/next`, Projects `/projects`, Waiting
+`/waiting`, Someday `/someday`, Review `/review`, Missed `/missed`,
+Changes `/changes`. Items open at `/items/{id}`.
 
 ## Driving it
 
@@ -85,10 +86,12 @@ nv_unverified "real Google sign-in" \
 nv_ui_smoke
 ```
 
-This runs `OwnersDay_InTheBrowser` in Chromium: capture, process, add a
-context, complete, undo, open every view. It has its own host and
-database. It counts only if the log shows tests passed, with none
-failed or skipped. Zero tests, or no browser, is a FAIL.
+This runs every browser test in Chromium, `OwnersDay_InTheBrowser`
+among them: capture, process, add a context, complete, undo, open
+every view. Give a `dotnet test` filter to run fewer, such as
+`nv_ui_smoke FullyQualifiedName~SmokeTests`. They have their own host
+and database. A run counts only if the log shows tests passed, with
+none failed or skipped. Zero tests, or no browser, is a FAIL.
 
 Install the browser once, as CI does. This needs PowerShell (`pwsh`),
 which a fresh Ubuntu VM may not have, and `--with-deps` installs the

@@ -2,19 +2,20 @@
 name: verify
 description: >-
   Prove a Nudge change works by driving the real ASP.NET Core app on a
-  scratch SQLite database: the REST API, API-token auth, the token
-  command line, the locked web UI, and the signed-in web UI through the
-  Playwright test host. Use before calling a Nudge change done, when
-  asked to verify or smoke-test it, or when tests alone would not show
-  that the running app behaves.
+  scratch SQLite database filled with invented data: the REST API,
+  API-token auth, the token command line, the locked web UI, and the
+  signed-in web UI through the Playwright test host. Use before calling
+  a Nudge change done, when asked to verify or smoke-test it, or when
+  tests alone would not show that the running app behaves.
 ---
 
 # Verify Nudge in the real app
 
 `dotnet test` proves the code. This skill proves the running app: a
 published build, on a real port, with a real database file, driven
-the way a client drives it. Everything is invented data on a scratch
-database that is deleted afterwards. Only the evidence stays.
+the way a client drives it, on about thirty invented items written
+through the app's own API. Everything is on a scratch database that is
+deleted afterwards. Only the evidence stays.
 
 Never touch `/data`, the default `nudge.db`, Fly, production, real
 tokens, Todoist or any real account.
@@ -24,14 +25,14 @@ tokens, Todoist or any real account.
 Use **bash**: Git Bash on Windows, bash on Linux. From PowerShell,
 `bash` may be WSL, which is the wrong machine: use the Bash tool.
 
-Run launch, doctor, drive and cleanup **in one shell command**, from
+Run launch, doctor, seed, drive and cleanup **in one shell command**, from
 the repository root, with a timeout of at least 5 minutes. The app is
 a background job of that shell, and an `EXIT` trap stops it if the
 script dies.
 
 ```bash
 . .claude/skills/verify/lib.sh
-nv_launch && nv_doctor || { nv_stop; exit 1; }
+nv_launch && nv_doctor && nv_seed || { nv_stop; exit 1; }
 
 # Drive: paste journeys from features/ here.
 
@@ -79,6 +80,40 @@ describe some other process or database. It checks that:
 
 An edit under `src` after launch fails the build check. Launch again.
 
+## Seed
+
+`nv_seed` fills the scratch instance with invented data, as the
+owner's lists might look: 29 items across Inbox, Next actions (four
+contexts, one item under two), Waiting, Someday and deferred; 5
+projects, one nested; a fixed weekly, an after-completion and a
+monthly repeating item; reminders, one already missed; and items
+done, so completion history exists. [seed-data.md](seed-data.md) lists
+every item, its `NV_SEED_*` id variable, and where it shows.
+
+- **Through the API only.** Every item is a request with the run's
+  token, so it passes the API's checks, has its change log entry, and
+  is stored as the app stores it, whatever the schema becomes.
+- **Relative to today.** Dates count from the owner's today in the
+  app's zone (`$NV_SEED_TODAY`), so the Today view's Overdue, Today
+  and Next seven days groups have rows on any day. The seed checks
+  that the app's today is its own: the after-completion item, done
+  once, must come back three days from it.
+- **Deterministic and idempotent.** On a fresh database it writes the
+  same 42 changes every time, then checks the counts it must come to.
+  Each write carries an `Idempotency-Key` of the day and its label,
+  so a second `nv_seed` in the same run (every launch starts a fresh
+  database) finishes one cut short without
+  writing anything twice. A database it seeded on another day is left
+  alone.
+- **Scratch only.** It runs only after `nv_launch` and a doctor that
+  passed, sends only to this run's `127.0.0.1` port, re-checks the
+  connection string guard, and refuses a database that holds anything
+  before it first writes. Called again in the same run after journeys
+  have written, it sends nothing new but its change count check fails.
+
+A refusal or a failed write is a FAIL, and the launch line stops the
+run. Its requests are in the evidence like any other.
+
 ## Drive
 
 Start from the feature that the change touches:
@@ -98,7 +133,8 @@ paste between doctor and `nv_stop`.
 | `nv_expect LABEL EXPECTED ACTUAL` | Records PASS or FAIL; empty or failed reads never pass |
 | `nv_expect_match LABEL REGEX ACTUAL` | The same, for a value known only by shape |
 | `nv_unverified LABEL REASON` | Records something not exercised |
-| `nv_ui_smoke` | Runs the signed-in browser test on the test host |
+| `nv_ui_smoke [FILTER]` | Runs the browser tests on the test host, or those a `dotnet test` filter picks |
+| `_nv_day N` | The seed's today plus N days, as `YYYY-MM-DD` |
 
 A call that times out or is cut off is a FAIL. Its partial answer is
 kept in the evidence, and `nv_get` cannot read it.
@@ -134,7 +170,7 @@ inside the repository is refused).
 | `NNN-label.txt` | Each request and answer, or query and rows, in order |
 | `build.txt` | Commit, source fingerprint, dll hash, dotnet, OS |
 | `app.log` | The app's own log |
-| `ui-smoke-test-host.log` | The browser test, if it was run |
+| `ui-test-host-N.log` | Each browser test run, if any |
 
 Tokens are never written there, and cleanup fails the run if anything
 shaped like a token is found. Home folders are scrubbed from paths.
@@ -196,6 +232,10 @@ Say these plainly in any report that touches them.
   `STATUS.md`, saying exactly what to check, and report it as unverified.
   An API journey proves only the server's side of that contract. This
   skill makes no claim about Android emulators.
-- **Time.** The app uses the real clock, so journeys use fixed future
-  dates. DST and month-end behaviour are proven by the property tests,
-  not here.
+- **Time.** The app uses the real clock. The seed counts from today,
+  so a run that crosses midnight in the app's zone can be one day
+  off: run again. Journeys of their own use fixed dates in 2030. DST
+  and month-end behaviour are proven by the property tests, not here.
+- **The seeded data in a browser.** The browser tests use the test
+  host's own small data set, and the launched app's pages are locked,
+  so nothing here shows the seeded data in the signed-in pages.

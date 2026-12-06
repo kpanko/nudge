@@ -12,9 +12,16 @@ gotchas.
 | [Projects and contexts](projects-and-contexts.md) | projects, nesting, contexts, filters | API, DB |
 | [Change log and undo](change-log-and-undo.md) | any write, soft delete, undo | API, DB |
 | [Access and sign-in](access-and-sign-in.md) | tokens, auth, the web UI's lock, pages | API, CLI, UI |
+| [Today and quick dates](today-and-quick-dates.md) | the Today view, its count, the quick date menu, rescheduling | API, DB, UI |
+| [The web UI in place](web-ui-in-place.md) | in-place lists and item page, capture date words, quick add, the Undo bar | API, UI |
 
 If unsure, run **repeating-items** and **change-log-and-undo**: nearly
 every write passes through them.
+
+Journeys run after `nv_seed`, on the invented data in
+[../seed-data.md](../seed-data.md). Act on seeded items through their
+`NV_SEED_*` ids, or make items of your own with "Invented" in the
+title; never count rows the seed may also have without saying which.
 
 The signed-in pages are listed in each feature as the user sees them.
 On the launched app they are locked, so a page journey is proven only

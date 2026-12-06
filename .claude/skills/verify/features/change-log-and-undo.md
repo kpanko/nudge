@@ -9,9 +9,13 @@
 
 ## How to get to it
 
-As the owner, in the browser: after any write the `.notice` banner says
-what was done and has **Undo**. **Changes** (`/changes`) lists recent
-changes in `table.changes`, each with **Undo**.
+As the owner, in the browser: after any write the Undo bar
+(`.notice.in-place`, at the bottom) says in plain words what was done
+to which item, such as "Completed 'Water the houseplants'; next on
+Wed 9 Dec", and has **Undo**. An undo reads "Undid: " and the same
+words; taking that back, "Redid: ". **Changes** (`/changes`) lists
+recent changes in `table.changes`, each with **Undo**: web changes in
+those words, API changes by endpoint ("Complete item").
 
 As an API client: `GET /api/changes`, `GET /api/changes/{id}`,
 `POST /api/changes/{id}/undo`.
@@ -91,3 +95,5 @@ nv_expect "undo: item is back" 200 "$NV_STATUS"
   change that was undone.
 - A 409 from undo is often the correct result. Read `reasons`.
 - `source` is `api:<token name>` for API writes.
+- An undo through the API is described "Undo change", with `undoes`
+  set; the plain words are the web UI's alone.

@@ -14,6 +14,7 @@ NV_HTTP_TIMEOUT=30
 NV_HEALTH_DEADLINE=60
 NV_STOPPED=1
 NV_HEADERS=()
+NV_DOCTOR_PASSED=0
 
 case "$(uname -s)" in
     MINGW* | MSYS* | CYGWIN*) NV_OS=windows ;;
@@ -499,6 +500,7 @@ _nv_prove_scratch() {
 
 nv_launch() {
     NV_STOPPED=1
+    NV_DOCTOR_PASSED=0
     NV_RUN_RC=0
     trap _nv_on_exit EXIT
     if ! _nv_guard_home; then
@@ -654,6 +656,7 @@ _nv_save_state() {
 # Read-only. Any failure means the run proves nothing: stop.
 nv_doctor() {
     local before=0 after pids owner want fingerprint sha
+    NV_DOCTOR_PASSED=0
     before=$(grep -c '^FAIL' "$NV_EVIDENCE/results.tsv")
 
     pids=$(_nv_run_pids | tr '\n' ' ')
@@ -699,6 +702,7 @@ nv_doctor() {
         printf 'verify: DOCTOR FAILED: do not drive; fix or report\n' >&2
         return 1
     fi
+    NV_DOCTOR_PASSED=1
     printf 'verify: doctor passed\n'
 }
 
@@ -873,21 +877,35 @@ _nv_smoke_verdict() {
 # The signed-in web UI on the TEST HOST, with its fake Google. Recorded
 # as TEST-HOST: never as proof of the real sign-in. Anything but a run
 # with passing tests and none skipped is a FAIL.
+# nv_ui_smoke [FILTER]: every browser test, or those that a dotnet test
+# --filter expression picks, such as "FullyQualifiedName~TodayTests".
 nv_ui_smoke() {
-    local repo rc verdict out=$NV_EVIDENCE/ui-smoke-test-host.log
+    local filter=${1-} repo rc verdict out what
+    local -a args=()
     repo=$(_nv_repo) || return 1
+    NV_UI_RUNS=$((${NV_UI_RUNS:-0} + 1))
+    out=$NV_EVIDENCE/ui-test-host-$NV_UI_RUNS.log
+    what="signed-in UI on the test host (fake Google)"
+    if [ -n "$filter" ]; then
+        args=(--filter "$filter")
+        what="$what: $filter"
+    fi
     env -i "${NV_TOOL_ENV[@]}" NUDGE_PLAYWRIGHT=1 "$NV_DOTNET" test \
         "$(_nv_native "$repo")/tests/Nudge.Web.UiTests/Nudge.Web.UiTests.csproj" \
-        --nologo > "$out" 2>&1
+        --nologo "${args[@]}" > "$out" 2>&1
     rc=$?
     verdict=$(_nv_smoke_verdict "$out" "$rc")
     if [ "$verdict" = ok ]; then
-        _nv_record TEST-HOST "signed-in UI smoke (fake Google)" \
-            passed passed
+        _nv_record TEST-HOST "$what" passed passed
     else
-        _nv_record FAIL "signed-in UI smoke (fake Google)" passed "$verdict"
+        _nv_record FAIL "$what" passed "$verdict"
     fi
 }
+
+# --- Seed -------------------------------------------------------------
+
+# shellcheck source=seed.sh
+. "$NV_SKILL_DIR/seed.sh"
 
 # --- Cleanup ----------------------------------------------------------
 

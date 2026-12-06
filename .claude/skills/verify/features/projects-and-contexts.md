@@ -11,8 +11,9 @@
 
 As the owner, in the browser: **Projects** (`/projects`), fill the new
 project form. **Next** (`/next`) has **New context** and groups next
-actions by context. An item's page (`/items/{id}`) has **Context** and
-**Add context**.
+actions by context, with "No context" last; an item under two
+contexts is in both groups. An item's page (`/items/{id}`) has
+**Contexts**, with **Add context**.
 
 Selectors: `input[name=name]`, `select[name=parentId]`,
 `select[name=contextId]`, `section.group`, `li.item`.
