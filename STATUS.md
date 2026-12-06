@@ -1,35 +1,29 @@
 # Status
 
-**Last updated:** 2026-12-05
+**Last updated:** 2026-12-06
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
-- UX polish from issue #28 (a walkthrough on invented data found
-  ten friction points; the owner asked for the first two batches
-  and left the design calls to Claude, recorded in DECISIONS.md
-  2026-12-05). Six M3.5 tasks, each its own PR, none merged yet:
-  - #29 date words at the end of a capture: reviewed, four review
-    defects fixed, CI passed. https://github.com/kpanko/nudge/pull/29
-  - #30 plain Undo and Changes text: reviewed, one defect and
-    three weaker spots fixed, CI passed.
-    https://github.com/kpanko/nudge/pull/30
-  - #31 lighter rows, round complete box, quick date menu:
-    reviewed, three issues fixed (stale today, clicks through the
-    menu, focus), CI passed. https://github.com/kpanko/nudge/pull/31
-  - #32 Today view, stacked on #31 (base `ux-light-rows`; merge
-    #31 first): reviewed, four concerns fixed, CI passed.
-    https://github.com/kpanko/nudge/pull/32
+- UX polish from issue #28. Four of six M3.5 tasks are merged
+  (see Recently Completed). Left:
   - Fuller Organize: stopped mid-build on 2026-12-05 when the usage
     limit was reached. A local WIP commit, not pushed, sits in the
     agent worktree `.claude/worktrees/agent-a95ee64cc0dc69e57`
-    (local branch `ux-organize`, based on `ux-light-rows`). It touches the
-    API files (`ItemEndpoints.cs`, `Requests.cs`, `Write.cs`), which
-    the brief said to keep unchanged in meaning: check that first.
-    Resume there; not built or tested as it stands.
-  - Still to build: item editor in a panel.
-  #29 and #30 conflict only in MILESTONES.md and DECISIONS.md.
-  Each PR lists choices for the owner to confirm. Not verified on
-  any: a real phone, browsers other than Chromium, dark mode.
+    (local branch `ux-organize`, based on the old `ux-light-rows`,
+    so it needs main merged in). It touches the API files
+    (`ItemEndpoints.cs`, `Requests.cs`, `Write.cs`), which the brief
+    said to keep unchanged in meaning: check that first. Not built
+    or tested as it stands.
+  - Item editor in a panel: to follow Todoist's editor (a dialog
+    over the list with previous/next arrows, fields one line each;
+    DECISIONS.md 2026-12-05 "Settle UX calls by Todoist"). The
+    previous/next arrows may cover much of what Fuller Organize is
+    for: weigh that before resuming it.
+- Working mode from 2026-12-05: the owner no longer reviews PRs or
+  answers their choices, and merging does not need them. UX calls
+  are settled by Todoist's behaviour (`TODOIST-REFERENCE.md`; the
+  owner's Todoist session is signed in to in the built-in browser,
+  for reading only) and recorded in DECISIONS.md.
 - M3.5 "Item details edited in place", PR #26, merged on
   2026-12-05 with a merge commit (5942b99) at the owner's request.
   Before that, main (with #24) was merged into the branch (57b3aab):
@@ -275,6 +269,18 @@ pending migrations to the production database at `/data/nudge.db`.
      account, and check that another account is refused.
 
 ## Recently Completed
+- UX polish from #28, merged on 2026-12-05/06 with merge commits,
+  each after CI passed and its CodeRabbit thread was resolved:
+  #30 plain Undo and Changes text (e6145cf), #31 lighter rows and
+  the quick date menu (47b9e56), #32 Today view (e9da69a; focus now
+  follows a row that moves group), #29 date words at the end
+  (438d40a; "next friday", numbers kept in the title, only the end
+  read when both ends have date words). #33 (fdf1bc8) put LF line
+  endings back in DECISIONS.md and SmokeTests.cs after the #30/#31
+  merges saved them with CRLF. Each merge to main deploys:
+  `/healthz` answered 0.1.136 at e9da69a after #32. Not verified:
+  the pages on the deployed app, a real phone, browsers other than
+  Chromium, dark mode.
 - Reminder form fix, PR #27, merged on 2026-12-05 with a merge
   commit (9d587db) at the owner's request, after CI passed and
   CodeRabbit (triggered by the owner) had no comments.
@@ -476,16 +482,12 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-00. UX polish (#28): review and merge #29, #30, #31, then #32
-   (stacked on #31; GitHub retargets it to main once #31 merges).
-   #29 and #30 conflict only in MILESTONES.md and DECISIONS.md,
-   where each ticks its own task and adds an entry: keep both.
-   Confirm the choices each PR lists. Then resume Fuller Organize
-   from its saved WIP commit (see In Progress), have it reviewed,
-   and build the last task, the item editor in a panel, once the
-   row and Today PRs are merged (it touches every list).
-   Batch 3 of #28 (navigation, project pages, search, shortcuts)
-   is not yet planned as tasks.
+00. UX polish (#28): decide whether Fuller Organize is still
+   needed given the planned editor's previous/next arrows; then
+   resume it from its WIP commit or drop it, and build the item
+   editor in a panel. Then plan batch 3 of #28 (navigation with
+   live Inbox and Today counts, project pages, search, shortcuts)
+   as tasks.
 0. Confirm #26's choices (DECISIONS.md, 2026-12-03) and #25's
    (DECISIONS.md, 2026-12-02); both are merged and deployed, so
    changes go in a new PR. The completion history could later back
