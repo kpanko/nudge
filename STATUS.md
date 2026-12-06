@@ -178,10 +178,6 @@
   under "Blockers / Open Questions" and the DECISIONS.md entries of
   2026-11-16 explain the design; each pull request description has
   what was checked and its review comments.
-- PR #12, "Add a verify skill that drives the real app", is open
-  and was not tracked here before 2026-11-24. Not looked at in that
-  session.
-  https://github.com/kpanko/nudge/pull/12
 - Before the Kotlin spike: on 2026-11-15
   the owner decided the Android app will be Kotlin, offline-first
   (see DECISIONS.md under that date), so the spike was
@@ -269,6 +265,28 @@ pending migrations to the production database at `/data/nudge.db`.
      account, and check that another account is refused.
 
 ## Recently Completed
+- The `/verify` skill (`.claude/skills/verify/`), PR #34, merged on
+  2026-12-06 with a merge commit (fe78105) after CI passed. It
+  replaces PR #12, closed: #12's branch had a commit with AI
+  attribution trailers, reworded in #34 (same tree) so that a merge
+  commit could be used. The skill publishes the app, runs it on a
+  scratch database on 127.0.0.1, and now seeds it through the REST
+  API with 29 invented items (`nv_seed`, `seed-data.md`; dates
+  relative to the owner's today, so the Today view always has
+  overdue, today and week rows). DECISIONS.md 2026-12-06 has the
+  design. New features for the Today view and quick dates and for
+  the in-place web UI; `nv_ui_smoke` takes a test filter. Checked
+  on Windows at cdd101b: every journey with the seed and the
+  Today and in-place browser tests, PASS=149 FAIL=0 UNVERIFIED=1
+  (real Google sign-in) TEST-HOST=2; all 65 browser tests passed;
+  `dotnet build` 0 warnings; Core 102 and Web 1176 passed. A decoy
+  database passed in through the environment stayed byte-identical.
+  An independent review (7 findings) and CodeRabbit (19) were fixed
+  or answered; the two left open are the journeys' fixed 2030
+  dates, which must move to later years before 2030. Not verified:
+  the seed on Linux; the seeded data in the signed-in pages (the
+  launched app's pages stay locked).
+  https://github.com/kpanko/nudge/pull/34
 - UX polish from #28, merged on 2026-12-05/06 with merge commits,
   each after CI passed and its CodeRabbit thread was resolved:
   #30 plain Undo and Changes text (e6145cf), #31 lighter rows and
@@ -508,7 +526,11 @@ pending migrations to the production database at `/data/nudge.db`.
 2. M4, the Todoist import. M3 builds on the M1 design in #2 to #6,
    which the owner has not reviewed yet, and it changed M1 code:
    `WriteRunner` is split into a core and the API's adapter (#10).
-3. Look at PR #12 (verify skill), which no session has tracked.
+3. A way to look around the seeded app in a browser: the verify
+   skill's launched app is locked without Google sign-in. Either a
+   local run with the owner's Google client (a localhost redirect
+   registered) or a test-host mode that serves the seed. Not a
+   task yet.
 4. Confirm the two choices in the CodeRabbit fixes of 2026-11-15
    (see "Blockers / Open Questions"); both can still be changed by
    a new commit on main.
