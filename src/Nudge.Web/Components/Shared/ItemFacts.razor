@@ -4,26 +4,36 @@
 <span class="facts">
     @if (Item.DueDate is { } due)
     {
-        <span class="@(due < Queries.Today() ? "fact overdue" : "fact")">
-            due @Words.Date(due) @Words.Time(Item.DueTime)
+        <span class="@DueClass(due)">
+            due @Plain.DayTime(due, Item.DueTime, Queries.Today())
         </span>
     }
-    @if (Queries.IsDeferred(Item))
+    @if (ShowList && Item.State != Nudge.Core.ItemState.NextAction)
+    {
+        <span class="fact list">@Words.List(Item.State)</span>
+    }
+    @if (Queries.IsDeferred(Item) && Item.DeferUntil is { } until)
     {
         <span class="fact">
-            deferred until @Words.Date(Item.DeferUntil)
+            deferred until @Plain.Day(until, Queries.Today())
         </span>
     }
     @if (Item.Recurrence is { } recurrence)
     {
         <span class="fact">
-            repeats @recurrence.Rule.ToString()
-            (@Words.Mode(recurrence.Mode))
+            @Plain.Repeat(recurrence.Rule, recurrence.Mode)
         </span>
     }
     @if (Item.Project is { } project)
     {
-        <a class="fact" href="@($"/projects/{project.Id}")">@project.Name</a>
+        if (Linked)
+        {
+            <a class="fact" href="@($"/projects/{project.Id}")">@project.Name</a>
+        }
+        else
+        {
+            <span class="fact project">@project.Name</span>
+        }
     }
     @foreach (var context in Item.Contexts.OrderBy(c => c.Name))
     {
@@ -38,4 +48,26 @@
 @code {
     [Parameter, EditorRequired]
     public Nudge.Core.Item Item { get; set; } = default!;
+
+    /// <summary>The project as a link to its page. A list's row shows
+    /// it as plain text, so that its one line of facts stays one
+    /// line of text, not a row of touch targets; the item's page links
+    /// to it.</summary>
+    [Parameter]
+    public bool Linked { get; set; } = true;
+
+    /// <summary>The item's list, unless it is a next action: for a
+    /// view that shows items of more than one list.</summary>
+    [Parameter]
+    public bool ShowList { get; set; }
+
+    private string DueClass(DateOnly due)
+    {
+        var today = Queries.Today();
+        return due < today
+            ? "fact overdue"
+            : due == today
+                ? "fact due-today"
+                : "fact";
+    }
 }

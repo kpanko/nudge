@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Nudge.Core;
@@ -42,9 +43,9 @@ internal sealed class BrowserHost : IAsyncDisposable
     private readonly WebApplicationFactory<Program> _app;
     private readonly X509Certificate2 _certificate = Certificate();
 
-    private BrowserHost()
+    private BrowserHost(FixedClock? clock)
     {
-        Factory = new NudgeWebFactory();
+        Factory = new NudgeWebFactory { Clock = clock };
         _app = Factory.WithWebHostBuilder(
             builder =>
             {
@@ -70,6 +71,8 @@ internal sealed class BrowserHost : IAsyncDisposable
                             });
                         services.AddSingleton<IStartupFilter>(
                             new SignInPage(this));
+                        services.ConfigureDbContext<NudgeDbContext>(
+                            options => options.AddInterceptors(Saves));
                     });
             });
         // Port 0: the system picks a free port as Kestrel binds, and
@@ -91,14 +94,41 @@ internal sealed class BrowserHost : IAsyncDisposable
 
     public FakeGoogle Google { get; } = new();
 
+    /// <summary>Holds a save of the app's while a test acts.
+    /// </summary>
+    public SaveGate Saves { get; } = new();
+
     /// <summary>The app's warnings and errors.</summary>
     public ServerLog Log { get; } = new();
 
     public NudgeWebFactory Factory { get; }
 
-    public static async Task<BrowserHost> StartAsync()
+    /// <summary>The running app's services, to seed a test's data.
+    /// </summary>
+    public IServiceProvider Services => _app.Services;
+
+    /// <summary>
+    /// Waits until a page that updates in place works in place: its
+    /// circuit is up and its list read (it renders a hidden
+    /// <c>data-live</c> marker then). Until then Blazor may still draw
+    /// the list again from nothing, and an element found before is
+    /// gone.
+    /// </summary>
+    public static Task WaitUntilLiveAsync(Microsoft.Playwright.IPage page)
     {
-        var host = new BrowserHost();
+        return page.Locator("[data-live]").WaitForAsync(
+            new Microsoft.Playwright.LocatorWaitForOptions
+            {
+                State = Microsoft.Playwright.WaitForSelectorState.Attached,
+            });
+    }
+
+    /// <param name="clock">A clock for the app to take the time from
+    /// instead of the real one.</param>
+    public static async Task<BrowserHost> StartAsync(
+        FixedClock? clock = null)
+    {
+        var host = new BrowserHost(clock);
         host._app.StartServer();
         host.BaseAddress = host._app.Services
             .GetRequiredService<IServer>()
@@ -139,6 +169,7 @@ internal sealed class BrowserHost : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        Saves.Release();
         await _app.DisposeAsync();
         Factory.Dispose();
         _certificate.Dispose();

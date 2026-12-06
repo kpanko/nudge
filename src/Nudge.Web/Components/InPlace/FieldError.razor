@@ -1,0 +1,10 @@
+@* Why a field's last save was refused, shown under the field. *@
+@if (Message is not null)
+{
+    <p class="error" role="alert">@Message</p>
+}
+
+@code {
+    [Parameter]
+    public string? Message { get; set; }
+}

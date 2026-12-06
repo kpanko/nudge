@@ -1,0 +1,77 @@
+@inherits InPlaceView
+
+@* The Today view, updating in place: complete and move the due date
+   without a page load, with the Undo bar. A row moves to the group
+   of its new date, or leaves the view, as the list is read again.
+   Each item is shown once, so its date menu keeps one id wherever it
+   is drawn, and the focus follows a row that moves group. *@
+@if (Loaded && _agenda.IsEmpty)
+{
+    <p class="empty">
+        Nothing is late, due today or due in the next seven days.
+    </p>
+}
+
+@foreach (var (name, items) in Groups())
+{
+    <section class="group" @key="name">
+        <h2>@name</h2>
+        <ul class="items">
+            @foreach (var item in items)
+            {
+                <LiveRow @key="item.Id"
+                         Item="item"
+                         Ready="Ready"
+                         ShowList="true"
+                         DateMenuId="@item.Id.ToString("N")"
+                         Complete="(key, day) => CompleteAsync(item, key, day)"
+                         SetDue="(key, date) => SetDueAsync(item, key, date)" />
+            }
+        </ul>
+    </section>
+}
+
+<UndoBar Change="Notice" Ready="Ready" Undo="UndoAsync" />
+
+@if (Connected)
+{
+    <span hidden data-live></span>
+}
+
+@code {
+    private Agenda _agenda = new([], [], []);
+
+    protected override async Task LoadAsync(UiQueries queries)
+    {
+        _agenda = await queries.AgendaAsync();
+    }
+
+    /// <summary>The groups that have rows, in order.</summary>
+    private IEnumerable<(string Name, IReadOnlyList<Item> Items)> Groups()
+    {
+        return new (string Name, IReadOnlyList<Item> Items)[]
+            {
+                ("Overdue", _agenda.Overdue),
+                ("Today", _agenda.Today),
+                ("Next seven days", _agenda.NextSevenDays),
+            }
+            .Where(group => group.Items.Count > 0);
+    }
+
+    private Task<WebWriteResult?> CompleteAsync(
+        Item item,
+        string key,
+        DateOnly? occurrence)
+    {
+        return WriteAsync(() => Writes.CompleteAsync(key, item.Id, occurrence));
+    }
+
+    private Task<WebWriteResult?> SetDueAsync(
+        Item item,
+        string key,
+        DateOnly? date)
+    {
+        return WriteAsync(
+            () => QuickDates.SetAsync(Writes, key, item.Id, date));
+    }
+}

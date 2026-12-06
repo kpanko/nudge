@@ -1,0 +1,314 @@
+@inherits InPlaceView
+@inject TimeProvider Clock
+@inject OwnerTimeZone Zone
+
+@* The inbox, updating in place: capture, complete, move the due
+   date and organize without a page load, each with the Undo bar.
+   The capture keeps the focus the page gave it. *@
+<form class="capture" @onsubmit="CaptureAsync">
+    <label>
+        Capture
+        <CaptureBox @bind-Value="_title"
+                    @bind-Dismissed="_dismissed"
+                    required
+                    autofocus
+                    autocomplete="off"
+                    disabled="@(!RendererInfo.IsInteractive || !Loaded)"
+                    @ref="_capture" />
+    </label>
+    <button type="submit" disabled="@(!Live)">Add to inbox</button>
+    @if (_captureError is not null)
+    {
+        <p class="error" role="alert">@_captureError</p>
+    }
+</form>
+
+@* Nothing until the list is read; see InPlaceView.Loaded. *@
+@if (Loaded && _items.Count == 0)
+{
+    <p class="empty">The inbox is empty.</p>
+}
+else if (Loaded)
+{
+    <ul class="items">
+        @foreach (var item in _items)
+        {
+            var organize = Organizing(item);
+            <LiveRow @key="item.Id"
+                     Item="item"
+                     Ready="Ready"
+                     Complete="(key, day) => CompleteAsync(item, key, day)"
+                     SetDue="(key, date) => SetDueAsync(item, key, date)">
+                @* Opens the row's organize controls, below the row. *@
+                <button type="button"
+                        class="organize-toggle"
+                        aria-label="@($"Organize '{item.Title}'")"
+                        aria-expanded="@(organize.Open ? "true" : "false")"
+                        aria-controls="@($"organize-{item.Id:N}")"
+                        title="Organize"
+                        disabled="@(!RendererInfo.IsInteractive)"
+                        @onclick="() => organize.Open = !organize.Open">
+                </button>
+                <form class="process" @onsubmit="() => ProcessAsync(item)">
+                    @* The error is outside the controls, so that it
+                       shows even when they are closed. *@
+                    <div class="field-row organize"
+                         id="@($"organize-{item.Id:N}")"
+                         hidden="@(!organize.Open)">
+                        <label>
+                            List
+                            <select name="list" @bind="organize.List">
+                                @foreach (var list in Lists)
+                                {
+                                    <option value="@list">
+                                        @Words.List(list)
+                                    </option>
+                                }
+                            </select>
+                        </label>
+                        <label>
+                            Project
+                            <select name="projectId"
+                                    @bind="organize.ProjectId">
+                                <option value="">No project</option>
+                                @foreach (var project in _projects)
+                                {
+                                    <option value="@project.Id">
+                                        @project.Name
+                                    </option>
+                                }
+                            </select>
+                        </label>
+                        <label>
+                            Defer until
+                            <input type="date"
+                                   name="deferUntil"
+                                   value="@organize.DeferUntil"
+                                   @onchange="e => organize.DeferUntil = Text(e)" />
+                        </label>
+                        <button type="submit" disabled="@(!Ready)">
+                            Process
+                        </button>
+                    </div>
+                    @if (organize.Error is not null)
+                    {
+                        <p class="error" role="alert">@organize.Error</p>
+                    }
+                </form>
+            </LiveRow>
+        }
+    </ul>
+}
+
+<UndoBar Change="Notice" Ready="Ready" Undo="UndoAsync" />
+
+@if (Connected)
+{
+    <span hidden data-live></span>
+}
+
+@code {
+    private static readonly ItemState[] Lists =
+    [
+        ItemState.NextAction,
+        ItemState.WaitingFor,
+        ItemState.Someday,
+        ItemState.Inbox,
+    ];
+
+    private IReadOnlyList<Item> _items = [];
+    private IReadOnlyList<Project> _projects = [];
+
+    /// <summary>What each row's controls hold, by item: kept while
+    /// the item is in the inbox, so a write elsewhere on the list
+    /// does not reset a row being organized.</summary>
+    private readonly Dictionary<Guid, OrganizeState> _organize = [];
+
+    private string _title = "";
+
+    /// <summary>The opening words the owner said are not a date: kept
+    /// through a refusal, and dropped with the text it was sent with.
+    /// </summary>
+    private string? _dismissed;
+    private string _captureKey = WebWrites.NewKey();
+    private string? _captureError;
+    private CaptureBox _capture = default!;
+    private bool _focused;
+
+    /// <summary>A row's controls, as strings, as a form's fields are;
+    /// read the same way as the static inbox read its form.</summary>
+    private sealed class OrganizeState
+    {
+        public string Key { get; set; } = WebWrites.NewKey();
+
+        public string List { get; set; } = nameof(ItemState.NextAction);
+
+        public string ProjectId { get; set; } = "";
+
+        public string DeferUntil { get; set; } = "";
+
+        /// <summary>Left open after a refusal, to be corrected.
+        /// </summary>
+        public bool Open { get; set; }
+
+        public string? Error { get; set; }
+    }
+
+    /// <summary>The owner's today, as <see cref="UiQueries.Today"/>
+    /// has it, without a database context in the circuit.</summary>
+    private DateOnly Today()
+    {
+        return DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTime(Clock.GetUtcNow(), Zone.Zone)
+                .DateTime);
+    }
+
+    /// <summary>A date field's value as sent, like a form's field.
+    /// </summary>
+    private static string Text(ChangeEventArgs e)
+    {
+        return e.Value?.ToString() ?? "";
+    }
+
+    protected override async Task LoadAsync(UiQueries queries)
+    {
+        _items = await queries.ListAsync(ItemState.Inbox);
+        _projects = await queries.ProjectsAsync();
+        foreach (var gone in _organize.Keys
+            .Except(_items.Select(item => item.Id))
+            .ToList())
+        {
+            _organize.Remove(gone);
+        }
+    }
+
+    /// <summary>A row's controls; new ones show what the item has.
+    /// </summary>
+    private OrganizeState Organizing(Item item)
+    {
+        if (!_organize.TryGetValue(item.Id, out var state))
+        {
+            state = new OrganizeState
+            {
+                ProjectId = item.Project?.Id.ToString() ?? "",
+                DeferUntil = Words.Date(item.DeferUntil),
+            };
+            _organize[item.Id] = state;
+        }
+
+        return state;
+    }
+
+    /// <summary>The page is sent rendered on the server first, then
+    /// drawn again once the circuit is up, which would lose what was
+    /// typed in the first: the capture is closed until then, and given
+    /// the focus once it opens.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (RendererInfo.IsInteractive && Loaded && !_focused)
+        {
+            _focused = true;
+            await _capture.FocusAsync();
+        }
+    }
+
+    /// <summary>The field follows the typing (oninput), so what is
+    /// typed while a capture is saved is kept: it is cleared only if
+    /// it still holds what was sent, and its dismissal with it. A
+    /// refusal keeps both, so a resend reads the words as before.
+    /// </summary>
+    private async Task CaptureAsync()
+    {
+        if (!Live)
+        {
+            return;
+        }
+
+        var sent = _title;
+        var captured = CapturePhrase.Read(
+            CapturePhrase.Trim(sent),
+            Today(),
+            _dismissed);
+        var result = await WriteAsync(
+            () => Writes.CaptureAsync(
+                _captureKey,
+                captured,
+                Today()));
+        if (result is null)
+        {
+            return;
+        }
+
+        _captureError = result.Error;
+        if (Carried(result))
+        {
+            _captureKey = WebWrites.NewKey();
+            if (_title == sent)
+            {
+                _title = "";
+                _dismissed = null;
+            }
+        }
+    }
+
+    private Task<WebWriteResult?> CompleteAsync(
+        Item item,
+        string key,
+        DateOnly? occurrence)
+    {
+        return WriteAsync(() => Writes.CompleteAsync(key, item.Id, occurrence));
+    }
+
+    private Task<WebWriteResult?> SetDueAsync(
+        Item item,
+        string key,
+        DateOnly? date)
+    {
+        return WriteAsync(
+            () => QuickDates.SetAsync(Writes, key, item.Id, date));
+    }
+
+    /// <summary>Moves an item out of the inbox: onto a list, into a
+    /// project, and put off until a date, all as one change.</summary>
+    private async Task ProcessAsync(Item item)
+    {
+        if (!Ready)
+        {
+            return;
+        }
+
+        var state = Organizing(item);
+        if (!Words.TryEnum<ItemState>(state.List, out var list)
+            || !Words.TryGuid(state.ProjectId, out var projectId)
+            || !Words.TryDate(state.DeferUntil, out var deferUntil))
+        {
+            state.Error = "Choose a list, and a valid date.";
+            state.Open = true;
+            return;
+        }
+
+        var result = await WriteAsync(
+            () => Writes.EditAsync(
+                state.Key,
+                item.Id,
+                new Nudge.Web.Api.ItemPatch
+                {
+                    List = list,
+                    ProjectId = projectId,
+                    DeferUntil = deferUntil,
+                },
+                new HashSet<string> { "list", "projectId", "deferUntil" }));
+        if (result is null)
+        {
+            return;
+        }
+
+        state.Error = result.Error;
+        state.Open = result.Error is not null;
+        if (Carried(result))
+        {
+            // Still in the inbox if it was put back on it.
+            state.Key = WebWrites.NewKey();
+        }
+    }
+}

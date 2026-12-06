@@ -1318,3 +1318,791 @@ the `http` launch profile shows a 500 on every page for the same
 antiforgery reason; use the `https` profile.
 
 ---
+
+## 2026-11-24 A repeated quick capture is answered by the page, not the replay middleware
+
+`WebUi.UseUiReplay` answers a form sent again with a used key from
+the form's own `then`, before the page runs, because Blazor would
+refuse a form the first write took off the page. The header's
+quick capture is never taken off: it is on every page that shows
+it, including an item or project page whose record has gone (see
+`QuickAdd.PageIsGone`). Replaying it from `then` sent the repeat of
+a capture from a gone page to not-found instead of the inbox. So
+the middleware now skips the `quick-capture` form; the page runs,
+the write runner carries the repeat out once under the same key and
+returns the same change, and the page picks the destination as it
+did the first time. Every other form is still replayed by the
+middleware.
+
+---
+
+## 2026-11-29 The web UI becomes interactive (Blazor Interactive Server)
+
+**Context:** The owner has not used the web UI yet and wants it to
+feel like an app, as Todoist does: a ticked item goes at once with
+an Undo bar, details open in place, fields save without a page
+load. Static SSR (decision of 2026-11-16) reloads the page on every
+action and needs a script for each bit of feedback (`capture.js` in
+PR #19).
+
+**Decision:** Move the web UI to Blazor's Interactive Server render
+mode, page by page, starting with the inbox and next actions. Writes
+still go through `WebWrites`, each in a scope of its own, so the
+change log, the `web` source, undo and idempotency stay as they are.
+Which app-like behaviours to build is not fixed in advance: the
+owner will start using the app and the UI is refined from that use.
+
+**Alternatives considered:** A separate TypeScript front end on the
+JSON API (most app-like, but a second toolchain, a new way for the
+browser to sign in to the API, and a full rebuild; offline use is
+the Android app's job anyway). Keeping static SSR and adding scripts
+(never quite feels like an app). The 2026-11-16 objections to
+Interactive Server no longer hold: no circuit holds a DbContext,
+because each write opens its own scope, and the source is the fixed
+`ChangeSource.WebUi`, which needs no request.
+
+**Consequences:** The browser keeps a WebSocket to the server; a
+dropped connection shows a reconnect state. bUnit or browser tests
+replace some `WebApplicationFactory` page tests. PR #19's highlight
+script is to be redone as part of an interactive quick-add.
+
+---
+
+## 2026-11-29 How the inbox and next actions update in place
+
+**Context:** The first M3.5 pull request turns on Interactive Server
+(decision above) for the inbox and next actions. Blazor's circuit
+has no request, and the writes, the notice and the tests were all
+built around posted forms.
+
+**Decision:**
+- Only the lists are interactive: `InboxLive` and `NextActionsLive`
+  are islands with `@rendermode InteractiveServer` inside the static
+  pages. The layout, header capture, sign-out, notice and every
+  other page stay static and post their forms as before.
+- `WebWrites` keeps every write. A scoped `InPlaceCircuit` (a
+  `CircuitHandler`) tells it the write comes from a circuit; then the
+  owner is the circuit's user, read once when it connected, and
+  checked on every write against the configuration as it is then,
+  with the cookie's own rule (`OwnerAuthentication.StillAllowed`):
+  an owner changed in the configuration shuts out an open circuit
+  (refused, nothing written). Signing out in another tab does not
+  reach an open circuit, as the cookie holds no state on the server;
+  the change is recorded as `web`, and the
+  idempotency key is kept with a fingerprint of the API write itself
+  (method, path, body), since there is no posted form. A key is made
+  per row (or per capture, or per Undo bar) as shown, and renewed
+  after a write that succeeded.
+- The islands read in a scope of their own on each load, so no
+  circuit holds a database context between reads. (`ItemFacts`
+  still injects `UiQueries`, so a circuit-scoped context is created
+  but never queried.)
+- The circuit's endpoints under `/_blazor` take the pages'
+  `RequireAuthorization`: not signed in, they redirect to sign-in.
+- The notice a page is opened with (`?change=`, from a static form)
+  stays the layout's; the island's own Undo bar shows only writes
+  made in place, and CSS hides the layout's once it appears.
+- After a write, refused or not, the list's buttons ignore clicks
+  for 1 second from when the list is drawn again, because the list
+  moves under the pointer: the next row up into a
+  completed one's place, the Undo bar's own Undo in place of the
+  last, a repeating item on its next occurrence. The second click of
+  a double click would land on that. The capture does not wait.
+  Three browser tests (complete, a repeating item, Undo) fail
+  without the hold.
+- The list is read again after every write, refused or not, since a
+  refusal may come from a change made elsewhere. An error that is
+  not a refusal is logged and shown in the list ("See the Changes
+  page for whether it was saved") rather than ending the circuit.
+- Before the circuit connects and the list is read, the buttons and
+  the capture field are disabled (Blazor replaces the server-rendered
+  markup when it connects, which would lose typing); the capture gets
+  the focus back once it is live. Until the list is read it shows
+  nothing, so the circuit's first render is briefly blank rather than
+  "The inbox is empty".
+- Reconnect: a bar at the top says "Connection lost.
+  Reconnecting...", or "Could not reconnect" with a Reload button;
+  an unhandled error shows "Something went wrong" with Reload.
+
+**Alternatives considered:** The whole app interactive (global
+render mode): the layout, sign-out, header capture and the replay
+middleware all depend on the request, and every page would need
+rework at once. No prerendering: the lists would be empty until the
+circuit connects, and the HTTP tests could not read them. A fresh
+key per click: a double click would then be two writes, with only
+the busy flag between them.
+
+**Consequences:** Tests that posted the inbox or next actions forms
+over HTTP now post the same forms on static pages (the waiting
+list's rows, the header capture, a project's rows), or were
+replaced: `InPlaceWriteTests` drives `WebWrites` as a circuit does
+(including the first named M1 regression test), and the browser
+tests in `InPlaceTests` drive the pages. An Organize row opened
+before the circuit connects closes again when it connects.
+
+---
+
+## 2026-11-30 The app shows its version: 0.1.<CI run> and the commit
+
+**Context:** The owner could not tell which build was deployed.
+Deploys wait for approval, and runs for STATUS.md-only commits are
+often left unapproved, so "the latest main" is not a safe guess.
+
+**Decision:** The version is `VersionPrefix` in
+Directory.Build.props, `0.1.$(NudgeBuildNumber)`. The deploy job
+passes the CI run number (`github.run_number`) and the commit
+(`github.sha`) to `flyctl deploy` as Docker build args; the
+Dockerfile hands them to `dotnet publish` as `NudgeBuildNumber` and
+`SourceRevisionId`, which the SDK joins into the informational
+version (`0.1.57+<sha>`). `.git` is not in the Docker build
+context, so the build cannot find the commit itself. A local build
+is `0.1.0`, with the commit the SDK finds in the checkout.
+
+The web UI shows it in the bottom right corner of every page,
+signed in or not ("v0.1.57 · 1a2b3c4", the full commit on hover),
+below the Undo and connection bars and not clickable. `/healthz`
+returns `version` and `commit` too, for checking with curl.
+
+**Alternatives considered:** A version bumped by hand: it would be
+forgotten, and two deploys could show the same number. The commit
+alone: it identifies a build but does not say which of two is
+newer. The run number does both; the first two parts can be raised
+by hand for a release that deserves it.
+
+**Consequences:** Run numbers count every CI run, pull requests
+included, so deployed versions rise but skip numbers. The version
+and commit are public through `/healthz` and the sign-in pages;
+the repository is public, so this tells nothing new.
+
+---
+
+## 2026-12-01 Deploys need no approval; Markdown-only changes skip CI
+
+**Context:** Every push to main, STATUS.md updates included, started
+a deploy that waited for the owner to approve the `production`
+environment. The owner found the approvals annoying, and
+`production` is the only environment, so the owner turned the
+approval off in GitHub.
+
+**Decision:** A push to main deploys as soon as the tests pass.
+The CI workflow ignores pushes and pull requests that change only
+Markdown files (`paths-ignore: '**.md'`), since the app does not use
+them: project-doc updates neither run tests nor deploy.
+
+**Alternatives considered:** Keeping the approval and leaving doc
+runs unapproved, as before: the owner's call was that it is not
+worth the clicks. Ignoring only STATUS.md: the other docs are just
+as unused by the app.
+
+**Consequences:** Merging a pull request is deploying it. A push
+that mixes Markdown with anything else still runs in full. If a
+check is ever made required for merging, a Markdown-only pull
+request would wait for it forever; the check would then need a
+job that always runs.
+
+---
+
+## 2026-12-01 Captures read basic date words, shown and dismissed in place
+
+**Context:** "every friday eat a snack" was saved whole as a title,
+with no due date. PR #19 added date words to the static capture
+forms with a page script, `capture.js`, but the inbox became
+interactive in the meantime (decisions of 2026-11-29) and the PR no
+longer merged. Its review found two faults: the highlight and the
+saved item could disagree on a line ending in spaces, and a refused
+capture could lose the dismissal of its date words. The M3.5 task
+"Quick add with date words" rebuilds it on main and supersedes #19.
+
+**Decision:**
+- What is read is PR #19's, chosen by the owner on 2026-11-24: at
+  the start of the line and only with a title after it, every day,
+  weekday, week, month or year; every and a weekday name; every
+  week or 2 weeks, optionally on a weekday; every 3 or 6 months;
+  today, tomorrow and a weekday name. The words leave the title.
+  Repeats are on a fixed schedule. A weekday means the next one,
+  today included. The API takes titles literally, as before.
+- One pattern, `CapturePhrase.Words`, decides both what the page
+  highlights and what the server reads: `Read` takes the words it
+  matches and parses only those. The pattern requires spaces or
+  tabs and then a non-space character after the words, so
+  "every week on friday " (no title) highlights and saves
+  "every week" with the title "on friday".
+- Both sides read the text the same way, since .NET and JavaScript
+  differ on white space and letter case: only spaces and tabs are
+  trimmed (`CapturePhrase.Trim`, and the script's own trim), the
+  gaps between words are spaces and tabs, a title starts with a
+  character neither counts as white space (listed out, as their
+  `\s` differ on U+0085 and U+FEFF), and the pattern is matched
+  without a case flag against the text with only A to Z lowered,
+  so no other letter folds to one (the Kelvin sign to k).
+- Tests: a table test in `CapturePhraseTests` checks the highlight
+  against `Read`, trailing spaces and those characters included,
+  but it runs the pattern in .NET only. The script's side is
+  covered by browser tests in `CaptureHighlightTests`, which type
+  the same kind of lines, pending words and the odd characters
+  included, and check what is highlighted.
+- Words with only spaces after them so far (`PendingWords`) are
+  marked as pending (a dotted underline, not the accent), and a
+  backspace can dismiss them before the title is typed; they are
+  not read as a date until a title follows.
+- One component, `CaptureBox`, with a script beside it
+  (`CaptureBox.razor.js`), loaded on every page. A backspace is
+  seen as `beforeinput` with `deleteContentBackward` (phone
+  keyboards send no key name for it), and only when the event can
+  be cancelled and is not part of an IME composition; otherwise
+  the keystroke goes through and nothing is kept. The overlay is
+  drawn in
+  the browser, so the highlight never waits for the server. The
+  words dismissed are kept on the field (`data-capture-dismissed`)
+  and rendered back by the server: in place, the inbox's
+  `InboxLive` holds them (the script calls `Dismiss`); on the
+  header's quick-add they go in the hidden `plainTitle` field, now
+  the words rather than `1`. A dismissal lasts while the text
+  starts with those words as whole words (followed by the end, a
+  space or a tab, so "every week" dismissed does not cover
+  "every weekday standup"), and is dropped only after a successful
+  capture, so a refusal keeps the text and the dismissal.
+- The header's quick-add stays a static posted form for now. The
+  approved design made it an interactive island with its own Undo
+  bar, but some 25 form tests (antiforgery, replay, idempotency,
+  a capture from a page since deleted) use it as their static
+  form, and the replay middleware and `QuickAdd.PageIsGone` are
+  built around it. Moving it is left as its own task; the same
+  `CaptureBox` already works on it.
+- A capture whose words were read as a date is recorded as
+  "Create item 'meeting notes', due Mon 7 Dec" (with the repeat in
+  words when there is one), so a misread shows in the Undo bar and
+  the notice. A capture without date words is still "Create item".
+- The status line for screen readers is kept: "Date: friday.
+  Backspace to keep it as text."
+
+**Alternatives considered:** Highlighting by a round trip on every
+keystroke (the overlay would show stale text on a slow phone
+connection, and a server cannot cancel a backspace). A separate
+"pending" state left out, so that the highlight appears only with a
+title: then a backspace after the words would delete the title's
+first letter instead, and dismissing would hardly ever work.
+
+**Consequences:** The first script of the web UI's own. Without it
+the words are still read, with no highlight and no way to dismiss
+them; a title that really starts with such a word then needs Undo.
+The change log's description of a capture with a date names its
+title; it is app data, shown to the owner. The server log never
+gets it: a refused web write is logged by its method and path, not
+its description.
+
+---
+
+## 2026-12-02 Items keep rolling forward; completions are logged apart
+
+**Context:** A repeating item is one row that moves to its next
+occurrence when completed, so past occurrences leave no trace.
+Projects and contexts were also reviewed against a tags-only model
+(Gmail-style nested labels with a type).
+
+**Decision:**
+- Keep the single rolling row per item. Add an append-only
+  `Completion` record (item, occurrence date, completed at) written
+  with every completion, for history, stats and undo.
+- Keep projects and contexts apart. A project is exclusive (at most
+  one per item, nested as a tree); contexts overlap and stay flat.
+  Path-like names such as `tidyHouse/kitchen` may later be accepted
+  as quick-add syntax for choosing a project, not as storage.
+
+**Alternatives considered:** A template plus one row per occurrence
+(edits to a single occurrence, but far more complexity for one
+user). Typed nested tags only: needs a "one project tag per item"
+rule the database cannot enforce as simply as a nullable project,
+and loses project completion, next-action checks and cascade delete.
+
+**Consequences:** Completions made before the log exists are not
+recoverable, so it should land soon. Possible later additions,
+undecided: a `Kind` on contexts, and project state (active, someday,
+done) for the weekly review.
+
+## 2026-12-02 What a completion record holds, and how undo treats it
+
+**Context:** The `Completion` record decided above needed a shape,
+a way in that no write can skip, and a rule for undo, which
+otherwise only ever adds to the log.
+
+**Decision:**
+- A row holds the item, `OccurrenceDate` (the rule's day, null if
+  the item does not repeat), `DueDate` (the day it was due, which
+  differs once an occurrence is rescheduled; null if none) and
+  `CompletedAt` (UTC). No due time, no local day, no "finished"
+  flag and no source: each can be worked out, or is in the change
+  log already.
+- `Item.Complete` makes the row and returns it. Item keeps it in a
+  private field mapped as a navigation that is never loaded, so it
+  is saved in the same change as the item and the history is read
+  from `Completions`, not from the item.
+- Saving a changed or removed completion is refused. Undoing a
+  completion removes its row, as for any added row without
+  `DeletedAt`, and undoing that undo puts the same row back.
+- An after-completion item completed again on the same day, for the
+  same occurrence, is answered without completing it when doing so
+  would leave the item exactly as it is
+  (`CompletingWouldChangeNothing`):
+  the second is then the first request sent again without an
+  idempotency key. If the item was rescheduled, deferred or made to
+  repeat differently since, it is completed and recorded again. A
+  keyless retry that lands after the owner's midnight is not caught
+  and records a second row; accepted, since keyed retries cover it.
+
+**Alternatives considered:** Occurrence date only (loses whether
+it was done on time). Marking an undone completion instead of
+removing it (the table would hold completions that did not stand;
+the change log already keeps the trail). A public `Completions`
+list on Item (it would look like the history but hold only what
+was made since the item was read).
+
+**Consequences:** Stats and undo-last-completion can read
+`Completions` by item and time, which is indexed. A completion
+entry now appears beside the item's in every completing change.
+
+---
+
+## 2026-12-03 Item details are edited in place, field by field
+
+**Context:** The item page posted a form per section, each with its
+own Save button, and the Edit form sent all six of its fields on
+every save, so a page left open put back whatever had been changed
+elsewhere since. M3.5 asks for the details to be edited in place,
+as the inbox and next actions already are (decisions of
+2026-11-29).
+
+**Decision:** (the choices marked * are to confirm by the owner)
+- The details are an island, `ItemLive`, with
+  `@rendermode InteractiveServer` inside the static `ItemPage`,
+  built on `InPlaceView` like `InboxLive`: its own reads in a scope
+  of their own, writes through `WebWrites` (change log, `web`
+  source, undo, idempotency), the Undo bar, and fields disabled
+  until the circuit is up.
+- Each field saves on its own: selects, the checkbox and the date
+  and time fields on change; the title on losing the focus or on
+  Enter; the notes on losing the focus only *. Nothing is sent on
+  each keystroke. A field whose value is what the item already has
+  sends nothing.
+- An edit sends only the property it changes (a PATCH with that one
+  field). The last write of a field wins; there is no concurrency
+  token. Each due edit sends one field (the date, or the time) and
+  keeps the other as it is in the write transaction: the web UI's
+  write to `PUT /api/items/{id}/due` keeps a field it leaves out,
+  while the API's own request still replaces both. The field edited
+  is sent as typed. Only an explicit date clear removes the due
+  date, and a time on an item with no due date (cleared elsewhere
+  since the page was drawn) is refused. A mode change sends the rule
+  as the page shows it, which puts back a rule changed elsewhere
+  since the page was last drawn.
+- Saves wait their turn and are sent in the order made; none is
+  dropped *. The buttons and the Undo bar's undo take their turn in
+  the same queue: a click while a field is being saved waits, and
+  is not dropped. Only a second click of the same button while its
+  write waits or within 1 second after it is ignored, as the second
+  click of a double click (a repeating item completed twice, an
+  undo undone). The Undo bar takes back the change it showed when
+  it was clicked, even if it has been drawn again since (this now
+  holds for the inbox and next actions too).
+- A refusal is shown under its field, and the field keeps what was
+  typed; reading the item again leaves such a field (or one with a
+  save still waiting) as it is. An empty title is refused, and the
+  item keeps its title *.
+- The due date and time save when either changes; a time needs a
+  date *, and an empty date clears the due date (the "Clear the due
+  date" button stays). A date change keeps the stored time exactly,
+  fractions of a second included. Setting the due date never touches
+  the repeat rule (the second named M1 regression test, kept).
+- Repeat: how often, the custom rule (on losing the focus or Enter)
+  and the mode each save the rule. Nothing is sent before there is
+  a rule: no choice yet, Custom with no rule typed, or Custom just
+  chosen with the rule as shown (it only opens the rule to be
+  typed). A mode change then sends the rule as shown. Stopping the
+  repeat, or an undo, draws the section again from the item.
+  "Starting" is kept and sent only with the next rule change *,
+  then cleared, unless another start was typed meanwhile; it is
+  read when the save's turn comes, so a start already sent is not
+  sent again. A rule refused under a preset can be emptied to use
+  the preset, and the refusal says so.
+- Whether a save changes nothing is decided against the item read
+  again when its turn comes, not the page's copy, which is stale
+  if reading it after a write failed. The browser tab's title
+  follows the item (a small script, `ItemLive.razor.js`), as the
+  static page sets it only once.
+- Writes made in place run off the circuit's thread (`Task.Run` in
+  `InPlaceView`). SQLite does its work synchronously, so while a
+  write ran the circuit took none of the page's events; typing done
+  meanwhile arrived after the write had redrawn the field, and
+  Blazor, taking the field to hold the typed text already, did not
+  put it back. This holds for the inbox and next actions too.
+- Complete is in place, with the hold and the Undo bar *.
+- Delete stays a form the page posts, outside the island *: the
+  item and the page go together, and the replay and idempotency
+  tests of a form whose page is gone keep using it.
+- The form handlers' reading of the fields moved to `ItemEdits`,
+  which the island calls. Due edits read the unedited field inside
+  the same transaction that applies the change.
+
+**Alternatives considered:** Saving text as it is typed, after a
+pause (more writes and undo entries, and a refusal mid-word). One
+Save button for the whole page (not in place). Disabling the other
+fields while a save runs (a quick Tab through the page would stall).
+
+**Consequences:** The HTTP tests that posted the item page's forms
+now make the same writes as the circuit does (`ItemInPlace`, from
+the fields the page was sent with), under the same names and with
+the same assertions; the notice's "Done:" text is checked through
+the change the Undo bar reads, and in the browser. Browser tests in
+`ItemDetailsTests` drive the page, including each refusal shown
+under its field, the queue, the double click guard and Complete.
+The time field gets its step before its value, as the browser
+drops the seconds of a value set while the step is a minute.
+Without the circuit the page
+shows the item but its fields are disabled; only Delete works.
+
+## 2026-12-05 Typing reminder minutes chooses Custom
+
+**Context:** On the item page the owner typed minutes for a reminder
+while When still showed "09:00 on the due day", pressed Add reminder,
+and was refused ("Choose Custom to use the minutes you typed"). It
+read as the app failing. The owner also asked for easy reminders at
+the due time, 30 minutes before and 1 hour before.
+
+**Decision:**
+- Typing in the minutes field sets When to Custom on the page.
+- Choosing a preset again after typing still refuses rather than
+  dropping the minutes; `ReminderPresets.Resolve` is unchanged, so
+  a write naming a preset with minutes is refused as before.
+- A "30 minutes before the due time" preset joins at the due time,
+  15 minutes, 1 hour and 1 day before. These count from the due
+  time, so they are offered only when the item has a due time; an
+  item with a due date but no time now gets a hint saying so.
+
+**Alternatives considered:** Showing the minutes field only under
+Custom (a larger change to the page); using typed minutes whatever
+When says (silently overrides a choice on screen).
+
+## 2026-12-05 UX polish: the first two batches of #28
+
+**Context:** The owner found the web UI awkward without being able
+to say why. A walkthrough on invented data found ten friction
+points (issue #28) and grouped them in three batches. The owner
+asked for the first two ("daily loop" and "editing") and left the
+design calls to Claude.
+
+**Decision:**
+- Six M3.5 tasks, done one at a time in this order, each its own
+  pull request: plain Undo text; date words at the end of a
+  capture; lighter rows with a quick date control; a Today view;
+  a fuller Organize; the item editor in a panel. The small,
+  independent ones go first; the rows come before the Today view,
+  which reuses them; Organize and the panel come last, as they
+  build on the row's date control.
+- Today lives at `/today`, first in the navigation. The landing
+  page stays the Inbox for now; switching it is a one-line change
+  once the view has been used.
+- Today shows items that are not completed or deferred past today,
+  in any list but Someday, in three groups: Overdue, Today, Next
+  seven days.
+- Quick dates: Today, Tomorrow, This weekend (the coming Saturday;
+  on a Saturday or Sunday, the next one), Next week (the coming
+  Monday), Pick a date. On a repeating item they move only that
+  occurrence, as rescheduling does in the API; the rule and its
+  reminders stay.
+- The complete checkbox is a button whose accessible name names
+  the item; its behaviour (and the Undo bar) is unchanged.
+- The item page stays at its address for direct links; the panel
+  shows the same editor over the list.
+- Every write keeps going through `WebWrites`; the named M1
+  regression tests stay as they are.
+
+**Alternatives considered:** Making Today the landing page at once
+(changes where every capture habit starts, before the view is
+tried); one large pull request for both batches (too much to
+review).
+
+## 2026-12-05 Lighter list rows and the quick date menu
+
+**Context:** M3.5's third task (#28, items 2 and 3): the rows of the
+inbox and the next actions were heavy, and moving a date meant a
+trip to the item page.
+
+**Decision:**
+- The complete button is a round, empty box drawn inside a full-size
+  target (44px on a phone), named "Complete '<title>'". Its form,
+  key, occurrence and Undo bar are as before. The static rows
+  (project page, Waiting, Someday, Missed) get the same look, since
+  ItemRow shares the markup; their forms still post.
+- A row's facts are one line, cut short with an ellipsis, with no
+  chip backgrounds. Only a due date today (accent) or late (red) has
+  a colour. In rows the project is plain text, not a link: a link
+  must be 44px high on a phone, which would make the line two
+  touch targets tall. This holds on every list, the weekly review's
+  too; the item page still links it.
+- The quick date control is a native popover (`popover` and
+  `popovertarget`), not a script: the browser closes it on Escape,
+  a click or tap outside, and a choice, and Tab moves from the
+  button into it. It is anchored under its button with CSS anchor
+  positioning where supported, centred where not, and a sheet along
+  the bottom on a phone. Its choices are buttons, not an ARIA menu
+  with arrow keys.
+- The popover lets the click that closes it, and a double click's
+  second click on a choice, go on to what is underneath. A small
+  script (`DateMenu.razor.js`) stops both in the capture phase:
+  the click after a pointerdown outside an open menu, and a click
+  whose count is two or more within 600 ms of a choice.
+- A choice's day is worked out when it is clicked, on the server,
+  in the owner's zone; opening the menu draws its days again. After
+  a choice the focus goes back to the row's date button (the next
+  row's if the row has gone), which is no longer held after a
+  write, so that it can take the focus.
+- Choices: Today, Tomorrow, This weekend (the coming Saturday; on a
+  Saturday or Sunday, the next one), Next week (the coming Monday,
+  which on a Sunday is tomorrow), Pick a date (a date field and a
+  Set button, as a date field sends a change for every typed
+  digit), and Clear only for a dated item that does not repeat.
+  Each shows its day. Today is the owner's, from `OwnerTimeZone`.
+- A choice is the item page's write (`WebWrites.UpdateDueAsync`,
+  date only, the time kept; or `ClearDueAsync`), through
+  `QuickDates.SetAsync`, so the change log, source, undo and
+  idempotency are the same, and a repeating item moves one
+  occurrence.
+- Organize on the inbox is a small chevron button named
+  "Organize '<title>'" with `aria-expanded`, on the row's line; it
+  shows the same form below the row.
+
+**Alternatives considered:** A script-driven ARIA menu (more code,
+and the popover already does the closing and focus); `@onchange` on
+the date field (writes a partial year while typing); keeping the
+project a link and the facts on a 44px line on phones (rows almost
+as tall as before).
+
+---
+
+## 2026-12-05 Web changes say what happened to which item
+
+**Context:** The Undo bar showed "Done: Edit item (change 3)." and
+"Done: Complete item (change 5).", and the Changes page listed web
+edits without the item they touched (#28, item 7). A web write's
+description was a fixed literal, the API endpoint's, chosen before
+the write was carried out.
+
+**Decision:**
+- The web UI's writes describe themselves in plain words
+  (`ChangeWords`): "Completed 'Water the plants'; next on Tue 8
+  Dec", "Moved 'Book recommendation from Sam' to Next actions ·
+  Work", "Changed the due date of 'Call the bank' to Mon 7 Dec".
+  The words are worked out in the write's own transaction, after
+  its work and before the save, from the item as the write left
+  it, so they say what was done (the next occurrence, the project
+  as saved), not what the page asked for. Every write still goes
+  through `WebWrites` and `WriteRunner`.
+- Dates are absolute ("Mon 7 Dec", with the year when it is not
+  this one), never "Tomorrow": the words are kept and read later.
+- An undo is "Undid: " and the words of the change it took back;
+  taking back an undo is "Redid: ", and taking that back "Undid: "
+  again, so the prefixes do not pile up.
+- The Undo bar shows the words as a sentence, with no "Done:" or
+  "Undone:" and no change number; the Changes page keeps the
+  number in its # column.
+- A refused write gets no words: the work throws before they are
+  made, and the refusal is still logged by method and path only.
+- Changes made through the API keep their endpoint's description
+  ("Complete item"); undoing one from the web is "Undid: Complete
+  item".
+- Captures keep their words for now ("Create item", or "Create
+  item 'meeting notes', due Mon 23 Nov" with date words), because
+  pull request #29 changes the capture code and its tests.
+
+**Alternatives considered:** Working the words out on the page,
+before the write (it cannot know the next occurrence, and a page
+left open would describe a stale item); making the API's
+descriptions name the item too (agents read them, and the API's
+contract would change for no request of theirs); keeping "Done:"
+before the words (redundant once they are in the past tense).
+
+**Consequences:** Web descriptions now name item titles in the
+change log, as captures with date words already did; they are
+app data, shown to the owner, and never logged. Older changes keep
+their old words. The capture wording should follow ("Added
+'meeting notes' to the inbox") once #29 has merged.
+
+## 2026-12-05: Settle UX calls by Todoist; the open #28 choices
+
+**Context:** The owner does not want to review each PR or answer its
+"choices to confirm", and said merging does not need them either.
+They signed in to Todoist so its behaviour could be checked; what was
+seen is in `TODOIST-REFERENCE.md` (behaviour only, no task content).
+
+**Decision:**
+- UX questions are settled by doing what Todoist does, unless
+  VISION.md or an earlier decision says otherwise, and recorded here.
+  PRs list choices as decisions made, not questions. Claude merges
+  PRs once review comments are handled and CI passes, with a merge
+  commit.
+- #29 (date words at the end): reading a trailing day word ("Plan for
+  Monday") matches Todoist; keep. Change to match Todoist: "next
+  friday" is read, as the coming Friday plus seven days (on a
+  Saturday, 13 days on); numbers before the phrase stay in the title, decimals
+  too (CodeRabbit's "pay 3.5 friday"); when date words sit at both
+  ends, only the end is read and the start stays in the title.
+  The backspace that dismisses before deleting stays: it was chosen
+  for words at the start in #23, and Todoist's click-to-dismiss has
+  no keyboard equivalent on a phone.
+- #30 (plain Undo text): confirmed as is; Todoist's toasts are plain
+  past-tense words too.
+- #31 (rows and quick dates): confirmed as is. Todoist's picker has
+  the same choices (Today, Tomorrow, weekend, Next week, a calendar);
+  its "No Date" on a repeating item is not copied, since a Nudge rule
+  needs a date.
+- #32 (Today): time order within a day (timed first) matches
+  Todoist; confirmed. Todoist counts both Inbox and Today and keeps
+  them live; Nudge adds that with the navigation work of batch 3,
+  not in #32. CodeRabbit's focus finding (focus left behind when a
+  row moves to another group) is fixed to follow the row, as #31
+  already does within a list.
+- The item editor in a panel follows Todoist's editor: a dialog over
+  the list with its own address, title and notes on the left, one
+  line per field on the right, and previous/next arrows to step
+  through the list (which also serves inbox processing).
+
+**Alternatives considered:** Keeping the owner as reviewer of each
+choice (the cause of the stalls); copying Todoist wholesale (Nudge's
+lists, contexts and defer have no Todoist twin).
+
+## 2026-12-05 The Today view
+
+**Context:** M3.5's fourth task (#28, item 1): no view answered "what
+do I do now?". Overdue items sat among undated ones, and the weekly
+review's dated lists could not be acted on.
+
+**Decision:**
+- `/today`, first in the navigation, shows open items in Inbox, Next
+  action and Waiting for, not deferred past today, due before today
+  (Overdue), today (Today), or on the seven days after (Next seven
+  days). Groups with no rows are left out; an empty view says so
+  once. A row names its list as a fact unless it is a next action.
+- Within a group: by date, then due time (a timed item before an
+  untimed one on the same day, earliest first), then priority (high
+  first), then title. The selection is `UiQueries.AgendaOf`, a pure
+  function of the items and the owner's today, so that its edges
+  are tested without a database.
+- Rows are the shared `LiveRow` (complete, quick date menu, title
+  link) in a `TodayLive` island built on `InPlaceView`, as the next
+  actions are. After a write the view is read again, so a completed
+  repeating item or a rescheduled one lands in its new group, or
+  leaves the view.
+- The Today link shows how many items are overdue or due today,
+  counted by the layout when a page is loaded. The layout is static,
+  so the count does not change with writes made in place until the
+  next page load; a live count would need the layout to be
+  interactive or a notification between islands. It is a database
+  `COUNT` with no includes (`UiQueries.AgendaCountAsync`), in a scope
+  of its own so that the layout never shares the page's database
+  context; the page loads only items it may show. A test checks
+  that both agree with `AgendaOf` on items of every list, date,
+  defer date and state.
+- The weekly review keeps its own read-only lists, with rules that
+  differ on purpose. The review's "next seven days" is today to
+  today+6, and its Overdue includes Someday and deferred items: it is
+  a look over everything, and a deferred item that is late should be
+  seen there. Today's week is the seven days after today, since today
+  has its own group; and it leaves out Someday and items deferred past
+  today, because deferring an item means not seeing it until its day.
+  So an item due yesterday but deferred to tomorrow is Overdue in the
+  review and absent from Today and its count until tomorrow.
+
+**Alternatives considered:** Untimed items before timed ones (an
+all-day item is "any time today", but a timed one is the more
+pressing); a live count (more plumbing than the badge is worth for
+now); putting the count on Inbox, as #28 suggested (the count that
+says "act now" is Today's).
+
+## 2026-12-05 Date words at the end of a capture as well as the start
+
+**Context:** Quick add read date words only at the start: "every week
+call mom" set a repeat, but "call mom every week" and "call mom
+tomorrow" were saved whole as titles, silently (#28, item 6).
+
+**Decision:**
+- The same date words are read at the end of the line, after a
+  title, with a space or tab before them and nothing but spaces and
+  tabs after them. At the end only, a weekday may also be written
+  "on friday", "next friday" or "on next friday". The words leave
+  the title, as at the start.
+- "next friday" is read as Todoist reads it: the coming Friday
+  (tomorrow at the earliest) and then a week on. Typed in Todoist on
+  Saturday 5 December 2026 it gave Friday 18 December, not 11
+  December; so on a Saturday it is 13 days on, on a Thursday 8, on
+  a Friday 14, always 8 to 14 days on. "next" is read at the end
+  only, as "on" is; the words at the start are as #23 left them.
+- Only one phrase is read, and words at the end win, as in Todoist:
+  "tomorrow Call mom every week" repeats every week, titled
+  "tomorrow Call mom". The start is read only when the end finds
+  nothing.
+- One more pattern, `CapturePhrase.EndWords`, rendered as
+  `data-capture-end`, decides both what the page highlights and
+  what the server reads, as `Words` does; its group `words` holds
+  the date words. It is matched the same way (spaces and tabs
+  trimmed, only A to Z lowered, no lookbehind, so that no browser
+  without it loses the script). The first match is the longest
+  ("pay every 2 weeks on friday" reads all five words).
+- A line of date words alone stays a plain title, as before. The
+  title's last word must hold a character of a title (as the start
+  rule's `TitleStart`).
+- Words at the end are not read when the word just before them
+  could make them the tail of a longer date phrase: after, before,
+  other, and, or, every, next, this, last, until, by, from, to, of,
+  week(s), day(s), month(s), year(s), or "on" before a weekday (or
+  before "next" and a weekday). The whole line then stays the
+  title, as before. So "call mom the day after tomorrow", "call mom
+  every other friday", "x every monday and friday", "pay every 3
+  weeks friday" and "every friday" alone are plain titles.
+- A number before the words stays in the title, decimal or not, as
+  Todoist keeps it: "pay 3.5 friday" is "pay 3.5", due Friday
+  (CodeRabbit's finding on #29, which first left the whole line a
+  title).
+- A bare weekday at the end (no "every", no "on") is not read after
+  black, cyber, good, giving, super, palm, ash, easter or holy, so
+  "Shop Black Friday" and "Good Friday" keep their names.
+- Other titles that end in a day word ("Plan for Monday") are read
+  as a date, as Todoist reads them, with the title "Plan for". The
+  highlight shows it as it is typed, and a backspace keeps it as
+  text.
+- Dismissing works as at the start: a backspace right after the
+  words (spaces between allowed) keeps them as text. A dismissal
+  remembers its end: words at the start are kept as they are, words
+  at the end after the mark `end:` (`CapturePhrase.EndMark`), in
+  the same field and attribute as before. It lasts while the words
+  are still there as whole words; at the end, after a space or tab
+  and followed by nothing but spaces and tabs. "day" dismissed does
+  not cover "call mom today". As only one phrase is ever read, one
+  dismissal is enough: with the end dismissed, the start is not read
+  either ("monday" dismissed in "Plan for monday", then "tomorrow "
+  typed at the start, stays a plain title); with the start
+  dismissed, words typed at the end are read, and a backspace after
+  them dismisses them in place of the start.
+- The backspace that dismisses before it deletes stays, though
+  Todoist has none (there a phrase is dismissed by a click): it was
+  chosen for words at the start in #23, and a click has no keyboard
+  equivalent on a phone.
+- Words at the end are read at once: there is no pending state, as
+  the title is already there.
+
+**Alternatives considered:** Leaving titles that end in a day word
+alone (fewer surprises, but "call mom friday" would then need the
+start form, and Todoist users expect it to work); a lookbehind for
+the excluded words (simpler pattern, but a browser without
+lookbehind would fail to compile it and lose every highlight);
+reading words at both ends at once (two dates or repeats would have
+to be merged or refused); the start winning over the end (the
+first version of #29; Todoist reads the end); "next friday" as the
+Friday of the next Monday-to-Sunday week (11 December on 5
+December, which is not what Todoist gave); reading "next friday" at
+the start too (left as #23 settled the start).
+
+**Consequences:** A backspace typed to correct the last word of a
+title that is a date word dismisses first, and deletes on the
+second press; the status line says so. The weekend start of "every
+weekday" and the white space and case rules hold at the end too, as
+the same code reads the words.

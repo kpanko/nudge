@@ -62,6 +62,11 @@ public sealed class SmokeTests
         await Nav(page, link).ClickAsync();
         await Expect(page.Locator("h1")).ToHaveTextAsync(heading);
         await Expect(page.Locator("h1")).Not.ToHaveTextAsync("Not found");
+        if (heading is "Inbox" or "Next actions")
+        {
+            // Their lists are drawn again as the page goes live.
+            await BrowserHost.WaitUntilLiveAsync(page);
+        }
     }
 
     private static async Task ExpectNoticeAsync(
@@ -153,13 +158,14 @@ public sealed class SmokeTests
         // which sends it straight back, signed in, to the inbox.
         await page.GotoAsync("/");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Inbox");
+        await BrowserHost.WaitUntilLiveAsync(page);
         await page.EvaluateAsync("() => { window.nudgeSmoke = 'kept'; }");
 
         // A context to give the item.
         await GoAsync(page, "Next", "Next actions");
         await page.GetByLabel("New context").FillAsync("phone");
         await Button(page.Locator("body"), "Add context").ClickAsync();
-        await ExpectNoticeAsync(page, "Create context");
+        await ExpectNoticeAsync(page, "Created the context 'phone'.");
 
         // Capture.
         await GoAsync(page, "Inbox", "Inbox");
@@ -172,9 +178,13 @@ public sealed class SmokeTests
         // Process it to a next action, with a double click: the form
         // is gone after the first, and the second must still be
         // answered as the first, with no error shown.
+        await row.GetByRole(
+                AriaRole.Button,
+                new LocatorGetByRoleOptions { Name = $"Organize '{Title}'" })
+            .ClickAsync();
         await row.GetByLabel("List").SelectOptionAsync("NextAction");
         await Button(row, "Process").DblClickAsync();
-        await ExpectNoticeAsync(page, "Edit item");
+        await ExpectNoticeAsync(page, $"Moved '{Title}' to Next actions.");
         await Expect(page.Locator(".error")).ToHaveCountAsync(0);
         await Expect(page.Locator(".empty")).ToHaveTextAsync("The inbox is empty.");
 
@@ -188,7 +198,9 @@ public sealed class SmokeTests
         await page.GetByLabel("Context", new PageGetByLabelOptions { Exact = true })
             .SelectOptionAsync(new SelectOptionValue { Label = "phone" });
         await Button(page.Locator("body"), "Add context").ClickAsync();
-        await ExpectNoticeAsync(page, "Add context to item");
+        await ExpectNoticeAsync(
+            page,
+            $"Added the context phone to '{Title}'.");
 
         // On the next actions, under the context; complete it there.
         await GoAsync(page, "Next", "Next actions");
@@ -199,14 +211,14 @@ public sealed class SmokeTests
             "li.item",
             new LocatorLocatorOptions { HasText = Title });
         await Expect(next).ToHaveCountAsync(1);
-        await Button(next, "Complete").ClickAsync();
-        await ExpectNoticeAsync(page, "Complete item");
+        await Button(next, $"Complete '{Title}'").ClickAsync();
+        await ExpectNoticeAsync(page, $"Completed '{Title}'.");
         await Expect(page.Locator("li.item", new PageLocatorOptions { HasText = Title }))
             .ToHaveCountAsync(0);
 
         // Undo from the notice brings it back.
         await Button(page.Locator(".notice"), "Undo").ClickAsync();
-        await ExpectNoticeAsync(page, "Undone");
+        await ExpectNoticeAsync(page, $"Undid: Completed '{Title}'.");
         await Expect(next).ToHaveCountAsync(1);
 
         // Every view opens, with no error shown.

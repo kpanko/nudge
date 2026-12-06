@@ -61,11 +61,13 @@ the owner's phone before building the real app.
 
 ---
 
-## M3: Web UI — `in-progress`
+## M3: Web UI — `done`
 **Goal:** Daily use from a browser.
 
 **Acceptance criteria:**
-- [ ] Sign in with Google; any other account is rejected
+- [x] Sign in with Google; any other account is rejected (checked
+      on the deployed app, 2026-11-22, by setting another owner
+      address and being refused)
 - [x] Capture to inbox, process, complete, defer, edit recurrence
 - [x] Views: inbox, next actions by context, projects, waiting,
       someday/maybe, weekly review, missed reminders (missed is
@@ -75,9 +77,46 @@ the owner's phone before building the real app.
 
 **Tasks:**
 - [x] Razor components for the web UI
-- [x] Google OIDC with allowlist (tested against a fake Google;
-      real Google sign-in unverified until the OAuth client exists)
+- [x] Google OIDC with allowlist (tested against a fake Google and
+      with real Google on the deployed app)
 - [x] Views listed above
+
+---
+
+## M3.5: Interactive web UI — `in-progress`
+**Goal:** The web UI feels like an app; refined from daily use.
+
+**Acceptance criteria:**
+- [ ] Inbox and next actions update in place: complete, organize
+      and capture without a page load, with an Undo bar
+- [ ] Every write still goes through `WebWrites` (change log,
+      `web` source, undo, idempotency); existing tests kept or
+      replaced, none weakened
+- [ ] The owner uses it daily; further items are added here from
+      that use
+
+**Tasks:**
+- [x] Turn on Interactive Server and a reconnect state
+- [x] Inbox and next actions interactive, with an Undo bar
+- [x] Item details edited in place (no per-section Save buttons)
+- [x] Quick add with date words (supersedes PR #19's script)
+- [x] Completion history (PR #25): an append-only `Completion` row (item,
+      occurrence date, completed at) written in the same change as
+      every `Complete`, so repeating items keep a record of what
+      was done; later backs undo-last-completion and simple stats
+- [x] Plain Undo and Changes text: say what happened to which
+      item, no change number in the bar (#28, item 7)
+- [x] Date words at the end of a capture as well as the start
+      (#28, item 6)
+- [x] Lighter list rows: a round complete checkbox, one line of
+      metadata, and a quick date control (Today, Tomorrow, This
+      weekend, Next week, Pick a date) (#28, items 2 and 3)
+- [x] Today view: overdue, today and the next seven days, every
+      row actionable (#28, item 1)
+- [ ] Fuller Organize: context and due date while processing the
+      inbox (#28, item 4)
+- [ ] Item editor in a side panel (desktop) or sheet (phone) over
+      the lists, common fields first, the rest folded (#28, item 5)
 
 ---
 

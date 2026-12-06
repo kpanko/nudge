@@ -1,10 +1,131 @@
 # Status
 
-**Last updated:** 2026-11-22
-**Current milestone:** M2 Alarm spike; M3 Web UI merged, final check
-left
+**Last updated:** 2026-12-06
+**Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
+- UX polish from issue #28. Four of six M3.5 tasks are merged
+  (see Recently Completed). Left:
+  - Fuller Organize: stopped mid-build on 2026-12-05 when the usage
+    limit was reached. A local WIP commit, not pushed, sits in the
+    agent worktree `.claude/worktrees/agent-a95ee64cc0dc69e57`
+    (local branch `ux-organize`, based on the old `ux-light-rows`,
+    so it needs main merged in). It touches the API files
+    (`ItemEndpoints.cs`, `Requests.cs`, `Write.cs`), which the brief
+    said to keep unchanged in meaning: check that first. Not built
+    or tested as it stands.
+  - Item editor in a panel: to follow Todoist's editor (a dialog
+    over the list with previous/next arrows, fields one line each;
+    DECISIONS.md 2026-12-05 "Settle UX calls by Todoist"). The
+    previous/next arrows may cover much of what Fuller Organize is
+    for: weigh that before resuming it.
+- Working mode from 2026-12-05: the owner no longer reviews PRs or
+  answers their choices, and merging does not need them. UX calls
+  are settled by Todoist's behaviour (`TODOIST-REFERENCE.md`; the
+  owner's Todoist session is signed in to in the built-in browser,
+  for reading only) and recorded in DECISIONS.md.
+- M3.5 "Item details edited in place", PR #26, merged on
+  2026-12-05 with a merge commit (5942b99) at the owner's request.
+  Before that, main (with #24) was merged into the branch (57b3aab):
+  the one conflict, in `App.razor`, kept both `<script>` lines.
+  At 57b3aab locally: Core 102, Web 918, browser 47 passed; CI
+  passed. Deployed: on 2026-12-05 `/healthz` answered version
+  0.1.119, commit 5942b99, and pages load both `ItemLive` and
+  `version-check.js`. The item page itself was not tried on the
+  deployed app. The CodeRabbit "AI-generated" marker in 7ea1293's message
+  stays in history (merge commit chosen). All M3.5 tasks are now
+  ticked; the acceptance criteria are the owner's to tick after
+  daily use, so M3.5 stays `in-progress`.
+  https://github.com/kpanko/nudge/pull/26
+  The item page is a static shell around an Interactive Server
+  island (`ItemLive`) that saves each field on its own (selects,
+  dates and checkbox on change; title on blur or Enter; notes on
+  blur), sending only the changed field, through `WebWrites`, with
+  one Undo bar entry per save. Saves, buttons and Undo wait in one
+  queue. Delete stays a posted form. The PR ticks the task in
+  MILESTONES.md, which leaves no open M3.5 task; the acceptance
+  criteria are still the owner's to tick after daily use.
+  Seven choices to confirm are in the PR and in DECISIONS.md
+  (2026-12-03), plus one known exception: changing the repeat Mode
+  sends the page's shown rule, so a stale page can put back a rule
+  changed elsewhere.
+  The posted-form tests of the page were ported to drive the same
+  edits; the PR has an old-to-new table. Both named M1 tests keep
+  their assertions word for word. An independent review found two
+  bugs (a button or Undo click during a save was dropped; a Mode
+  change after picking Custom was dropped) and four refusal tests
+  that no longer checked the page; all fixed in 99246d1, with a
+  browser test for each refusal. Locally 1057 of 1057 passed with
+  browser tests (Core 102, Web 913, UiTests 42).
+  CodeRabbit then left 10 comments and 5 follow-ups; all are fixed
+  (93ea44b, 7d276e4) and the threads answered. CodeRabbit's own
+  autofix pushed 7ea1293, merged in 9d16ce4; its commit message
+  carries a CodeRabbit "AI-generated" marker that only a force-push
+  or a squash merge removes: the owner's call when merging. 7d276e4
+  also runs every in-place write (inbox and next actions too) off
+  the circuit's thread, because SQLite blocks it and typing made
+  during a save was lost; an independent review found that safe
+  (each write and read opens its own scope). Locally at 9d16ce4:
+  Core 102, Web 917, browser 47 passed (one browser test needed a
+  rerun). Not tested: a failed fresh read before a repeat save.
+  Not verified: a phone, the deployed app.
+- M3.5 "Completion history", PR #25, merged on 2026-12-03 with a
+  merge commit (e58d47e) at the owner's request. CI passed on the PR
+  and CodeRabbit had no actionable comments. Deployed: on
+  2026-12-03 `/healthz` answered version 0.1.109, commit e58d47e,
+  so the `CompletionHistory` migration ran on the deployed
+  database and the app started. The app itself was not looked at.
+  https://github.com/kpanko/nudge/pull/25
+  Every `Item.Complete` appends a `Completion` row (item, occurrence
+  date, due date, completed at) in the same change; undo removes it
+  through the change log. Storage and tests only, no API or UI.
+  Core 102 and Web 909 tests passed locally (27 browser tests
+  skipped). An independent review found one bug
+  (a same-day completion after a reschedule was swallowed), fixed in
+  e1f5b25. Choices to confirm are listed in the PR and in
+  DECISIONS.md (2026-12-02), above all the extra same-day skip for
+  after-completion items. Not verified: the migration on a file
+  database or the deployed app.
+- PR #26: after the 2026-12-03 status update, fb1ddcc (a browser
+  test holds the reminder save while typing) was pushed and one
+  more CodeRabbit thread answered (a 500 ms wait kept, no test hook
+  in production code).
+- M3.5 "Quick add with date words", PR #23, merged on 2026-12-01
+  with a merge commit (160eef1) at the owner's request; CI passed at
+  9b81a39. Deployed (the 2026-12-03 deploy of e58d47e carries
+  it); not yet tried on the deployed app. https://github.com/kpanko/nudge/pull/23
+  It supersedes PR #19, closed unmerged on 2026-12-01 with a
+  comment pointing to #23: `CapturePhrase` and its tests are carried
+  over, `capture.js` is replaced by `CaptureBox.razor` and
+  `CaptureBox.razor.js`, used by the inbox (in place) and the
+  header's quick-add (still a posted form). Both CodeRabbit findings
+  on #19 are fixed and tested (see DECISIONS.md, 2026-12-01). An
+  independent review of ffcf263 found four more, all fixed in the
+  next commit: the page and server disagreed on some non-ASCII
+  input (U+0085, U+FEFF, the Kelvin sign); a refused web write
+  logged the change description, which can now name a title; a
+  dismissal held as a plain prefix ("every week" covered
+  "every weekday"); and a backspace in an IME composition or that
+  could not be cancelled was taken as a dismissal. CodeRabbit's one
+  comment on #23 (an "every weekday" capture at the weekend started
+  the series on a weekend day) is fixed in 9b81a39, answered and
+  resolved. The choices to confirm are under "Blockers / Open
+  Questions".
+  - One local run of Nudge.Web.Tests at 9b81a39 took 28 minutes
+    and had 2 failures (names not printed); the rerun passed all
+    901 in 5 minutes, and CI passed. Probably timeouts on a slow
+    machine, not confirmed.
+  - Not verified: a phone keyboard (Gboard and others, IME
+    composition), and the deployed app.
+- M3.5, PR #20 merged (c79743d) on 2026-12-01 and deployed with
+  PR #21: on 2026-12-01 `/healthz` on the deployed app answered
+  version 0.1.100, commit 0ef0eac (CI run 100). The in-place lists
+  themselves were not looked at on the deployed app. Next the owner uses the
+  inbox and next actions for a few days and reports what feels
+  wrong; that decides the rest of M3.5. The M3.5 acceptance
+  criteria are left for the owner to tick after that use.
+  - Not verified: a real phone, the deployed app behind Fly's proxy
+    (long-polling fallback, what a deploy restart shows).
 - M1. All six tasks are on main: PR #6 was merged on 2026-11-15
   with a merge commit (359a633), which brought #2, #3, #4 and #5
   with it. M1 is `done` as of 2026-11-15: the owner approved the
@@ -19,13 +140,19 @@ left
   this file, in the six pull request descriptions, and in the
   DECISIONS.md entries of those three dates.
 - M2, the Kotlin alarm spike: built, PR #8 is open and not merged
-  (branch `m2-kotlin-alarm-spike`, four commits; CI passes at
-  the third, check it at the fourth, 017da13).
+  (branch `m2-kotlin-alarm-spike`). On 2026-11-22 main was merged
+  into it (b6a2b91). Only DECISIONS.md conflicted, and both sides
+  were kept. CI passes at b6a2b91 and the PR merges cleanly. The
+  release APK builds from it.
   https://github.com/kpanko/nudge/pull/8
-  CodeRabbit reviewed it and left three minor comments; all three
-  are fixed in 017da13 and answered on the pull request (see 67
-  and 68 under "Blockers / Open Questions"). The owner said on
-  2026-11-15 they will review the PR before it is merged.
+  CodeRabbit left three minor comments, fixed in 017da13 and
+  answered on the pull request (see 67 and 68 under "Blockers /
+  Open Questions"). One thread is still open: another app could
+  send `QUICKBOOT_POWERON` to the exported boot receiver, causing a
+  false boot log line and a restore. This was not tested. The owner
+  has to accept that for a throwaway spike or ask for a fix. The
+  owner said on 2026-11-15 they will review the PR before it is
+  merged; it has not been approved yet.
   The first M2 task is ticked in MILESTONES.md on that branch, not
   on main yet. The second task is the owner's: sideload the APK
   and run the checklist in `spikes/AlarmSpikeKotlin/README.md` on
@@ -43,15 +170,18 @@ left
   https://github.com/kpanko/nudge/pull/9
   https://github.com/kpanko/nudge/pull/10
   https://github.com/kpanko/nudge/pull/11
-  The merge to main starts the gated deploy job. In MILESTONES.md
-  M3 is `in-progress` with every task and every criterion ticked
-  except "Sign in with Google; any other account is rejected".
-  The owner's sign-in reached the signed-in page on the deployed
-  app; refusing another account is still to be tried (see "Must be
-  done by hand"). Choices 69 to 102
+  The owner approved the deploy. M3 is `done` as of 2026-11-22: on
+  the deployed app the owner signed in with Google, then set
+  `Nudge__Owner__Email` to another address and was refused, then
+  restored it and signed in again. No second Google account was
+  used. Choices 69 to 102
   under "Blockers / Open Questions" and the DECISIONS.md entries of
   2026-11-16 explain the design; each pull request description has
   what was checked and its review comments.
+- PR #12, "Add a verify skill that drives the real app", is open
+  and was not tracked here before 2026-11-24. Not looked at in that
+  session.
+  https://github.com/kpanko/nudge/pull/12
 - Before the Kotlin spike: on 2026-11-15
   the owner decided the Android app will be Kotlin, offline-first
   (see DECISIONS.md under that date), so the spike was
@@ -63,12 +193,10 @@ left
   https://github.com/kpanko/nudge/pull/7
 
 ### The deploy
-The merge to main started a deploy that waits for approval of the
-`production` environment. Startup then applies the five migrations
-to the production database at `/data/nudge.db`, which is empty so
-far. An older run on main, from 2026-11-13, is also waiting for
-approval; it is for the commit before the merge, so do not
-approve it.
+Since 2026-12-01 every push to main that changes more than Markdown
+deploys as soon as its tests pass: the owner turned off the
+approval of the `production` environment. Startup applies any
+pending migrations to the production database at `/data/nudge.db`.
 
 ### Must be done by hand
 - Done on 2026-11-15: the owner's time zone is staged as a Fly
@@ -115,7 +243,8 @@ approve it.
   stops one at once. Names are never reused, revoked ones included.
 - If only #5 is deployed, before #6, the API is open to anyone who
   can reach the app. Do not put real data in before #6 is deployed.
-- M3 sign-in. Until these are done the web UI stays locked ("Sign-in
+- M3 sign-in: all done on 2026-11-22; kept for a rebuild. Until
+  these are done the web UI stays locked ("Sign-in
   is not configured") and the API is unaffected:
   1. In Google Cloud Console, create an OAuth client of type "Web
      application" with the authorized redirect URI
@@ -135,13 +264,158 @@ approve it.
   3. Nothing to set for the Data Protection keys:
      `Nudge__DataProtection__KeysPath = "/data/keys"` is in the
      `[env]` section of `fly.toml` in #9.
-  4. Approve the deploy of the merge to main (0b0e78c or later).
+  4. Approve the deploy.
   5. Sign in at https://nudge-gtd.fly.dev/ with the owner's
-     account, try another Google account and see it refused, then
-     tick "Sign in with Google; any other account is rejected" in
-     MILESTONES.md and mark M3 `done`.
+     account, and check that another account is refused.
 
 ## Recently Completed
+- UX polish from #28, merged on 2026-12-05/06 with merge commits,
+  each after CI passed and its CodeRabbit thread was resolved:
+  #30 plain Undo and Changes text (e6145cf), #31 lighter rows and
+  the quick date menu (47b9e56), #32 Today view (e9da69a; focus now
+  follows a row that moves group), #29 date words at the end
+  (438d40a; "next friday", numbers kept in the title, only the end
+  read when both ends have date words). #33 (fdf1bc8) put LF line
+  endings back in DECISIONS.md and SmokeTests.cs after the #30/#31
+  merges saved them with CRLF. Each merge to main deploys:
+  `/healthz` answered 0.1.136 at e9da69a after #32. Not verified:
+  the pages on the deployed app, a real phone, browsers other than
+  Chromium, dark mode.
+- Reminder form fix, PR #27, merged on 2026-12-05 with a merge
+  commit (9d587db) at the owner's request, after CI passed and
+  CodeRabbit (triggered by the owner) had no comments.
+  Deployed: on 2026-12-05 `/healthz` answered version 0.1.122,
+  commit 9d587db. The page itself was not tried on the deployed app.
+  https://github.com/kpanko/nudge/pull/27
+  The owner, on the phone, typed minutes while When showed a
+  preset and was refused ("Choose Custom to use the minutes you
+  typed"), which read as the app failing. Typing in the minutes
+  field now picks Custom. New preset "30 minutes before the due
+  time". The presets from the due time (at, 15, 30, 60 minutes, 1
+  day before) show only when the item has a due time; an item with
+  a date but no time now gets a hint saying so (the owner's item
+  had no time, so they did not see them). Choosing a preset after
+  typing still refuses; see DECISIONS.md 2026-12-05. Locally:
+  Core 102, Web 920, browser 48 passed. Not tried on a phone.
+  Open for the owner: show the minutes field only under Custom
+  instead of the "Custom minutes" disclosure.
+  The same PR added a rule to the project CLAUDE.md: text written
+  to GitHub is not hard-wrapped.
+- PR #24 ("Tell the owner when a newer build is running"), merged
+  on 2026-12-05 with a merge commit (7883999) at the owner's
+  request, after a review that day; no new commits pushed.
+  CI on 7883999: tests and the deploy job passed. On 2026-12-05
+  `/healthz` answered version 0.1.117, commit 7883999, and the
+  signed-out page carried the hidden notice with that version. The
+  notice was not seen shown on the deployed app.
+  https://github.com/kpanko/nudge/pull/24
+  A hidden, `data-permanent` bar (`UpdateNotice.razor`) holds the
+  version and commit the page loaded with; `version-check.js` asks
+  `/healthz` when the tab becomes visible and every 5 minutes while
+  visible (10 s abort), and shows "A newer version of Nudge is
+  running." with Reload when they differ. Web only, no server change.
+  Checked on 2026-12-05, on the PR merged with today's main (it is 7
+  commits behind; merges cleanly): build clean, AppVersionTests 9/9;
+  in Chromium against a local run, with `/healthz` faked: hidden for
+  the same build, shown for another, Reload clears it, and a
+  stalled request blocks checks only until the 10 s abort. CI passed
+  at b29eac9. Full test suite not run on the merge.
+  Notes for the owner:
+  - CodeRabbit's one finding (a stalled request stopped all later
+    checks) is fixed in b29eac9, but the thread was never answered
+    or resolved.
+  - It conflicts with PR #26 in `App.razor` only: both add a
+    `<script>` line; keep both.
+  - The bar sits where the reconnect bar does; if both show they
+    overlap. After a deploy the circuit drops anyway, so pages that
+    update in place usually show "Could not reconnect" first.
+  - The PR body ends with CodeRabbit's release-notes block.
+- Quick add with date words, PR #23, merged on 2026-12-01 (160eef1);
+  PR #19 closed unmerged in its favour. See "In Progress".
+- Project allow rules in `.claude/settings.json` (32fad07, pushed
+  straight to main on 2026-12-01 at the owner's request): sessions
+  may run `git push` and `gh pr create`, `gh pr comment` and
+  `gh pr close` without asking. Merging still needs the owner.
+- Version stamp, PR #21 "Show the app's version in the corner of
+  the web UI", merged on 2026-12-01 (fadddab) at the owner's request.
+  https://github.com/kpanko/nudge/pull/21
+  - Every web UI page shows "v0.1.<CI run> · <commit>" in the bottom
+    right corner (full commit on hover); `/healthz` returns `version`
+    and `commit`. The deploy job passes `github.run_number` and
+    `github.sha` to the Docker build. Design in DECISIONS.md,
+    2026-11-30.
+  - CodeRabbit's one comment (the hover tooltip could not show
+    because of `pointer-events: none`) was fixed in e001185 and
+    answered on the pull request. CI passed at e001185.
+  - Not verified: the Docker image built with the new build args,
+    the deployed app, a phone screen. The first deploy from main
+    after fadddab is the first to carry it; check it with
+    `curl https://nudge-gtd.fly.dev/healthz`, which should show
+    that deploy run's number and the deployed commit.
+- M3.5 first pull request, PR #20 "M3.5: inbox and next actions
+  update in place" (2026-11-29 to 2026-12-01, merged by the owner).
+  https://github.com/kpanko/nudge/pull/20
+  - Blazor Interactive Server islands (`InboxLive`,
+    `NextActionsLive`) inside the static pages: capture, complete and
+    organize with no page load, an Undo bar, a reconnect bar. Writes
+    stay in `WebWrites`; in a circuit the owner is re-checked on every
+    write with the cookie's rule (`OwnerAuthentication.StillAllowed`)
+    and the idempotency key is kept with the API write's own
+    fingerprint. `/_blazor` needs the owner. Design in DECISIONS.md,
+    2026-11-29 "How the inbox and next actions update in place".
+  - After a write the list's buttons ignore clicks for 1 s from when
+    the list is drawn again (double-click guard). The owner confirmed
+    on 2026-12-01 this choice, and that a sign-out in another tab
+    does not reach an open inbox tab, and that the list is briefly
+    blank when the circuit connects.
+  - Tests: 931 locally (97 core, 811 web, 23 browser). HTTP tests
+    that posted the inbox or next actions forms now post the same
+    forms on static pages; `InPlaceWriteTests` and the browser
+    `InPlaceTests` replace the rest, including the first named M1
+    regression test in place. CI failed once (a browser test acted
+    before the page went live; fixed with the `data-live` marker)
+    and passed at 7d518b9.
+  - Reviews: an Opus first review (two double-click bugs and four
+    smaller points, fixed) and CodeRabbit, triggered by hand (four
+    minor comments, fixed in e091f2c and 7d518b9, answered and
+    resolved). The GitHub tool appended a "Generated by Claude Code"
+    footer to those replies, against the no-attribution rule; the
+    owner may delete it by hand.
+- Web UI design review (2026-11-29). The owner had not used the web
+  UI. The session ran the app locally on invented data through the
+  browser tests' fake Google (a scratch test, not committed) and
+  screenshotted every page at desktop and phone width. Observations
+  shared with the owner: the inbox leads with Complete rather than
+  processing; no Today or upcoming view; the item page is seven
+  separate forms; date fields follow the browser locale (mm/dd/yyyy)
+  while labels read "Wed 2 Dec"; Missed and Changes sit in the main
+  nav; at phone width the nav scrolls off screen and chips wrap
+  into tall boxes. Outcome: the owner chose an interactive web UI
+  (DECISIONS.md 2026-11-29, milestone M3.5) and will refine features
+  from daily use.
+- Web UI improvements (2026-11-23 and 2026-11-24): six stacked pull
+  requests, #13 to #18, merged on 2026-11-24 by merging #18 with a
+  merge commit (a158067), and deployed with the owner's approval.
+  #13 phone layout and visual style; #14 notice and Undo stay in
+  view; #15 per-row Organize in the inbox; #16 plain-language
+  dates, repeats and reminders; #17 capture from every page; #18
+  Google's account picker on "sign in again".
+  https://github.com/kpanko/nudge/pull/18
+  - Before merging, all seven CodeRabbit threads (on #13, #14, #16
+    and #17) were fixed on the branch where each started and merged
+    forward, each reproduced first by a test: the phone changes
+    table keeps its column names for screen readers (91bd5bd);
+    project chip links are 44 px high on phones (91bd5bd); the
+    scroll padding covers the tallest notice and the notice text
+    takes keyboard focus for Safari (04e9795); a capture sent twice
+    from a deleted page lands on the inbox both times (be63d43).
+    The threads were not answered or resolved on GitHub.
+  - 910 tests passed locally on #18, browser tests included; CI
+    passed on every branch and on the merge.
+  - The owner confirmed on 2026-11-24 that sign-in works on the
+    deployed app, account picker included. The owner does not want
+    the layout tried on a real phone; only Chromium emulation, no
+    Safari, Firefox or screen reader, was used.
 - Kotlin alarm spike (PR #8, open), the first task of M2.
   `spikes/AlarmSpikeKotlin` is a standalone Gradle project, outside
   `Nudge.sln`, that CI never builds: Kotlin, platform APIs only (no
@@ -208,28 +482,69 @@ approve it.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-1. Confirm the two choices in the CodeRabbit fixes (see
-   "Blockers / Open Questions"); both can still be changed by a
-   new commit on main.
-2. Rehearse a restore from the Litestream backup. It needs the
-   owner's Fly and Tigris credentials, and is best done before the
-   Todoist import (M4) puts real data in.
-3. Keep the `planning-agent` token for the MCP server (M6);
-   nothing reads it until then.
-4. M2: review and merge PR #8 (merging starts the gated deploy
+00. UX polish (#28): decide whether Fuller Organize is still
+   needed given the planned editor's previous/next arrows; then
+   resume it from its WIP commit or drop it, and build the item
+   editor in a panel. Then plan batch 3 of #28 (navigation with
+   live Inbox and Today counts, project pages, search, shortcuts)
+   as tasks.
+0. Confirm #26's choices (DECISIONS.md, 2026-12-03) and #25's
+   (DECISIONS.md, 2026-12-02); both are merged and deployed, so
+   changes go in a new PR. The completion history could later back
+   undo-last-completion and simple stats (not yet tasks).
+0b. M3.5: PR #20 and PR #21 (the version stamp) are deployed; the
+   owner starts using the inbox and next actions; after a few days
+   decide whether the Todoist import (M4) comes next, or the next
+   M3.5 task (item details edited in place). Approve the deploy of
+   PR #23 (quick add with date words), try it on a phone keyboard,
+   and confirm its choices (see "Blockers / Open Questions"). Moving
+   the header's quick-add to an interactive island is a possible
+   later task.
+1. M2 (on hold until the web UI is settled): review and merge PR #8 (merging starts the gated deploy
    job, though nothing in the server changed), then sideload the
    APK and run the checklist on the phone, filling in the results
    table in the spike's README. When the three open M2 criteria
    pass, tick them and the second task, and mark M2 `done`.
-5. M3, the web UI: approve the deploy of main (see "In Progress").
-   Its components are the web UI's own; there is no shared
-   component library. It builds on the M1 design in #2 to #6, which
-   the owner has not reviewed yet, and it changed M1 code:
+2. M4, the Todoist import. M3 builds on the M1 design in #2 to #6,
+   which the owner has not reviewed yet, and it changed M1 code:
    `WriteRunner` is split into a core and the API's adapter (#10).
-   Then do the M3 steps under "Must be done by hand" and tick the
-   sign-in criterion.
+3. Look at PR #12 (verify skill), which no session has tracked.
+4. Confirm the two choices in the CodeRabbit fixes of 2026-11-15
+   (see "Blockers / Open Questions"); both can still be changed by
+   a new commit on main.
+5. Keep the `planning-agent` token for the MCP server (M6);
+   nothing reads it until then.
 
 ## Blockers / Open Questions
+- PR #19 review findings (2026-11-29), and how PR #23 (merged)
+  answers them: (a) the highlight and the
+  saved item disagreed on a line ending in spaces: fixed, one
+  pattern decides both, with a table test; (b) a refused capture
+  could lose the dismissal: fixed, kept through a refusal in the
+  inbox and the header, with a form test and a browser test; (c)
+  "Monday meeting notes" saved as "meeting notes" due Monday with
+  only "Create item" shown: the change now reads "Create item
+  'meeting notes', due Mon 7 Dec"; (d) a weekday name means today
+  when it is that day: kept, the owner's choice; (e) never tried
+  on a phone keyboard: still not.
+- Choices in PR #23 (merged) for the owner to confirm
+  (2026-12-01; see DECISIONS.md):
+  - The highlight is drawn by a script beside a shared
+    `CaptureBox` component, and the dismissed words are held by the
+    page's component (in place) or the posted hidden field.
+  - The header's quick-add stays a posted form, not an interactive
+    island with its own Undo bar as approved: about 25 form tests
+    and the replay middleware are built on it. Moving it is its own
+    task.
+  - Date words with no title after them yet are marked as pending
+    (dotted underline) and can be dismissed then; they are read as
+    a date only once a title follows.
+  - The change log names the title of a capture with date words
+    ("Create item 'meeting notes', due Mon 7 Dec"); other captures
+    are still "Create item".
+  - The screen-reader hint ("Date: friday. Backspace to keep it as
+    text.") is kept.
+  - A weekday name means today when today is that day (kept).
 - No blockers.
 - Decided on 2026-11-15: the owner chose a merge commit for #6,
   so commit 11a1267, which wrote the APK's full path on the dev
@@ -593,6 +908,39 @@ approve it.
 - The open questions in VISION.md are unchanged.
 
 ## Key Context
+- The GitHub connection in cloud sessions appends a "Generated by
+  Claude Code" footer to every PR body and comment, again on each
+  edit; it cannot be removed from the session. The owner removes it
+  by hand on GitHub.
+- Since 2026-12-05 the cloud environment allows
+  `nudge-gtd.fly.dev`, so a session can check `/healthz` on the
+  deployed app after a merge. Environment-change approval cards
+  cannot be approved from the phone app; the owner adds hosts in the
+  environment's settings, or approves from the browser or desktop.
+- GitHub from cloud sessions (since 2026-11-30): the built-in GitHub
+  MCP tools are retired; use `gh api` (REST only, no `gh pr` or
+  GraphQL). Review threads are under
+  `repos/kpanko/nudge/pulls/{n}/ccr/`.
+- A push to main or a pull request that changes only Markdown
+  files starts no CI run (`paths-ignore: '**.md'` in ci.yml), so doc
+  updates neither test nor deploy. Any other push to main tests and
+  then deploys at once.
+- Browser tests run in cloud sessions too: `NUDGE_PLAYWRIGHT=1
+  dotnet test` finds the pre-installed Chromium. Tests that act on
+  the inbox or next actions must wait for `BrowserHost
+  .WaitUntilLiveAsync` (the `data-live` marker): Blazor draws those
+  lists again when the circuit connects.
+- Fable is no longer available; reviews use Opus agents and design
+  calls go to the owner.
+- Cloud sessions are told to push only to their own `claude/...`
+  branch unless the owner says otherwise. On 2026-11-24 the owner
+  said to push review fixes to the pull request branches themselves.
+- Deploys no longer wait for approval (turned off by the owner on
+  2026-12-01; `production` is the only environment). A merge to
+  main is a deploy: merge only what may go live.
+- To see what is deployed: the corner of any web UI page, or
+  `curl https://nudge-gtd.fly.dev/healthz` (`version` is
+  0.1.<CI run number>, `commit` the deployed commit).
 - What was and was not checked:
   - For the web UI (PRs #9, #10 and #11), on 2026-11-16:
     - `dotnet build` (warnings are errors) and `dotnet test` pass:
@@ -632,11 +980,14 @@ approve it.
       test saves its failure artifacts can still replace the test's
       own failure, which is not worth more code in a diagnostics
       path (listed under known limits in #11).
-    - Not checked: real Google sign-in end to end; the Docker image
-      and the Fly deploy with these changes (forwarded headers, the
-      keys in `/data/keys`); browsers other than Chromium; the UI
-      on a phone. M3 builds on the M1 design the owner has not
-      reviewed, and the `WriteRunner` split changed M1 code.
+    - Checked on the deployed app on 2026-11-22: real Google
+      sign-in, and refusal when the signed-in account is not the
+      configured owner.
+    - Not checked: a cookie surviving a restart (the keys in
+      `/data/keys`); browsers other than Chromium, as automated
+      tests; the UI on a phone. M3 builds on the M1 design the
+      owner has not reviewed, and the `WriteRunner` split changed
+      M1 code.
     - Known limits: `dotnet run` on the `http` launch profile shows
       a 500 on every page, because antiforgery cookies are Secure
       only; use the `https` profile. Signing out only deletes the
@@ -905,8 +1256,29 @@ approve it.
 - MAUI and Android workloads are installed for .NET 9; the .NET 10
   workloads have not been checked.
 - `dotnet workload list` hangs on this machine; avoid it.
-- Pushes to main deploy after approval of the `production`
-  environment in GitHub Actions. The local
+- Pushes to main deploy from GitHub Actions once the tests pass
+  (no approval since 2026-12-01). The local
   flyctl is old and failed to allocate IPs on first deploy; they
   were allocated by hand.
-- A restore from backup has not been rehearsed yet.
+- Backup restore, rehearsed on the production machine on
+  2026-11-22, into a temporary folder that was then deleted; the
+  live database was not written to:
+
+  ```sh
+  litestream restore -o /tmp/rr/nudge.db /data/nudge.db
+  ConnectionStrings__Nudge=Filename=/tmp/rr/nudge.db \
+    dotnet /app/Nudge.Web.dll token list
+  ```
+
+  Run them in `flyctl ssh console --app nudge-gtd` after
+  `mkdir /tmp/rr`, and `rm -rf /tmp/rr` afterwards.
+  - Checked: the snapshot and WAL files were applied; the copy is
+    163,840 bytes, as is the live main file; the app opened it,
+    found no pending migration, and listed the `planning-agent`
+    token. Replication lag was about 0.5 s, and the replica's last
+    write matched the live WAL's time (02:11 UTC).
+  - Not checked: a marker row written just before the restore; a
+    full SQLite integrity check; a real recovery, where `run.sh`
+    restores by itself onto a new empty volume.
+  - The Data Protection keys in `/data/keys` are not in the backup,
+    so a real recovery signs the owner out.
