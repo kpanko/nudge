@@ -324,6 +324,12 @@ nv_seed() {
         _nv_record FAIL "seed: target is this run's scratch app" ok refused
         return 1
     fi
+    _nv_seed_run
+}
+
+# The seed itself, once the caller has proved where it writes: nv_seed
+# for a launched run, nv_look_seed for the look-around host.
+_nv_seed_run() {
     NV_SEED_TODAY=$(_nv_zone_today)
     if ! [[ $NV_SEED_TODAY =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
         _nv_record FAIL "seed: today in $NV_TIME_ZONE" a-date \
@@ -393,4 +399,58 @@ nv_seed() {
     NV_SEED_DONE_DAY=$NV_SEED_TODAY
     printf 'verify: seeded %s writes for %s (%s)\n' \
         "$NV_SEED_WRITES" "$NV_SEED_TODAY" "$NV_TIME_ZONE"
+}
+
+# --- Look-around ------------------------------------------------------
+
+# nv_look_seed: the same data, for the look-around host that
+# `dotnet run --project tests/Nudge.Web.UiTests` starts (the browser
+# tests' host, with its fake Google). That program runs look.sh, which
+# calls this, with NUDGE_LOOK_BASE (the host's plain HTTP address on
+# 127.0.0.1), NUDGE_LOOK_DIR (its folder: scratch/nudge.db is its
+# database, evidence/ is for this), NUDGE_LOOK_TIME_ZONE (its zone),
+# and NUDGE_LOOK_TOKEN and NUDGE_LOOK_TOKEN_NAME (a token it made in
+# that database). Before any write it proves, as the doctor does, that
+# the server reads that database: the token exists only there.
+nv_look_seed() {
+    local dir=${NUDGE_LOOK_DIR-}
+    NV_BASE=${NUDGE_LOOK_BASE-}
+    NV_TOKEN=${NUDGE_LOOK_TOKEN-}
+    NV_TOKEN_NAME=${NUDGE_LOOK_TOKEN_NAME-}
+    NV_TIME_ZONE=${NUDGE_LOOK_TIME_ZONE-}
+    unset NUDGE_LOOK_TOKEN
+    if ! [[ $NV_BASE =~ ^http://127\.0\.0\.1:[0-9]+$ ]] \
+        || [ -z "$NV_TOKEN" ] || [ -z "$NV_TOKEN_NAME" ] \
+        || [ -z "$NV_TIME_ZONE" ] || [ -z "$dir" ]; then
+        _nv_die "look: run by the look-around host, not by hand"
+        return 1
+    fi
+    [ "$NV_OS" = windows ] && dir=$(cygpath -u "$dir")
+    NV_SCRATCH=$dir/scratch
+    NV_EVIDENCE=$dir/evidence
+    NV_STEP=0
+    NV_RECORD_FAILED=0
+    if [ ! -f "$NV_SCRATCH/nudge.db" ] || ! mkdir "$NV_EVIDENCE"; then
+        _nv_die "look: no database, or the evidence folder exists"
+        return 1
+    fi
+    : > "$NV_EVIDENCE/results.tsv"
+    _nv_find_python || return 1
+
+    nv_sql look-application-id "PRAGMA application_id"
+    nv_expect "look: the host's file is a Nudge database" \
+        1314210887 "$NV_ROWS"
+    nv_sql look-token-row \
+        "SELECT count(*) FROM ApiTokens WHERE Name = ?" "$NV_TOKEN_NAME"
+    nv_expect "look: the host's database holds its token" 1 "$NV_ROWS"
+    NV_ANON=1 nv_api look-no-token GET /api/contexts
+    nv_expect "look: API refuses a request with no token" 401 "$NV_STATUS"
+    nv_api look-with-token GET /api/contexts
+    nv_expect "look: server accepts the host's token" 200 "$NV_STATUS"
+    if grep -q '^FAIL' "$NV_EVIDENCE/results.tsv" \
+        || [ "$NV_RECORD_FAILED" = 1 ]; then
+        _nv_die "look: the host is not the one that made the token"
+        return 1
+    fi
+    _nv_seed_run
 }

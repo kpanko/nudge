@@ -42,13 +42,32 @@ internal sealed class BrowserHost : IAsyncDisposable
 
     private readonly WebApplicationFactory<Program> _app;
     private readonly X509Certificate2 _certificate = Certificate();
+    private readonly LookSettings? _look;
 
-    private BrowserHost(FixedClock? clock)
+    /// <param name="look">Set for the look-around host (see
+    /// <see cref="LookAround"/>), null for a test.</param>
+    private BrowserHost(FixedClock? clock, LookSettings? look)
     {
-        Factory = new NudgeWebFactory { Clock = clock };
+        _look = look;
+        Factory = look is null
+            ? new NudgeWebFactory { Clock = clock }
+            : new NudgeWebFactory
+            {
+                Clock = clock,
+                DatabasePath = look.DatabasePath,
+            };
         _app = Factory.WithWebHostBuilder(
             builder =>
             {
+                if (look is not null)
+                {
+                    builder.UseSetting(OwnerTimeZone.Setting, look.TimeZone);
+                    // Its console is for the address and the seed.
+                    builder.ConfigureLogging(
+                        logging => logging.AddFilter(
+                            level => level >= LogLevel.Warning));
+                }
+
                 builder.UseSetting(
                     OwnerSignIn.ClientIdSetting,
                     FakeGoogle.ClientId);
@@ -82,13 +101,28 @@ internal sealed class BrowserHost : IAsyncDisposable
             options => options.Listen(
                 IPAddress.Loopback,
                 0,
-                listen => listen.UseHttps(_certificate)));
+                listen =>
+                {
+                    if (look is null)
+                    {
+                        listen.UseHttps(_certificate);
+                    }
+                }));
     }
+
+    /// <summary>What the look-around host differs in: where its
+    /// database is, the owner's time zone, and plain HTTP behind a
+    /// stand-in for Fly's proxy (see <see cref="SignInPage"/>), so
+    /// that a browser that cannot be told to accept a certificate
+    /// made for the run can still sign in.</summary>
+    public sealed record LookSettings(string DatabasePath, string TimeZone);
 
     /// <summary>Where the browser reaches the app: HTTPS, as in
     /// production, with a certificate made for the run that the
     /// browser is told to accept. (Over plain HTTP the app's
     /// antiforgery, set to Secure cookies only, refuses to work.)
+    /// The look-around host's is plain HTTP, which the app takes for
+    /// HTTPS as it does behind Fly's proxy.
     /// </summary>
     public string BaseAddress { get; private set; } = "";
 
@@ -128,7 +162,22 @@ internal sealed class BrowserHost : IAsyncDisposable
     public static async Task<BrowserHost> StartAsync(
         FixedClock? clock = null)
     {
-        var host = new BrowserHost(clock);
+        var host = Start(clock, null);
+        await host.SeedAsync();
+        return host;
+    }
+
+    /// <summary>The look-around host: on an empty database, for the
+    /// verify skill's seed to fill, with a plain HTTP address too.
+    /// </summary>
+    public static BrowserHost StartEmpty(LookSettings look)
+    {
+        return Start(null, look);
+    }
+
+    private static BrowserHost Start(FixedClock? clock, LookSettings? look)
+    {
+        var host = new BrowserHost(clock, look);
         host._app.StartServer();
         host.BaseAddress = host._app.Services
             .GetRequiredService<IServer>()
@@ -137,7 +186,6 @@ internal sealed class BrowserHost : IAsyncDisposable
             .Addresses
             .Single()
             .TrimEnd('/');
-        await host.SeedAsync();
         return host;
     }
 
@@ -151,7 +199,17 @@ internal sealed class BrowserHost : IAsyncDisposable
             true,
             OwnerSubject,
             query["nonce"].ToString());
-        var action = WebUtility.HtmlEncode(query["redirect_uri"].ToString());
+        var redirect = query["redirect_uri"].ToString();
+        if (_look is not null && redirect.StartsWith(
+                "https://",
+                StringComparison.Ordinal))
+        {
+            // The app built it from the scheme the stand-in proxy
+            // claimed; the browser reaches it over plain HTTP.
+            redirect = "http://" + redirect["https://".Length..];
+        }
+
+        var action = WebUtility.HtmlEncode(redirect);
         var state = WebUtility.HtmlEncode(query["state"].ToString());
         http.Response.ContentType = "text/html; charset=utf-8";
         await http.Response.WriteAsync(
@@ -175,7 +233,9 @@ internal sealed class BrowserHost : IAsyncDisposable
         _certificate.Dispose();
     }
 
-    /// <summary>Puts the fake Google's page in front of the app.
+    /// <summary>Puts the fake Google's page in front of the app; on
+    /// the look-around host, also a stand-in for Fly's proxy, which
+    /// ends TLS and tells the app the request came in over HTTPS.
     /// </summary>
     private sealed class SignInPage(BrowserHost host) : IStartupFilter
     {
@@ -184,11 +244,42 @@ internal sealed class BrowserHost : IAsyncDisposable
         {
             return app =>
             {
+                if (host._look is not null)
+                {
+                    app.Use(
+                        (http, proceed) =>
+                        {
+                            http.Request.Headers["X-Forwarded-Proto"] =
+                                "https";
+                            http.Response.OnStarting(
+                                () =>
+                                {
+                                    PlainRedirect(http);
+                                    return Task.CompletedTask;
+                                });
+                            return proceed(http);
+                        });
+                }
+
                 app.Map(
                     SignInPagePath,
                     page => page.Run(host.SignInPageAsync));
                 next(app);
             };
+        }
+
+        /// <summary>A redirect the app made absolute, with the scheme
+        /// the stand-in proxy claimed, sent back to plain HTTP, as a
+        /// proxy that ends TLS rewrites it.</summary>
+        private static void PlainRedirect(HttpContext http)
+        {
+            var secure = $"https://{http.Request.Host}";
+            var location = http.Response.Headers.Location.ToString();
+            if (location.StartsWith(secure, StringComparison.Ordinal))
+            {
+                http.Response.Headers.Location =
+                    $"http://{http.Request.Host}{location[secure.Length..]}";
+            }
         }
     }
 

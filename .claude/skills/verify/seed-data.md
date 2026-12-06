@@ -3,7 +3,9 @@
 What `nv_seed` ([seed.sh](seed.sh)) writes, all invented. Days are
 counted from the owner's today in the app's zone, `$NV_SEED_TODAY`
 (T below); `_nv_day N` gives T+N. Each item's id is in the variable
-named, for journeys to act on.
+named, for journeys to act on. The look-around host (SKILL.md,
+"Looking around") is filled with the same data, by the same code,
+in the machine's zone instead of the skill's.
 
 ## Contexts and projects
 

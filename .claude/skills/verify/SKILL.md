@@ -116,6 +116,49 @@ every item, its `NV_SEED_*` id variable, and where it shows.
 A refusal or a failed write is a FAIL, and the launch line stops the
 run. Its requests are in the evidence like any other.
 
+## Looking around
+
+To see the seeded data in the signed-in pages, by hand or in a UX
+walkthrough, start the look-around host from the repository root, in
+PowerShell or bash (Windows needs Git for Windows installed):
+
+```powershell
+dotnet run --project tests/Nudge.Web.UiTests
+```
+
+It builds, starts the browser tests' host (`BrowserHost`, the real app
+with a fake Google) on an empty database in the temporary folder, runs
+this skill's seed against it through the API (`look.sh`, which calls
+`nv_look_seed`), prints the address, such as `http://127.0.0.1:54054/`,
+and stays up until Ctrl+C or until the stop file it names exists. Open
+the address and you are signed in as `owner@example.test`; the
+Today view shows the seed's Overdue, Today and Next seven days rows.
+Stopping deletes the database and its folder.
+
+- **Not the launched app, and not evidence.** It is the test host, on
+  the same invented data: the real sign-in is not involved, and no
+  result of it counts as PASS. Use it to look and to try things out;
+  prove a change with the journeys and `nv_ui_smoke`.
+- **Plain HTTP on 127.0.0.1**, with a stand-in for Fly's proxy in
+  front of the app: it adds `X-Forwarded-Proto: https`, as Fly does,
+  and turns the app's absolute redirects back to `http`. So any
+  browser can open it, including the desktop app's built-in browser,
+  which refuses a certificate made for the run.
+- **Its zone is the machine's**, so its today is the owner's. The seed
+  counts from the same zone.
+- **For an agent:** run the command in the background, wait for the
+  line with the address, and stop it by creating the stop file it
+  prints. Killing `dotnet run` can leave the program running; if
+  that happens, stop the `dotnet` process whose command line names
+  `Nudge.Web.UiTests`.
+- The seed's guards are its own (`nv_look_seed`): a `127.0.0.1`
+  address, and, before any write, the database file it was given is a
+  Nudge database that holds the token the host made, which the server
+  accepts and a request without it does not. `nv_seed` is unchanged.
+- `NUDGE_BASH` overrides which bash runs the seed. On Windows the
+  program finds Git Bash itself and never uses the `bash.exe` that
+  starts WSL.
+
 ## Drive
 
 Start from the feature that the change touches:
@@ -242,6 +285,8 @@ Say these plainly in any report that touches them.
   off: run again. Journeys of their own use fixed dates in 2030,
   which must move to later years before 1 January 2030. DST
   and month-end behaviour are proven by the property tests, not here.
-- **The seeded data in a browser.** The browser tests use the test
-  host's own small data set, and the launched app's pages are locked,
-  so nothing here shows the seeded data in the signed-in pages.
+- **The seeded data in a browser, on the launched app.** The launched
+  app's pages are locked and the browser tests use the test host's own
+  small data set. To look at the seeded data signed in, use the
+  look-around host ("Looking around"), which is the test host and
+  proves nothing about the launched app.

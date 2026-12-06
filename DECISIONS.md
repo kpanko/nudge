@@ -2169,3 +2169,64 @@ through `NV_SEED_*` ids or make their own "Invented" items. A run
 that crosses midnight in the app's zone may see the seed one day
 off. The seeded data is not yet visible in the signed-in pages: that
 needs a sign-in path for a local instance, which is left for later.
+
+## 2026-12-06 Looking around the seeded data: a test-host program
+
+**Context:** The verify skill's seed (`nv_seed`, 29 invented items)
+fills the launched app, whose web pages are locked without a Google
+client, and the skill forbids a bypass. The browser tests sign in
+through a fake Google on the test host (`BrowserHost`), but with a
+data set of three items. The owner, and agents doing UX walkthroughs,
+need the signed-in pages on the seeded data without touching the
+live app.
+
+**Decision:**
+- `dotnet run --project tests/Nudge.Web.UiTests` starts the
+  look-around host (`LookAround.cs`, the browser-test project's
+  `Main`; `dotnet test` loads the project as a library, so the tests
+  are unaffected). It starts `BrowserHost` on an empty database in
+  the temporary folder, makes an API token there, runs the verify
+  skill's seed against it through the API (`look.sh` calls
+  `nv_look_seed`, which runs the same `_nv_seed_data` and checks as
+  `nv_seed`), prints the address and stays up until Ctrl+C or a stop
+  file. One definition of the data: bash, in `seed.sh`.
+- `nv_seed` is unchanged in what it accepts. Its body after the
+  guards moved to `_nv_seed_run`; `nv_look_seed` has guards of its
+  own: a `127.0.0.1` address, and before any write the given file is
+  a Nudge database holding the host's token, which the server
+  accepts while refusing a request without it.
+- Plain HTTP on 127.0.0.1, with a stand-in for Fly's proxy in front:
+  it sets `X-Forwarded-Proto: https`, which the app already reads
+  from any sender, and rewrites the app's absolute redirects back to
+  `http`, as a TLS-ending proxy does. The fake Google's form posts to
+  the `http` form of the redirect address. Secure and `__Host-`
+  cookies are kept on `http://127.0.0.1`, which browsers treat as a
+  secure context. The browser tests keep HTTPS with a certificate
+  made for the run.
+- The host's zone is the machine's (its IANA name), and the seed
+  counts from the same zone, so the look-around today is the owner's.
+- On Windows the program runs the seed in Git Bash, found under
+  Program Files, the user's Programs folder or beside `git.exe` on
+  the path, never the `bash.exe` that starts WSL; `NUDGE_BASH`
+  overrides.
+
+**Alternatives considered:** The launched app with the owner's own
+Google client and a localhost redirect registered: real sign-in, but
+it needs the owner's secret on disk and a change in Google's console,
+cannot be tested here and cannot be used by agents. An environment
+variable that turns a browser test into a long-running host: `dotnet
+test` shows a test's output only when it ends, so the address could
+not be printed. A separate console project: it would have to copy or
+link `BrowserHost` and its helpers and add Playwright. HTTPS with the
+run's certificate, as the tests use: the desktop app's built-in
+browser refuses it, and only a person can click past the warning,
+which rules out agent walkthroughs; trusting the ASP.NET development
+certificate needs a change on each machine. Seeding in C#: the data
+would be defined twice.
+
+**Consequences:** Agents can open the signed-in pages on the seeded
+data in the built-in browser with no clicks. It is the test host:
+nothing seen there is evidence about the launched app or the real
+sign-in, and SKILL.md says so. A change to the seed shows in both
+places. The look-around host trusts its own stand-in proxy only; the
+app's code is unchanged.

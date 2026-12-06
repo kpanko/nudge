@@ -19,7 +19,7 @@ public sealed class NudgeWebFactory : WebApplicationFactory<Program>
     /// <summary>The owner's time zone in tests.</summary>
     public const string TimeZone = "America/New_York";
 
-    public string DatabasePath { get; } = Path.Combine(
+    public string DatabasePath { get; init; } = Path.Combine(
         Path.GetTempPath(),
         $"nudge-test-{Guid.NewGuid():N}.db");
 
