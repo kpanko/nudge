@@ -120,7 +120,9 @@ run. Its requests are in the evidence like any other.
 
 To see the seeded data in the signed-in pages, by hand or in a UX
 walkthrough, start the look-around host from the repository root, in
-PowerShell or bash (Windows needs Git for Windows installed):
+PowerShell or bash. The seed needs bash, curl and a Python 3 with
+sqlite3, as the skill does; on Windows, Git for Windows and
+PowerShell 7 (`pwsh`, which gives the seed its today in the zone):
 
 ```powershell
 dotnet run --project tests/Nudge.Web.UiTests
@@ -141,9 +143,10 @@ Stopping deletes the database and its folder.
   prove a change with the journeys and `nv_ui_smoke`.
 - **Plain HTTP on 127.0.0.1**, with a stand-in for Fly's proxy in
   front of the app: it adds `X-Forwarded-Proto: https`, as Fly does,
-  and turns the app's absolute redirects back to `http`. So any
-  browser can open it, including the desktop app's built-in browser,
-  which refuses a certificate made for the run.
+  and turns the app's absolute redirects back to `http`. So Chromium
+  browsers can open it with no warning, including the desktop app's
+  built-in browser, which refuses a certificate made for the run.
+  (They keep Secure cookies on `http://127.0.0.1`; Safari does not.)
 - **Its zone is the machine's**, so its today is the owner's. The seed
   counts from the same zone.
 - **For an agent:** run the command in the background, wait for the
@@ -153,8 +156,10 @@ Stopping deletes the database and its folder.
   `Nudge.Web.UiTests`.
 - The seed's guards are its own (`nv_look_seed`): a `127.0.0.1`
   address, and, before any write, the database file it was given is a
-  Nudge database that holds the token the host made, which the server
-  accepts and a request without it does not. `nv_seed` is unchanged.
+  Nudge database with a token of the name it was given, and the server
+  accepts the random token the host made there and refuses a request
+  without one. `nv_seed` is unchanged. If the seed fails, the host
+  stops and keeps its folder, with the evidence, and says where.
 - `NUDGE_BASH` overrides which bash runs the seed. On Windows the
   program finds Git Bash itself and never uses the `bash.exe` that
   starts WSL.

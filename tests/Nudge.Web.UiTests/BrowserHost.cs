@@ -162,31 +162,41 @@ internal sealed class BrowserHost : IAsyncDisposable
     public static async Task<BrowserHost> StartAsync(
         FixedClock? clock = null)
     {
-        var host = Start(clock, null);
+        var host = await StartAsync(clock, null);
         await host.SeedAsync();
         return host;
     }
 
     /// <summary>The look-around host: on an empty database, for the
-    /// verify skill's seed to fill, with a plain HTTP address too.
+    /// verify skill's seed to fill; see <see cref="LookSettings"/>.
     /// </summary>
-    public static BrowserHost StartEmpty(LookSettings look)
+    public static Task<BrowserHost> StartEmptyAsync(LookSettings look)
     {
-        return Start(null, look);
+        return StartAsync(null, look);
     }
 
-    private static BrowserHost Start(FixedClock? clock, LookSettings? look)
+    private static async Task<BrowserHost> StartAsync(
+        FixedClock? clock,
+        LookSettings? look)
     {
         var host = new BrowserHost(clock, look);
-        host._app.StartServer();
-        host.BaseAddress = host._app.Services
-            .GetRequiredService<IServer>()
-            .Features
-            .Get<IServerAddressesFeature>()!
-            .Addresses
-            .Single()
-            .TrimEnd('/');
-        return host;
+        try
+        {
+            host._app.StartServer();
+            host.BaseAddress = host._app.Services
+                .GetRequiredService<IServer>()
+                .Features
+                .Get<IServerAddressesFeature>()!
+                .Addresses
+                .Single()
+                .TrimEnd('/');
+            return host;
+        }
+        catch
+        {
+            await host.DisposeAsync();
+            throw;
+        }
     }
 
     /// <summary>The fake Google's sign-in page: a form that posts

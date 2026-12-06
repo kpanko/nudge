@@ -51,22 +51,83 @@ internal static class LookAround
             return 1;
         }
 
+        // From the start, so that Ctrl+C while seeding still cleans
+        // up. Removed before the source is disposed: a second Ctrl+C
+        // while stopping must not find it gone.
+        using var stopped = new CancellationTokenSource();
+        ConsoleCancelEventHandler onCancel = (_, e) =>
+        {
+            e.Cancel = true;
+            Stop(stopped);
+        };
+        Console.CancelKeyPress += onCancel;
+        try
+        {
+            using var terminate = PosixSignalRegistration.Create(
+                PosixSignal.SIGTERM,
+                signal =>
+                {
+                    signal.Cancel = true;
+                    Stop(stopped);
+                });
+            return await RunAsync(repository, bash, stopped.Token);
+        }
+        finally
+        {
+            Console.CancelKeyPress -= onCancel;
+        }
+    }
+
+    private static void Stop(CancellationTokenSource stopped)
+    {
+        try
+        {
+            stopped.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already stopping.
+        }
+    }
+
+    private static async Task<int> RunAsync(
+        string repository,
+        string bash,
+        CancellationToken stopped)
+    {
         var folder = Path.Combine(
             Path.GetTempPath(),
             $"nudge-look-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(folder, "scratch"));
         var zone = OwnerZone();
+        var keep = false;
         try
         {
-            await using var host = BrowserHost.StartEmpty(
+            await using var host = await BrowserHost.StartEmptyAsync(
                 new BrowserHost.LookSettings(
                     Path.Combine(folder, "scratch", "nudge.db"),
                     zone));
             Console.WriteLine($"look: seeding the host ({zone})");
-            if (await SeedAsync(host, repository, bash, folder, zone) != 0)
+            var seeded = await SeedAsync(
+                host,
+                repository,
+                bash,
+                folder,
+                zone,
+                stopped);
+            if (seeded is null)
             {
+                Console.WriteLine("look: stopped while seeding");
+                return 1;
+            }
+
+            if (seeded != 0)
+            {
+                keep = true;
                 await Console.Error.WriteLineAsync(
-                    "look: the seed failed; stopping.");
+                    "look: the seed failed; stopping. What it sent and"
+                    + " got back is in "
+                    + Path.Combine(folder, "evidence"));
                 return 1;
             }
 
@@ -84,20 +145,24 @@ internal static class LookAround
                 To stop: press Ctrl+C, or create the file
                     {Path.Combine(folder, StopFile)}
                 """);
-            await UntilStoppedAsync(Path.Combine(folder, StopFile));
+            await UntilStoppedAsync(Path.Combine(folder, StopFile), stopped);
             Console.WriteLine("look: stopping");
             return 0;
         }
         finally
         {
             // After the host, which deletes its database, is gone.
-            try
+            if (!keep)
             {
-                Directory.Delete(folder, recursive: true);
-            }
-            catch (IOException)
-            {
-                // Still in use; the temporary folder gets cleaned.
+                try
+                {
+                    Directory.Delete(folder, recursive: true);
+                }
+                catch (Exception e) when (
+                    e is IOException or UnauthorizedAccessException)
+                {
+                    // Still in use; the temporary folder gets cleaned.
+                }
             }
         }
     }
@@ -105,12 +170,14 @@ internal static class LookAround
     /// <summary>Runs look.sh, which runs the verify skill's seed
     /// against the host through its API, with a token made for it.
     /// </summary>
-    private static async Task<int> SeedAsync(
+    /// <returns>Its exit code, or null if stopped first.</returns>
+    private static async Task<int?> SeedAsync(
         BrowserHost host,
         string repository,
         string bash,
         string folder,
-        string zone)
+        string zone,
+        CancellationToken stopped)
     {
         const string tokenName = "look-around";
         string token;
@@ -141,32 +208,30 @@ internal static class LookAround
         start.Environment["NUDGE_LOOK_TOKEN"] = token;
         using var seed = Process.Start(start)
             ?? throw new InvalidOperationException("bash did not start");
-        await seed.WaitForExitAsync();
-        return seed.ExitCode;
+        try
+        {
+            await seed.WaitForExitAsync(stopped);
+            return seed.ExitCode;
+        }
+        catch (OperationCanceledException)
+        {
+            seed.Kill(entireProcessTree: true);
+            await seed.WaitForExitAsync();
+            return null;
+        }
     }
 
     /// <summary>Until Ctrl+C, a termination signal or the stop file.
     /// </summary>
-    private static async Task UntilStoppedAsync(string stopFile)
+    private static async Task UntilStoppedAsync(
+        string stopFile,
+        CancellationToken stopped)
     {
-        using var stopped = new CancellationTokenSource();
-        Console.CancelKeyPress += (_, e) =>
-        {
-            e.Cancel = true;
-            stopped.Cancel();
-        };
-        using var terminate = PosixSignalRegistration.Create(
-            PosixSignal.SIGTERM,
-            signal =>
-            {
-                signal.Cancel = true;
-                stopped.Cancel();
-            });
         while (!stopped.IsCancellationRequested && !File.Exists(stopFile))
         {
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(1), stopped.Token);
+                await Task.Delay(TimeSpan.FromSeconds(1), stopped);
             }
             catch (OperationCanceledException)
             {

@@ -2193,16 +2193,17 @@ live app.
 - `nv_seed` is unchanged in what it accepts. Its body after the
   guards moved to `_nv_seed_run`; `nv_look_seed` has guards of its
   own: a `127.0.0.1` address, and before any write the given file is
-  a Nudge database holding the host's token, which the server
-  accepts while refusing a request without it.
+  a Nudge database holding a token of the given name, and the server
+  accepts the host's random token while refusing a request without
+  one.
 - Plain HTTP on 127.0.0.1, with a stand-in for Fly's proxy in front:
   it sets `X-Forwarded-Proto: https`, which the app already reads
   from any sender, and rewrites the app's absolute redirects back to
   `http`, as a TLS-ending proxy does. The fake Google's form posts to
-  the `http` form of the redirect address. Secure and `__Host-`
-  cookies are kept on `http://127.0.0.1`, which browsers treat as a
-  secure context. The browser tests keep HTTPS with a certificate
-  made for the run.
+  the `http` form of the redirect address. Chromium browsers keep
+  Secure and `__Host-` cookies on `http://127.0.0.1`, which they
+  treat as a secure context; Safari does not. The browser tests keep
+  HTTPS with a certificate made for the run.
 - The host's zone is the machine's (its IANA name), and the seed
   counts from the same zone, so the look-around today is the owner's.
 - On Windows the program runs the seed in Git Bash, found under
