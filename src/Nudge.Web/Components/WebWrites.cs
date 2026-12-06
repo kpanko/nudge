@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.EntityFrameworkCore;
 using Nudge.Core;
 using Nudge.Web.Api;
+using Nudge.Web.Data;
 
 namespace Nudge.Web.Components;
 
@@ -114,11 +116,12 @@ public sealed class WebWrites(
             key,
             "POST",
             "/api/items",
-            "Create item",
             new ItemCreate { Title = title ?? "" },
             ["title"],
             [],
-            ItemEndpoints.CreateAsync);
+            Described<ItemCreate, ItemView>(
+                ItemEndpoints.CreateAsync,
+                _ => ChangeWords.Captured));
     }
 
     /// <summary>Captures a line its date words were read from: the
@@ -138,7 +141,6 @@ public sealed class WebWrites(
             key,
             "POST",
             "/api/items",
-            CaptureDescription(captured, today),
             new ItemCreate
             {
                 Title = captured.Title,
@@ -147,7 +149,9 @@ public sealed class WebWrites(
             },
             ["title", "due", "repeat"],
             [],
-            ItemEndpoints.CreateAsync);
+            Described<ItemCreate, ItemView>(
+                ItemEndpoints.CreateAsync,
+                _ => CaptureDescription(captured, today)));
     }
 
     /// <summary>"Create item 'meeting notes', due Mon 7 Dec", and the
@@ -185,11 +189,17 @@ public sealed class WebWrites(
             key,
             "PATCH",
             $"/api/items/{id}",
-            "Edit item",
             patch,
             present,
             Route(("id", id)),
-            ItemEndpoints.EditAsync);
+            Described<ItemPatch, ItemView>(
+                id,
+                ItemEndpoints.EditAsync,
+                done => ChangeWords.Edited(
+                    done.Item,
+                    done.TitleBefore,
+                    present,
+                    done.Today)));
     }
 
     public Task<WebWriteResult> DeferAsync(
@@ -214,11 +224,18 @@ public sealed class WebWrites(
             key,
             "PUT",
             $"/api/items/{id}/due",
-            "Reschedule item",
             new DueInput { Date = date.GetValueOrDefault(), Time = time },
             date is null ? ["time"] : ["date"],
             Route(("id", id)),
-            write => ItemEndpoints.RescheduleAsync(write, keepOmitted: true));
+            Described<DueInput, ItemView>(
+                id,
+                write => ItemEndpoints.RescheduleAsync(
+                    write,
+                    keepOmitted: true),
+                done => ChangeWords.Rescheduled(
+                    done.Item,
+                    timeOnly: date is null,
+                    done.Today)));
     }
 
     public Task<WebWriteResult> ClearDueAsync(
@@ -229,9 +246,11 @@ public sealed class WebWrites(
             key,
             "DELETE",
             $"/api/items/{id}/due",
-            "Clear due date",
             Route(("id", id)),
-            ItemEndpoints.ClearDueAsync);
+            Described<NoBody, ItemView>(
+                id,
+                ItemEndpoints.ClearDueAsync,
+                done => ChangeWords.DueCleared(done.Item)));
     }
 
     public Task<WebWriteResult> RepeatAsync(
@@ -245,11 +264,13 @@ public sealed class WebWrites(
             key,
             "PUT",
             $"/api/items/{id}/repeat",
-            "Set repeat rule",
             new RepeatInput { Rule = rule ?? "", Mode = mode, Start = start },
             start is null ? ["rule", "mode"] : ["rule", "mode", "start"],
             Route(("id", id)),
-            ItemEndpoints.RepeatAsync);
+            Described<RepeatInput, ItemView>(
+                id,
+                ItemEndpoints.RepeatAsync,
+                done => ChangeWords.Repeating(done.Item, done.Today)));
     }
 
     public Task<WebWriteResult> StopRepeatingAsync(
@@ -260,9 +281,11 @@ public sealed class WebWrites(
             key,
             "DELETE",
             $"/api/items/{id}/repeat",
-            "Stop repeating",
             Route(("id", id)),
-            ItemEndpoints.StopRepeatingAsync);
+            Described<NoBody, ItemView>(
+                id,
+                ItemEndpoints.StopRepeatingAsync,
+                done => ChangeWords.StoppedRepeating(done.Item)));
     }
 
     /// <param name="occurrence">The occurrence the page showed, for
@@ -276,11 +299,13 @@ public sealed class WebWrites(
             key,
             "POST",
             $"/api/items/{id}/complete",
-            "Complete item",
             new CompleteRequest { Occurrence = occurrence },
             occurrence is null ? [] : ["occurrence"],
             Route(("id", id)),
-            ItemEndpoints.CompleteAsync);
+            Described<CompleteRequest, ItemView>(
+                id,
+                ItemEndpoints.CompleteAsync,
+                done => ChangeWords.Completed(done.Item, done.Today)));
     }
 
     public Task<WebWriteResult> DeleteAsync(
@@ -291,9 +316,11 @@ public sealed class WebWrites(
             key,
             "DELETE",
             $"/api/items/{id}",
-            "Delete item",
             Route(("id", id)),
-            ItemEndpoints.DeleteAsync);
+            Described<NoBody, ItemView>(
+                id,
+                ItemEndpoints.DeleteAsync,
+                done => ChangeWords.Deleted(done.Item)));
     }
 
     public Task<WebWriteResult> AddContextAsync(
@@ -305,9 +332,13 @@ public sealed class WebWrites(
             key,
             "PUT",
             $"/api/items/{id}/contexts/{contextId}",
-            "Add context to item",
             Route(("id", id), ("contextId", contextId)),
-            ItemEndpoints.AddContextAsync);
+            Described<NoBody, ItemView>(
+                id,
+                ItemEndpoints.AddContextAsync,
+                done => ChangeWords.ContextAdded(
+                    done.Item,
+                    ContextName(done.Db, contextId))));
     }
 
     public Task<WebWriteResult> RemoveContextAsync(
@@ -319,9 +350,13 @@ public sealed class WebWrites(
             key,
             "DELETE",
             $"/api/items/{id}/contexts/{contextId}",
-            "Remove context from item",
             Route(("id", id), ("contextId", contextId)),
-            ItemEndpoints.RemoveContextAsync);
+            Described<NoBody, ItemView>(
+                id,
+                ItemEndpoints.RemoveContextAsync,
+                done => ChangeWords.ContextRemoved(
+                    done.Item,
+                    ContextName(done.Db, contextId))));
     }
 
     /// <summary>Adds a reminder some minutes from the due date
@@ -335,11 +370,15 @@ public sealed class WebWrites(
             key,
             "POST",
             $"/api/items/{id}/reminders",
-            "Add reminder",
             new ReminderInput { OffsetMinutes = offsetMinutes },
             ["offsetMinutes"],
             Route(("id", id)),
-            ItemEndpoints.AddReminderAsync);
+            Described<ReminderInput, ItemView>(
+                id,
+                ItemEndpoints.AddReminderAsync,
+                done => ChangeWords.ReminderAdded(
+                    done.Item,
+                    offsetMinutes)));
     }
 
     public Task<WebWriteResult> RemoveReminderAsync(
@@ -351,9 +390,11 @@ public sealed class WebWrites(
             key,
             "DELETE",
             $"/api/items/{id}/reminders/{reminderId}",
-            "Remove reminder",
             Route(("id", id), ("reminderId", reminderId)),
-            ItemEndpoints.RemoveReminderAsync);
+            Described<NoBody, ItemView>(
+                id,
+                ItemEndpoints.RemoveReminderAsync,
+                done => ChangeWords.ReminderRemoved(done.Item)));
     }
 
     public Task<WebWriteResult> CreateProjectAsync(
@@ -365,11 +406,13 @@ public sealed class WebWrites(
             key,
             "POST",
             "/api/projects",
-            "Create project",
             new ProjectCreate { Name = name ?? "", ParentId = parentId },
             parentId is null ? ["name"] : ["name", "parentId"],
             [],
-            ProjectEndpoints.CreateAsync);
+            Described<ProjectCreate, ProjectView>(
+                ProjectEndpoints.CreateAsync,
+                write => ChangeWords.ProjectCreated(
+                    Added<Project>(write.Db).Name)));
     }
 
     public Task<WebWriteResult> CreateContextAsync(
@@ -380,11 +423,13 @@ public sealed class WebWrites(
             key,
             "POST",
             "/api/contexts",
-            "Create context",
             new ContextCreate { Name = name ?? "" },
             ["name"],
             [],
-            ContextEndpoints.CreateAsync);
+            Described<ContextCreate, ContextView>(
+                ContextEndpoints.CreateAsync,
+                write => ChangeWords.ContextCreated(
+                    Added<Context>(write.Db).Name)));
     }
 
     public Task<WebWriteResult> UndoAsync(
@@ -395,7 +440,6 @@ public sealed class WebWrites(
             key,
             "POST",
             $"/api/changes/{changeId}/undo",
-            "Undo change",
             NoBody.Value,
             [],
             new RouteValueDictionary
@@ -403,7 +447,106 @@ public sealed class WebWrites(
                 ["id"] = changeId.ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
             },
-            ChangeEndpoints.UndoAsync);
+            async write =>
+            {
+                // Set before the work, which saves the undo itself.
+                if (await write.Db.Changes
+                        .AsNoTracking()
+                        .Where(change => change.Id == changeId)
+                        .Select(change => change.Description)
+                        .SingleOrDefaultAsync() is { } undone)
+                {
+                    write.Db.Description = ChangeWords.Undid(undone);
+                }
+
+                return await ChangeEndpoints.UndoAsync(write);
+            });
+    }
+
+    /// <summary>What an item write did, for its words: the item as
+    /// the write left it, its title before, and the owner's day.
+    /// </summary>
+    private sealed record ItemWritten(
+        Item Item,
+        string TitleBefore,
+        DateOnly Today,
+        NudgeDbContext Db);
+
+    /// <summary>
+    /// An item write whose change is described by
+    /// <paramref name="words"/>, worked out after the work and before
+    /// the save, in the same transaction. The item is read first, as
+    /// the work reads it (the context gives both the same object), to
+    /// keep its title from before. A write the work refuses gets no
+    /// words: nothing is kept, and the refusal is logged by method
+    /// and path only.
+    /// </summary>
+    private static Func<Write<TBody>, Task<WriteOutcome<TData>>>
+        Described<TBody, TData>(
+        Guid id,
+        Func<Write<TBody>, Task<WriteOutcome<TData>>> work,
+        Func<ItemWritten, string> words)
+    {
+        return async write =>
+        {
+            var item = await write.Db.Items
+                .SingleOrDefaultAsync(item => item.Id == id);
+            var titleBefore = item?.Title;
+            var outcome = await work(write);
+            if (item is not null)
+            {
+                write.Db.Description = words(
+                    new ItemWritten(
+                        item,
+                        titleBefore!,
+                        Today(write),
+                        write.Db));
+            }
+
+            return outcome;
+        };
+    }
+
+    /// <summary>A write described by <paramref name="words"/> from
+    /// what it was sent, after the work.</summary>
+    private static Func<Write<TBody>, Task<WriteOutcome<TData>>>
+        Described<TBody, TData>(
+        Func<Write<TBody>, Task<WriteOutcome<TData>>> work,
+        Func<Write<TBody>, string> words)
+    {
+        return async write =>
+        {
+            var outcome = await work(write);
+            write.Db.Description = words(write);
+            return outcome;
+        };
+    }
+
+    private static DateOnly Today<TBody>(Write<TBody> write)
+    {
+        return DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTime(write.Now, write.Zone).DateTime);
+    }
+
+    /// <summary>The one row of a type the work added, as it will
+    /// be saved (its name cleaned, for example).</summary>
+    private static T Added<T>(NudgeDbContext db)
+        where T : class
+    {
+        return db.ChangeTracker
+            .Entries<T>()
+            .Single(entry => entry.State == EntityState.Added)
+            .Entity;
+    }
+
+    /// <summary>The context's name, read by the work.</summary>
+    private static string? ContextName(
+        NudgeDbContext db,
+        Guid contextId)
+    {
+        return db.Contexts.Local
+            .SingleOrDefault(context => context.Id == contextId)
+            ?.Name;
     }
 
     private static RouteValueDictionary Route(
@@ -422,7 +565,6 @@ public sealed class WebWrites(
         string key,
         string method,
         string path,
-        string description,
         RouteValueDictionary route,
         Func<Write<NoBody>, Task<WriteOutcome<TData>>> work)
     {
@@ -430,7 +572,6 @@ public sealed class WebWrites(
             key,
             method,
             path,
-            description,
             NoBody.Value,
             [],
             route,
@@ -441,7 +582,6 @@ public sealed class WebWrites(
         string key,
         string method,
         string path,
-        string description,
         TBody body,
         IReadOnlyCollection<string> named,
         RouteValueDictionary route,
@@ -463,7 +603,8 @@ public sealed class WebWrites(
             var done = await runner.ExecuteAsync(
                 new WriteRequest<TBody>(
                     origin.Source,
-                    description,
+                    // Each write gives its own words, after its work.
+                    "",
                     body,
                     present,
                     route,
