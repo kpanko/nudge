@@ -998,6 +998,311 @@ html:has(.notice) {
 
 /* Phone: one row for the brand and sign out, one scrolling row for
    the views, and controls large enough to touch. */
+/* The item editor (ItemLive): title and notes, and beside them, or
+   below on a narrow screen, one line per field. Defer, repeat and
+   reminders fold into a line that says what is set. */
+.editor {
+    display: grid;
+    gap: var(--space-4);
+    align-items: start;
+    margin-bottom: var(--space-4);
+}
+
+@media (min-width: 50rem) {
+    .editor {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+    }
+}
+
+.editor-main,
+.editor-side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+.editor-main > .inline {
+    align-self: flex-start;
+}
+
+.editor-side {
+    gap: var(--space-2);
+}
+
+/* A field's name to the left of its control. */
+.editor-side .line > label:not(.check) {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.editor-side .line .name {
+    flex: none;
+    width: 5.5rem;
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+/* The due date, the time below it, and the clear button beside. */
+.editor-side .line.due {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-2);
+}
+
+.editor-side .line.due > .field-row {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.editor-side .line.due > .field-row > input {
+    grid-column: 2;
+    width: 100%;
+}
+
+.editor-side .line.due > .field-row > :is(.hint, .error) {
+    grid-column: 1 / -1;
+}
+
+/* The clear button's form is laid out in the line, so that its
+   refusal can take the line's whole width. */
+.editor-side .line.due > form {
+    display: contents;
+}
+
+.editor-side .line.due > form > .error {
+    grid-column: 1 / -1;
+}
+
+.editor-side .line.contexts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.editor-side .line.contexts > .field-row {
+    flex: 1 1 100%;
+    gap: var(--space-2);
+}
+
+.editor-side .line.contexts > .field-row > select {
+    flex: 1 1 8rem;
+}
+
+.editor-side .line.contexts > .field-row > button {
+    flex: none;
+}
+
+.chips {
+    display: flex;
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.chips:empty::before {
+    content: "None";
+    color: var(--muted);
+}
+
+.chips > li {
+    display: inline-flex;
+    align-items: center;
+    padding-left: var(--space-2);
+    background: var(--surface-2);
+    border-radius: var(--radius-s);
+    overflow-wrap: anywhere;
+}
+
+/* Small buttons that say what they do in their name: drawn as a
+   cross. */
+button.remove,
+button.clear,
+.dialog-head > button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-height);
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted);
+    font-size: 0;
+}
+
+button.remove {
+    width: 1.75rem;
+}
+
+button.remove::before,
+button.clear::before,
+.dialog-head > .close::before {
+    content: "\00d7";
+    font-size: 1.25rem;
+    font-weight: 400;
+    line-height: 1;
+}
+
+button.remove:hover,
+button.clear:hover,
+.dialog-head > button:hover {
+    background: var(--line);
+    color: var(--text);
+}
+
+.dialog-head > button:disabled {
+    background: transparent;
+    color: var(--muted);
+    cursor: default;
+    opacity: 0.4;
+}
+
+.editor-side > .group {
+    padding: var(--space-2) var(--space-3);
+    margin-bottom: 0;
+}
+
+.fold > details > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: var(--control-height);
+    gap: 0 var(--space-2);
+    list-style: none;
+    cursor: pointer;
+}
+
+.fold > details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.fold > details > summary::before {
+    content: "";
+    width: 0.45em;
+    height: 0.45em;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    color: var(--muted);
+    transform: rotate(-45deg);
+}
+
+.fold > details[open] > summary::before {
+    transform: rotate(45deg);
+}
+
+.fold > details > summary > h2 {
+    margin: 0;
+}
+
+.fold > details > summary > .sum {
+    min-width: 0;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.fold > details[open] > summary {
+    margin-bottom: var(--space-2);
+}
+
+.editor.embedded .editor-main input[name="title"] {
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+
+.editor-side > form[data-section="delete"] {
+    margin-top: var(--space-2);
+}
+
+/* The item dialog over a list (ItemDialog): a large panel over the
+   list on a wide screen, the whole screen on a phone. */
+.item-dialog {
+    width: min(60rem, calc(100vw - 2 * var(--space-4)));
+    max-width: none;
+    max-height: calc(100dvh - 4rem);
+    padding: 0;
+    overflow: auto;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.35);
+}
+
+.item-dialog::backdrop {
+    background: rgb(0 0 0 / 0.45);
+}
+
+body:has(.item-dialog[open]) {
+    overflow: hidden;
+}
+
+.dialog-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+}
+
+.dialog-head > .crumb {
+    font-weight: 600;
+}
+
+.dialog-head > .position {
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+
+.dialog-head > .crumb + :not(.position),
+.dialog-head > .position {
+    margin-right: auto;
+}
+
+.dialog-head > .step::before {
+    content: "";
+    width: 0.5em;
+    height: 0.5em;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    font-size: 1rem;
+}
+
+.dialog-head > .previous::before {
+    margin-top: 0.25em;
+    transform: rotate(-135deg);
+}
+
+.dialog-head > .next::before {
+    margin-top: -0.25em;
+    transform: rotate(45deg);
+}
+
+.item-dialog > .editor,
+.item-dialog > .empty {
+    padding: var(--space-4);
+    margin: 0;
+}
+
+.item-dialog > .notice {
+    margin: 0 var(--space-4) var(--space-4);
+}
+
 @media (max-width: 40rem) {
     :root {
         --control-height: 2.75rem;
@@ -1186,6 +1491,23 @@ html:has(.notice) {
     .changes td:nth-child(5) {
         grid-column: 3;
         grid-row: 1;
+    }
+}
+
+/* On a phone the item dialog is the whole screen. */
+@media (max-width: 40rem) {
+    .item-dialog {
+        width: 100%;
+        height: 100%;
+        max-height: none;
+        margin: 0;
+        border: 0;
+        border-radius: 0;
+    }
+
+    .item-dialog > .editor,
+    .item-dialog > .empty {
+        padding: var(--space-3);
     }
 }
 

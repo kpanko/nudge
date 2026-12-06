@@ -1,5 +1,7 @@
 @* An item in a list that updates in place: a round button to
-   complete it, its title as a link to its page, what is set on it on
+   complete it, its title as a link to its page (which a plain click
+   opens in the list's item dialog instead; see ItemDialog), what is
+   set on it on
    one line, and, where the list has one, a quick date control. The
    same markup as ItemRow, whose forms post the page instead. *@
 <li class="item">
@@ -15,7 +17,7 @@
             <p class="error" role="alert">@_error</p>
         }
     </form>
-    <a href="@($"/items/{Item.Id}")">@Item.Title</a>
+    <a href="@($"/items/{Item.Id}")" data-open-item="@Item.Id">@Item.Title</a>
     <ItemFacts Item="Item" Linked="false" ShowList="ShowList" />
     @if (SetDue is not null)
     {

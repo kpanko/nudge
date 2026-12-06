@@ -1,0 +1,318 @@
+@implements IAsyncDisposable
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+
+@* The item editor as a dialog over a list that updates in place, as
+   Todoist opens a task: a plain click on a row's title opens it (a
+   click with a modifier key, or before the page is live, still opens
+   the item's page), and the address gets #item-<id>, so Back closes
+   it, Forward opens it again and a reload opens it over the list.
+   Escape, the close button or Back close it, and the list is where it
+   was. The arrows step to the item before or after it in the list;
+   an item that has left the list (moved off the inbox, completed)
+   steps to the one that took its place. Before closing or stepping,
+   the editor's saves are let finish, so a field left by doing so is
+   saved first. Each write is shown in the list's Undo bar too, and
+   the list read again. See ItemDialog.razor.js. *@
+@* The dialog takes the focus as it opens (not by autofocus, which
+   the page keeps for its capture box), and when an arrow it was on is
+   disabled at the end of the list (see ItemDialog.razor.js). *@
+<dialog class="item-dialog"
+        @ref="_dialog"
+        tabindex="-1"
+        aria-label="@(Shown?.Title ?? _title ?? "Item")">
+    @if (_id is { } id)
+    {
+        <div class="dialog-head">
+            <span class="crumb">@Name</span>
+            @if (Position is { } position)
+            {
+                <span class="position">@position</span>
+            }
+            <button type="button"
+                    class="step previous"
+                    aria-label="Previous item"
+                    title="Previous item"
+                    disabled="@(Previous is null)"
+                    @onclick="() => StepAsync(Previous)">
+            </button>
+            <button type="button"
+                    class="step next"
+                    aria-label="Next item"
+                    title="Next item"
+                    disabled="@(Next is null)"
+                    @onclick="() => StepAsync(Next)">
+            </button>
+            <button type="button"
+                    class="close"
+                    aria-label="Close"
+                    title="Close"
+                    @onclick="Close">
+            </button>
+        </div>
+        <ItemLive @key="id"
+                  @ref="_editor"
+                  Id="id"
+                  Embedded="true"
+                  Changed="Changed"
+                  Deleted="Close" />
+    }
+</dialog>
+
+@code {
+    private Guid? _id;
+
+    /// <summary>Where the item shown was in the list when last seen
+    /// there: once it has left, the item now in that place is next.
+    /// </summary>
+    private int _anchor;
+
+    private ItemLive? _editor;
+    private ElementReference _dialog;
+    private DotNetObjectReference<ItemDialog>? _self;
+
+    /// <summary>How the address follows the item drawn last, once it
+    /// is on the page: "push", "replace" or "none".</summary>
+    private string? _show;
+
+    /// <summary>A close or a step is waiting for the editor's saves.
+    /// </summary>
+    private bool _busy;
+
+    /// <summary>The last close or show asked for while one waited:
+    /// run once it is done, so that none is dropped (a Back during a
+    /// step still closes the dialog).</summary>
+    private Func<Task>? _after;
+
+    /// <summary>The item's title as last seen in the list, for the
+    /// dialog's name once the item has left it.</summary>
+    private string? _title;
+
+    /// <summary>Tells this dialog apart from the next one attached on
+    /// the page (see ItemDialog.razor.js).</summary>
+    private readonly string _token = Guid.NewGuid().ToString("N");
+
+    /// <summary>The list's items, in the order shown, each once.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Item> Items { get; set; } = [];
+
+    /// <summary>The list's name, shown at the top.</summary>
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    /// <summary>Told of each write made in the dialog, with the change
+    /// its Undo bar shows (see ItemLive.Changed).</summary>
+    [Parameter, EditorRequired]
+    public Func<Nudge.Web.Data.Change?, Task> Changed { get; set; } = default!;
+
+    private int At => _id is { } id ? IndexOf(id) : -1;
+
+    private Item? Shown => ItemAt(At);
+
+    private Item? Previous => ItemAt(At >= 0 ? At - 1 : _anchor - 1);
+
+    private Item? Next => ItemAt(At >= 0 ? At + 1 : _anchor);
+
+    /// <summary>"3 of 12", while the item is in the list.</summary>
+    private string? Position =>
+        At >= 0 ? $"{At + 1} of {Items.Count}" : null;
+
+    private int IndexOf(Guid id)
+    {
+        for (var i = 0; i < Items.Count; i++)
+        {
+            if (Items[i].Id == id)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private Item? ItemAt(int index)
+    {
+        return index >= 0 && index < Items.Count ? Items[index] : null;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (Shown is { } shown)
+        {
+            _anchor = At;
+            _title = shown.Title;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                _self = DotNetObjectReference.Create(this);
+                var start = await JS.InvokeAsync<string?>(
+                    "nudgeItemDialog.attach",
+                    _self,
+                    _dialog,
+                    _token);
+                if (Guid.TryParse(start, out var id))
+                {
+                    await ShowAsync(id, "none");
+                }
+
+                return;
+            }
+
+            if (_show is { } how && _id is { } shown)
+            {
+                _show = null;
+                await JS.InvokeVoidAsync(
+                    "nudgeItemDialog.show",
+                    shown.ToString(),
+                    how);
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    /// <summary>A plain click on a row's title.</summary>
+    [JSInvokable]
+    public Task Open(string id)
+    {
+        return Guid.TryParse(id, out var item)
+            ? ShowAsync(item, "push")
+            : Task.CompletedTask;
+    }
+
+    /// <summary>Back or Forward: the address names the item to show,
+    /// or none.</summary>
+    [JSInvokable]
+    public Task Follow(string? id)
+    {
+        return Guid.TryParse(id, out var item)
+            ? ShowAsync(item, "none")
+            : CloseAsync(history: false);
+    }
+
+    /// <summary>Escape, the close button, or the item deleted.
+    /// </summary>
+    [JSInvokable]
+    public Task Close()
+    {
+        return CloseAsync(history: true);
+    }
+
+    private Task StepAsync(Item? item)
+    {
+        return item is null ? Task.CompletedTask : ShowAsync(item.Id, "replace");
+    }
+
+    /// <summary>Shows an item: opens the dialog, or moves it on to
+    /// another item, which replaces the address rather than adding to
+    /// the history. A second click on the item being opened is
+    /// ignored, and keeps the history entry the first one adds.
+    /// </summary>
+    private Task ShowAsync(
+        Guid id,
+        string how)
+    {
+        if (_id == id && how != "none")
+        {
+            return Task.CompletedTask;
+        }
+
+        return InTurnAsync(
+            async () =>
+            {
+                var opening = _id is null;
+                if (!opening && _editor is not null)
+                {
+                    await _editor.SettleAsync();
+                }
+
+                _id = id;
+                _anchor = Math.Max(IndexOf(id), 0);
+                _title = Shown?.Title;
+                var next = opening || how == "none" ? how : "replace";
+                // A push not yet made stays one.
+                _show = _show == "push" ? _show : next;
+                StateHasChanged();
+            });
+    }
+
+    private Task CloseAsync(bool history)
+    {
+        return InTurnAsync(
+            async () =>
+            {
+                if (_id is null)
+                {
+                    return;
+                }
+
+                if (_editor is not null)
+                {
+                    await _editor.SettleAsync();
+                }
+
+                _id = null;
+                _show = null;
+                StateHasChanged();
+                try
+                {
+                    await JS.InvokeVoidAsync("nudgeItemDialog.hide", history);
+                }
+                catch (JSDisconnectedException)
+                {
+                }
+            });
+    }
+
+    /// <summary>Runs a close or a show, or, while one waits for the
+    /// editor, keeps it to run next (only the last asked for).
+    /// </summary>
+    private async Task InTurnAsync(Func<Task> work)
+    {
+        if (_busy)
+        {
+            _after = work;
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await work();
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        if (_after is { } after)
+        {
+            _after = null;
+            await InTurnAsync(after);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_self is not null)
+            {
+                await JS.InvokeVoidAsync("nudgeItemDialog.detach", _token);
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+
+        _self?.Dispose();
+    }
+}

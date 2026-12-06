@@ -25,6 +25,8 @@
     </section>
 }
 
+<ItemDialog Items="Shown()" Name="Next actions" Changed="ShowChangeAsync" />
+
 <UndoBar Change="Notice" Ready="Ready" Undo="UndoAsync" />
 
 @if (Connected)
@@ -34,6 +36,16 @@
 
 @code {
     private IReadOnlyList<ContextGroup> _groups = [];
+
+    /// <summary>Each item once, in the order of its first row, for
+    /// the dialog's arrows.</summary>
+    private IReadOnlyList<Item> Shown()
+    {
+        return _groups
+            .SelectMany(group => group.Items)
+            .DistinctBy(item => item.Id)
+            .ToList();
+    }
 
     protected override async Task LoadAsync(UiQueries queries)
     {
