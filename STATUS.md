@@ -259,6 +259,8 @@ pending migrations to the production database at `/data/nudge.db`.
 - Item editor in a dialog over the lists, PR #36, merged on
   2026-12-06 with a merge commit (8ea4940) at the owner's request,
   after CI passed (CodeRabbit skipped it: not triggered).
+  Deployed: on 2026-12-06 `/healthz` answered version 0.1.150,
+  commit 8ea4940 (CI run 150, test and deploy passed).
   https://github.com/kpanko/nudge/pull/36
   A plain click on a title in Inbox, Next actions or Today opens
   the item in a modal dialog (full screen on a phone) at
