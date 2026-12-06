@@ -115,8 +115,10 @@ the owner's phone before building the real app.
       row actionable (#28, item 1)
 - [ ] Fuller Organize: context and due date while processing the
       inbox (#28, item 4)
-- [ ] Item editor in a side panel (desktop) or sheet (phone) over
-      the lists, common fields first, the rest folded (#28, item 5)
+- [x] Item editor in a side panel (desktop) or sheet (phone) over
+      the lists, common fields first, the rest folded (#28, item 5):
+      a dialog over Inbox, Next actions and Today, full screen on a
+      phone, with previous and next arrows
 
 ---
 

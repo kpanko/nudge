@@ -2231,3 +2231,77 @@ nothing seen there is evidence about the launched app or the real
 sign-in, and SKILL.md says so. A change to the seed shows in both
 places. The look-around host trusts its own stand-in proxy only; the
 app's code is unchanged.
+
+## 2026-12-06 The item editor in a dialog over the lists
+
+**Context:** M3.5's last open task but one (#28, item 5): editing an
+item meant leaving the list for a long page of nine cards, and coming
+back lost the list's place. DECISIONS.md 2026-12-05 set the shape:
+follow Todoist's task editor, a dialog over the list with its own
+address, title and notes on the left, one line per field on the
+right, and arrows to step through the list.
+
+**Decision:**
+- Inbox, Next actions and Today (the lists that update in place)
+  each hold an `ItemDialog`. A plain left click on a row's title
+  opens the item in a modal `<dialog>` over the list, as Todoist
+  does. The title stays a link to `/items/<id>`: a click with a
+  modifier key or another button, or before the page is live, opens
+  the page as before. Project, Waiting, Someday and Review rows are
+  posted-form pages and still link to the page.
+- The address is the list's with `#item-<id>`, pushed onto the
+  history: Back closes the dialog, Forward opens it again, and a
+  reload opens it over the list. Stepping replaces the address, so
+  Back after stepping still closes. `ItemDialog.razor.js` is loaded
+  before `blazor.web.js` so that its `popstate` handler runs first
+  and stops Blazor's: Blazor's enhanced navigation would fetch the
+  list's page again on a Back from a hash address to the bare one.
+  It only does so while a dialog is attached for the current page's
+  path, so Back and Forward between pages are Blazor's as before.
+- Escape, the close button and Back close it; the list is where it
+  was. The focused field is blurred first, so its change is sent
+  before the close, and the dialog waits for the editor's queued
+  saves (`ItemLive.SettleAsync`) before it closes or steps.
+- Arrows (previous and next) step through the list in the order
+  shown, each item once (an item under two contexts in Next actions
+  is stepped to at its first row). The header shows the list's name
+  and "3 of 12". An item that leaves the list while open (processed
+  off the inbox, moved to a later date, completed) stays in the
+  dialog, and Next goes to the item that took its place, so the
+  inbox can be processed item by item.
+- Each write in the dialog shows in the dialog's own Undo bar and in
+  the list's, and the list is read again under the dialog
+  (`InPlaceView.ShowChangeAsync`), so the list is current when the
+  dialog closes and the last change can still be undone there.
+- Completing in the dialog keeps it open on the item, as the item's
+  page does (a repeating item shows its next occurrence). Deleting is
+  in place in the dialog and closes it; the list's Undo bar takes it
+  back. The item's page keeps its posted Delete form.
+- One editor, `ItemLive`, for the page and the dialog (`Embedded`).
+  Both now lay it out in two columns on a wide screen (one below
+  50rem): Complete, title and notes; then one line per field: List,
+  Project, Due (date, time below, a cross to clear), Priority,
+  Contexts as chips with a cross, then Defer, Repeat and Reminders
+  folded into a line that says what is set ("Every month, on a fixed
+  schedule", "1 reminder"), then "Do not reschedule on its own". The
+  folds are open on the page and closed in the dialog. Section
+  names, field names and labels are unchanged; the due hint is left
+  out of the dialog. On a phone the dialog fills the screen.
+
+**Alternatives considered:** The address `/items/<id>` (Todoist's
+own form): a reload or Forward would then show the item's page with
+no list under it, and Blazor would fetch pages on Back and Forward.
+Replacing the address without a history entry: Back would leave the
+list, not close the dialog, which is wrong on a phone. Opening on
+`@onclick` with `preventDefault` in Blazor: a modifier click could no
+longer open a tab. A separate dialog-only editor: a second copy of
+the save queue and its tests. Closing the dialog on complete:
+Todoist keeps the task open, and a repeating item's next occurrence
+is worth seeing.
+
+**Consequences:** Fuller Organize (#28, item 4) is mostly covered:
+from the inbox, a title opens the full editor (context, due date,
+everything), and Next walks the inbox. Whether that task is still
+needed is the next call. Two Undo bars can be on screen while the
+dialog is open (the list's is under the backdrop). Pages other than
+the three lists still link to the item's page.
