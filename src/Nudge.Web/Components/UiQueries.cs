@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Nudge.Core;
 using Nudge.Web.Data;
@@ -37,6 +38,20 @@ public sealed record Review(
     IReadOnlyList<Item> Someday,
     IReadOnlyList<Item> Overdue,
     IReadOnlyList<Item> NextSevenDays);
+
+/// <summary>The Today view's rows: open items due before today, on
+/// today, and on the seven days after it.</summary>
+public sealed record Agenda(
+    IReadOnlyList<Item> Overdue,
+    IReadOnlyList<Item> Today,
+    IReadOnlyList<Item> NextSevenDays)
+{
+    /// <summary>What the Today link counts: overdue and due today.
+    /// </summary>
+    public int Count => Overdue.Count + Today.Count;
+
+    public bool IsEmpty => Count == 0 && NextSevenDays.Count == 0;
+}
 
 /// <summary>
 /// What the web UI's pages show, read without tracking so that
@@ -245,6 +260,80 @@ public sealed class UiQueries(
                 open.Where(
                     item => item.DueDate >= today
                         && item.DueDate < today.AddDays(7))));
+    }
+
+    /// <summary>The Today view, from the owner's today. Only the items
+    /// it may show are loaded (see <see cref="OnAgenda"/>); the rest
+    /// of the rules, and the order, are <see cref="AgendaOf"/>'s.
+    /// </summary>
+    public async Task<Agenda> AgendaAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var today = Today();
+        var items = await db.Items
+            .AsNoTracking()
+            .Where(OnAgenda(today, today.AddDays(7)))
+            .ToListAsync(cancellationToken);
+        return AgendaOf(items, today);
+    }
+
+    /// <summary>
+    /// What the Today link counts: items overdue or due today, by
+    /// <see cref="AgendaOf"/>'s rules, counted in the database
+    /// without loading any item.
+    /// </summary>
+    public async Task<int> AgendaCountAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var today = Today();
+        return await db.Items
+            .IgnoreAutoIncludes()
+            .Where(OnAgenda(today, today))
+            .CountAsync(cancellationToken);
+    }
+
+    /// <summary>The rules of <see cref="AgendaOf"/> as a query, for
+    /// items due up to <paramref name="last"/>. Deleted items are
+    /// left out by the query filter.</summary>
+    private static Expression<Func<Item, bool>> OnAgenda(
+        DateOnly today,
+        DateOnly last)
+    {
+        return item => item.CompletedAt == null
+            && item.State != ItemState.Someday
+            && (item.DeferUntil == null || item.DeferUntil <= today)
+            && item.DueDate != null
+            && item.DueDate <= last;
+    }
+
+    /// <summary>
+    /// The Today view on <paramref name="today"/>: items not completed
+    /// or deleted, in any list but Someday/maybe, not deferred past
+    /// today, with a due date before today (Overdue), on it (Today),
+    /// or on one of the seven days after it (Next seven days). Each
+    /// group by date, then due time (a time before none), then
+    /// priority (high first), then title.
+    /// </summary>
+    public static Agenda AgendaOf(
+        IEnumerable<Item> items,
+        DateOnly today)
+    {
+        var shown = items
+            .Where(item => !item.IsCompleted && !item.IsDeleted)
+            .Where(item => item.State != ItemState.Someday)
+            .Where(item => !(item.DeferUntil > today))
+            .Where(item => item.DueDate <= today.AddDays(7))
+            .OrderBy(item => item.DueDate)
+            .ThenBy(item => item.DueTime is null)
+            .ThenBy(item => item.DueTime)
+            .ThenByDescending(item => item.Priority)
+            .ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Id)
+            .ToList();
+        return new Agenda(
+            shown.Where(item => item.DueDate < today).ToList(),
+            shown.Where(item => item.DueDate == today).ToList(),
+            shown.Where(item => item.DueDate > today).ToList());
     }
 
     public async Task<Change?> ChangeAsync(

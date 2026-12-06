@@ -1969,3 +1969,51 @@ seen is in `TODOIST-REFERENCE.md` (behaviour only, no task content).
 **Alternatives considered:** Keeping the owner as reviewer of each
 choice (the cause of the stalls); copying Todoist wholesale (Nudge's
 lists, contexts and defer have no Todoist twin).
+
+## 2026-12-05 The Today view
+
+**Context:** M3.5's fourth task (#28, item 1): no view answered "what
+do I do now?". Overdue items sat among undated ones, and the weekly
+review's dated lists could not be acted on.
+
+**Decision:**
+- `/today`, first in the navigation, shows open items in Inbox, Next
+  action and Waiting for, not deferred past today, due before today
+  (Overdue), today (Today), or on the seven days after (Next seven
+  days). Groups with no rows are left out; an empty view says so
+  once. A row names its list as a fact unless it is a next action.
+- Within a group: by date, then due time (a timed item before an
+  untimed one on the same day, earliest first), then priority (high
+  first), then title. The selection is `UiQueries.AgendaOf`, a pure
+  function of the items and the owner's today, so that its edges
+  are tested without a database.
+- Rows are the shared `LiveRow` (complete, quick date menu, title
+  link) in a `TodayLive` island built on `InPlaceView`, as the next
+  actions are. After a write the view is read again, so a completed
+  repeating item or a rescheduled one lands in its new group, or
+  leaves the view.
+- The Today link shows how many items are overdue or due today,
+  counted by the layout when a page is loaded. The layout is static,
+  so the count does not change with writes made in place until the
+  next page load; a live count would need the layout to be
+  interactive or a notification between islands. It is a database
+  `COUNT` with no includes (`UiQueries.AgendaCountAsync`), in a scope
+  of its own so that the layout never shares the page's database
+  context; the page loads only items it may show. A test checks
+  that both agree with `AgendaOf` on items of every list, date,
+  defer date and state.
+- The weekly review keeps its own read-only lists, with rules that
+  differ on purpose. The review's "next seven days" is today to
+  today+6, and its Overdue includes Someday and deferred items: it is
+  a look over everything, and a deferred item that is late should be
+  seen there. Today's week is the seven days after today, since today
+  has its own group; and it leaves out Someday and items deferred past
+  today, because deferring an item means not seeing it until its day.
+  So an item due yesterday but deferred to tomorrow is Overdue in the
+  review and absent from Today and its count until tomorrow.
+
+**Alternatives considered:** Untimed items before timed ones (an
+all-day item is "any time today", but a timed one is the more
+pressing); a live count (more plumbing than the badge is worth for
+now); putting the count on Inbox, as #28 suggested (the count that
+says "act now" is Today's).
