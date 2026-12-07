@@ -11,8 +11,14 @@
   observed; each PR checks its part first.
   - Tasks 1 to 4 are done (PRs #37, #38, #39, #40); see "Recently
     Completed".
-  - Tasks 5 (search) and 6 (keyboard shortcuts) are not started.
-    Todoist's search and shortcuts were not observed yet.
+  - Task 5, search, was started on 2026-12-07 in its own Claude
+    session (branch `claude/item-search-40f9a7`). At that session's
+    last report, Todoist's search had been observed (read only) and
+    the design recorded, and an agent was building the search page;
+    nothing was pushed to main yet. That session updates this file
+    when its PR merges.
+  - Task 6, keyboard shortcuts, is not started; Todoist's shortcuts
+    were not observed yet.
 - Working mode from 2026-12-05: the owner no longer reviews PRs or
   answers their choices, and merging does not need them. UX calls
   are settled by Todoist's behaviour (`TODOIST-REFERENCE.md`; the
@@ -613,10 +619,10 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-00. UX polish (#28): task 5, search items by title and notes from
-   the
-   navigation (MILESTONES.md M3.5), checking Todoist's search
-   first. Still untried: the item dialog, the counts, the new
+00. UX polish (#28): finish task 5, search items by title and
+   notes from the navigation (in progress in its own session, see
+   above); then task 6, keyboard shortcuts (MILESTONES.md M3.5),
+   checking Todoist's shortcuts first. Still untried: the item dialog, the counts, the new
    navigation and the project pages on the deployed app and on a
    phone.
 0. Confirm #26's choices (DECISIONS.md, 2026-12-03) and #25's
