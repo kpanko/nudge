@@ -2553,3 +2553,57 @@ page with the Undo bar (a page for something that is gone).
 
 **Consequences:** Not tried on a real phone or the deployed app. The
 dialogs need `showModal` (a small script, `ProjectHead.razor.js`).
+
+---
+
+## 2026-12-07 Search items by title and notes
+
+**Context:** Fifth task of #28's batch 3 (item 10): Nudge had no way
+to find an item but to open each list. Looked at in Todoist's web
+app (`TODOIST-REFERENCE.md`, Search).
+
+**Decision:**
+- "Search" is the first link of the navigation, above Today, as in
+  Todoist's sidebar. On a phone it stands in the bottom bar (Search,
+  Today, Inbox, Next, Projects, More), as in Todoist's phone app.
+- It opens a page, `/search`, not a box over the page: Nudge's
+  header is static, and a box over every page would open a circuit
+  on every page. The search box is focused on arrival. The page is
+  `[UpdatesInPlace]`, so the navigation's counts are live there.
+- Results come as you type, with no Enter (a short pause after the
+  last key), and the query is kept in the address (`?q=`), so
+  reloading or going back shows the same results. The box is a
+  plain GET form too, so a page without its circuit still searches.
+- An item matches when every word typed appears in its title or
+  its notes, as part of a word, ignoring case (any letters, not only
+  ASCII). Todoist matches by part of a word; whether it needs the
+  words together was not seen, and words in any order finds more.
+- Only open items are searched: done and deleted items are left
+  out, as Todoist leaves out completed tasks. Searching done items
+  waits for a use (Todoist keeps it behind a separate line).
+- Projects whose names match come first, as links, in a "Projects"
+  group above "Items", as Todoist groups them.
+- Items are live rows, as on a project's page: complete, the quick
+  date menu, Undo and the item dialog, every write through
+  `WebWrites`. The row names its project. A completed item leaves
+  the results, with the Undo bar to bring it back.
+- The matched words are bold in the title, as in Todoist.
+- Order: items whose title matches before those matched by notes
+  alone, then by due date (undated last), then by title. Todoist's
+  order was not seen.
+- At most 50 items are shown, with a line saying so ("Showing the
+  first 50 items. Type more to narrow them down.").
+- With nothing typed the page shows only the box (Nudge keeps no
+  "recently viewed"). With no match it says "No items match"
+  and the query, where Todoist shows nothing: a blank list reads
+  as broken.
+- The `/` shortcut is left to the keyboard shortcuts task.
+
+**Alternatives considered:** A box over the page as Todoist has (a
+circuit on every page, or a script that talks to an API of its
+own); search on Enter only (Todoist searches as you type); matching
+the typed text as one phrase (misses words in another order).
+
+**Consequences:** Matching is done in memory over the open items,
+fine for one person's few thousand items. Not tried on a real phone
+or the deployed app.
