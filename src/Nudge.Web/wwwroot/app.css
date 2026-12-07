@@ -1328,6 +1328,83 @@ button.clear:hover,
     margin-top: var(--space-2);
 }
 
+/* A project page's head (ProjectHead): the name, and beside it the
+   "Project options" menu (see menus.js), as Todoist's project page
+   has. */
+.page-head {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+}
+
+.page-head > h1 {
+    flex: 1;
+    min-width: 0;
+}
+
+.page-head > .options {
+    position: relative;
+    flex: none;
+    margin-top: var(--space-2);
+}
+
+.menu > button {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: var(--control-height);
+    padding: var(--space-1) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-s);
+    background: none;
+    color: var(--text);
+    font-weight: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.menu > button:hover {
+    background: var(--surface-2);
+}
+
+.menu > button.danger-text {
+    color: var(--danger);
+}
+
+/* The project's Edit and Delete dialogs: small and centred. */
+.project-dialog {
+    width: min(28rem, calc(100vw - 2 * var(--space-4)));
+    padding: var(--space-4);
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.35);
+}
+
+.project-dialog::backdrop {
+    background: rgb(0 0 0 / 0.45);
+}
+
+.project-dialog label {
+    display: block;
+    margin-bottom: var(--space-3);
+}
+
+.project-dialog .doomed {
+    margin: 0 0 var(--space-3);
+}
+
+.dialog-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-2);
+}
+
+body:has(.project-dialog[open]) {
+    overflow: hidden;
+}
+
 /* The item dialog over a list (ItemDialog): a large panel over the
    list on a wide screen, the whole screen on a phone. */
 .item-dialog {

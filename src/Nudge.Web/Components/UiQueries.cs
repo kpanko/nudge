@@ -23,6 +23,13 @@ public sealed record ProjectLine(
     int OpenItems,
     bool HasNextAction);
 
+/// <summary>A project as a link to its page: what a project's page
+/// sends its live part for the parent and the projects in it, until
+/// that part has read them itself.</summary>
+public sealed record ProjectLink(
+    Guid Id,
+    string Name);
+
 /// <summary>A reminder that has fired, on an item still open.
 /// </summary>
 public sealed record MissedReminder(

@@ -2504,3 +2504,52 @@ list group (more than #28 asked for).
 **Consequences:** Not tried on a real phone or the deployed app.
 Rename, move and delete stay for the next task.
 
+---
+
+## 2026-12-07 Rename, move and delete a project from its page
+
+**Context:** Fourth task of #28's batch 3 (item 9). The core and API
+could rename a project, move it under another and delete it with
+everything under it, but the web UI had no way to do any of them.
+Looked at in Todoist's web app (`TODOIST-REFERENCE.md`, Project
+options).
+
+**Decision:**
+- A "Project options" button (…) beside the project's name opens a
+  menu (`menus.js`) with Edit and Delete, as Todoist's project menu
+  has. Archive is not added (see "Fuller Organize dropped").
+- Edit opens a modal dialog, "Edit", with Name and Parent project, a
+  select of "No parent" and every project indented as on the
+  Projects page, without the project itself and those under it,
+  which the core refuses. Save sends only what was changed (the
+  API's `PATCH`), through `WebWrites.EditProjectAsync`; with nothing
+  changed it just closes. Description, Access and Layout are left
+  out, as Nudge has none of them; no length limit or counter on the
+  name, as the core has none.
+- Delete asks "Delete project?", naming the project and listing the
+  projects under it that go too, as Todoist does. Unlike Todoist's,
+  it says the deletion can be undone: it is one change, which one
+  Undo brings back (see "Deleting marks a row"). Items are not
+  counted. Afterwards the page goes to the parent's page, or to
+  Projects for a project at the top, with `?change=`, so that the
+  layout's notice offers the Undo.
+- The page's head (the name, the parent link and the projects in it)
+  moves into the live list (`ProjectHead` in `ProjectLive`), which
+  reads the project tree with its items, so that a rename, a move
+  or an Undo of either shows at once; the tab's title follows the
+  name, as on the item page. Until the list has read the tree, the
+  head shows what the page was sent with. The list reads again when
+  an enhanced navigation brings the same project's page again, as
+  after the notice's Undo, a posted form.
+- The changes say what was done: "Renamed the project 'A' to 'B'",
+  "Moved the project 'B' into 'C'" (or "to the top level"), both in
+  one sentence when both changed, and "Deleted the project 'B'".
+
+**Alternatives considered:** Keeping the head static and loading the
+page again after each edit (the Undo bar would not take the edit
+back in place); a separate rename field and move select on the page
+(Todoist puts both in one dialog); staying on the deleted project's
+page with the Undo bar (a page for something that is gone).
+
+**Consequences:** Not tried on a real phone or the deployed app. The
+dialogs need `showModal` (a small script, `ProjectHead.razor.js`).

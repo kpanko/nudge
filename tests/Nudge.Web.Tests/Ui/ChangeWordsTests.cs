@@ -262,6 +262,47 @@ public sealed class ChangeWordsTests
     }
 
     [Fact]
+    public void ProjectEdits_SayWhatChanged()
+    {
+        Assert.Equal(
+            "Renamed the project 'Shed' to 'Fix the shed'",
+            ChangeWords.ProjectEdited(
+                "Shed",
+                "Fix the shed",
+                renamed: true,
+                moved: false,
+                "Home"));
+        Assert.Equal(
+            "Moved the project 'Shed' into 'Home'",
+            ChangeWords.ProjectEdited(
+                "Shed",
+                "Shed",
+                renamed: false,
+                moved: true,
+                "Home"));
+        Assert.Equal(
+            "Moved the project 'Shed' to the top level",
+            ChangeWords.ProjectEdited(
+                "Shed",
+                "Shed",
+                renamed: false,
+                moved: true,
+                null));
+        Assert.Equal(
+            "Renamed the project 'Shed' to 'Fix the shed' and moved it"
+            + " into 'Home'",
+            ChangeWords.ProjectEdited(
+                "Shed",
+                "Fix the shed",
+                renamed: true,
+                moved: true,
+                "Home"));
+        Assert.Equal(
+            "Deleted the project 'Shed'",
+            ChangeWords.ProjectDeleted("Shed"));
+    }
+
+    [Fact]
     public void Undid_NamesWhatWasTakenBack_WithoutPilingUp()
     {
         const string Done = "Completed 'Water the plants'; next on Tue 8 Dec";

@@ -173,6 +173,41 @@ public static class ChangeWords
         return $"Created the project {Quoted(name)}";
     }
 
+    /// <summary>An edit of a project from its page: a new name, a new
+    /// parent, or both. <paramref name="parent"/> is the parent's
+    /// name after the move, or null for the top level.</summary>
+    public static string ProjectEdited(
+        string nameBefore,
+        string name,
+        bool renamed,
+        bool moved,
+        string? parent)
+    {
+        var where = parent is null
+            ? "to the top level"
+            : $"into {Quoted(parent)}";
+        if (renamed && moved)
+        {
+            return $"Renamed the project {Quoted(nameBefore)} to"
+                + $" {Quoted(name)} and moved it {where}";
+        }
+
+        if (moved)
+        {
+            return $"Moved the project {Quoted(name)} {where}";
+        }
+
+        return renamed
+            ? $"Renamed the project {Quoted(nameBefore)} to {Quoted(name)}"
+            : $"Edited the project {Quoted(name)}";
+    }
+
+    /// <summary>A project deleted with everything under it.</summary>
+    public static string ProjectDeleted(string name)
+    {
+        return $"Deleted the project {Quoted(name)}";
+    }
+
     public static string ContextCreated(string name)
     {
         return $"Created the context {Quoted(name)}";

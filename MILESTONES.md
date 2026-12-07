@@ -129,7 +129,7 @@ the owner's phone before building the real app.
 - [x] Project pages in place: live rows and the item dialog, a
       capture box that files into the project, no repeated project
       chip (#28, item 9)
-- [ ] Rename, move and delete a project from its page (#28, item 9)
+- [x] Rename, move and delete a project from its page (#28, item 9)
 - [ ] Search items by title and notes from the navigation (#28,
       item 10)
 - [ ] Keyboard shortcuts: capture, search, and move between,

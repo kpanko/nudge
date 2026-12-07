@@ -103,7 +103,7 @@ internal static class ProjectEndpoints
         return WriteOutcome.Created(() => ProjectView.Of(project));
     }
 
-    private static async Task<WriteOutcome<ProjectView>> EditAsync(
+    internal static async Task<WriteOutcome<ProjectView>> EditAsync(
         Write<ProjectPatch> write)
     {
         // All of them, so that a loop through any ancestor is seen.
@@ -133,7 +133,7 @@ internal static class ProjectEndpoints
         return WriteOutcome.Ok(() => ProjectView.Of(project));
     }
 
-    private static async Task<WriteOutcome<ProjectView>> DeleteAsync(
+    internal static async Task<WriteOutcome<ProjectView>> DeleteAsync(
         Write<NoBody> write)
     {
         if (!await write.Db.DeleteProjectAsync(

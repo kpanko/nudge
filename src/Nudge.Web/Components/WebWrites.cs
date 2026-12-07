@@ -23,6 +23,14 @@ public sealed record WebWriteResult(
     }
 }
 
+/// <summary>What a project's Edit dialog changed: a new name (null
+/// keeps the name), and a new parent if <paramref name="Move"/> (a
+/// null parent is the top level).</summary>
+public sealed record ProjectEdit(
+    string? Name,
+    bool Move,
+    Guid? ParentId);
+
 /// <summary>
 /// The web UI's writes. Each one is the API's own work (the same
 /// handler in <c>ItemEndpoints</c> and the others) carried out by
@@ -448,6 +456,60 @@ public sealed class WebWrites(
                     Added<Project>(write.Db).Name)));
     }
 
+    /// <summary>Renames a project, moves it, or both, as its page's
+    /// Edit dialog sends them: only what was changed.</summary>
+    public Task<WebWriteResult> EditProjectAsync(
+        string key,
+        Guid id,
+        ProjectEdit edit)
+    {
+        var named = new List<string>();
+        if (edit.Name is not null)
+        {
+            named.Add("name");
+        }
+
+        if (edit.Move)
+        {
+            named.Add("parentId");
+        }
+
+        return RunAsync<ProjectPatch, ProjectView>(
+            key,
+            "PATCH",
+            $"/api/projects/{id}",
+            new ProjectPatch { Name = edit.Name, ParentId = edit.ParentId },
+            named,
+            Route(("id", id)),
+            DescribedProject<ProjectPatch>(
+                id,
+                ProjectEndpoints.EditAsync,
+                (project, nameBefore) => ChangeWords.ProjectEdited(
+                    nameBefore,
+                    project.Name,
+                    edit.Name is not null,
+                    edit.Move,
+                    project.Parent?.Name)));
+    }
+
+    /// <summary>Deletes a project with the projects under it and the
+    /// items in all of them, as one change.</summary>
+    public Task<WebWriteResult> DeleteProjectAsync(
+        string key,
+        Guid id)
+    {
+        return NoBodyAsync(
+            key,
+            "DELETE",
+            $"/api/projects/{id}",
+            Route(("id", id)),
+            DescribedProject<NoBody>(
+                id,
+                ProjectEndpoints.DeleteAsync,
+                (project, nameBefore) =>
+                    ChangeWords.ProjectDeleted(nameBefore)));
+    }
+
     public Task<WebWriteResult> CreateContextAsync(
         string key,
         string? name)
@@ -534,6 +596,33 @@ public sealed class WebWrites(
                         titleBefore!,
                         Today(write),
                         write.Db));
+            }
+
+            return outcome;
+        };
+    }
+
+    /// <summary>A project write, described as an item write is: every
+    /// project is read first, as the work reads them (the context
+    /// gives both the same objects), so that the words see the project
+    /// and its new parent as the work left them, and its name from
+    /// before is kept. A write the work refuses gets no words.
+    /// </summary>
+    private static Func<Write<TBody>, Task<WriteOutcome<ProjectView>>>
+        DescribedProject<TBody>(
+        Guid id,
+        Func<Write<TBody>, Task<WriteOutcome<ProjectView>>> work,
+        Func<Project, string, string> words)
+    {
+        return async write =>
+        {
+            var project = (await write.Db.Projects.ToListAsync())
+                .SingleOrDefault(p => p.Id == id);
+            var nameBefore = project?.Name;
+            var outcome = await work(write);
+            if (project is not null)
+            {
+                write.Db.Description = words(project, nameBefore!);
             }
 
             return outcome;

@@ -77,6 +77,96 @@ public sealed class ProjectPageTests : IAsyncLifetime
             StringComparison.Ordinal);
     }
 
+    private async Task<Guid> ProjectAsync(
+        string name,
+        Guid? parentId)
+    {
+        var (_, body) = await _host.ApiAsync(
+            "POST",
+            "/api/projects",
+            System.Text.Json.JsonSerializer.Serialize(new { name, parentId }));
+        return Guid.Parse(body!["data"]!["id"]!.GetValue<string>());
+    }
+
+    // Home > Fix the shed > Patch the roof, and Garden beside Home.
+    private async Task<(Guid Home, Guid Shed, Guid Roof, Guid Garden)>
+        TreeAsync()
+    {
+        var home = await ProjectAsync("Home", null);
+        var shed = await ProjectAsync("Fix the shed", home);
+        var roof = await ProjectAsync("Patch the roof", shed);
+        var garden = await ProjectAsync("Garden", null);
+        return (home, shed, roof, garden);
+    }
+
+    // As Todoist's project page: a "Project options" menu by the
+    // name, with Edit and Delete.
+    [Fact]
+    public async Task Head_HasTheNameParentAndAnOptionsMenu()
+    {
+        var (home, shed, roof, _) = await TreeAsync();
+
+        var page = await UiPage.OpenAsync(_host, $"/projects/{shed}");
+
+        Assert.Equal(["Fix the shed"], page.Texts("main h1"));
+        Assert.Equal(
+            ["Project options"],
+            page.Document.QuerySelectorAll("main button[data-menu]")
+                .Select(b => b.GetAttribute("aria-label")!)
+                .ToList());
+        Assert.Equal(["Edit", "Delete"], page.Texts("#project-options button"));
+        Assert.Equal(
+            [$"/projects/{home}"],
+            page.Document.QuerySelectorAll("main > p > a")
+                .Select(a => a.GetAttribute("href")!)
+                .ToList());
+        Assert.Equal(["Patch the roof"], page.Texts("main ul.projects a"));
+        Assert.Contains($"/projects/{roof}", page.Html, StringComparison.Ordinal);
+    }
+
+    // The core refuses a project under itself or under a project in
+    // it, so the Edit dialog does not offer them.
+    [Fact]
+    public async Task EditDialog_OffersEveryParentButItselfAndWhatIsUnderIt()
+    {
+        var (home, shed, _, garden) = await TreeAsync();
+
+        var page = await UiPage.OpenAsync(_host, $"/projects/{shed}");
+
+        var select = page.Document.QuerySelector("dialog.project-dialog select")!;
+        Assert.Equal(
+            ["", garden.ToString(), home.ToString()],
+            select.QuerySelectorAll("option")
+                .Select(o => o.GetAttribute("value")!)
+                .ToList());
+        Assert.Equal(
+            ["No parent", "Garden", "Home"],
+            page.Texts("dialog.project-dialog option"));
+        Assert.Equal(
+            ["Edit", "Delete project?"],
+            page.Texts("dialog.project-dialog h2"));
+    }
+
+    // As Todoist's: the confirmation names the projects that go too.
+    // Unlike Todoist's, it says the deletion can be undone.
+    [Fact]
+    public async Task DeleteDialog_NamesTheProjectsUnderIt_AndOffersUndo()
+    {
+        var (home, _, _, _) = await TreeAsync();
+
+        var page = await UiPage.OpenAsync(_host, $"/projects/{home}");
+
+        Assert.Equal(
+            ["Fix the shed", "Patch the roof"],
+            page.Texts("dialog.project-dialog ul.doomed li"));
+        Assert.Contains(
+            "You can undo this afterwards.",
+            page.Texts("dialog.project-dialog p"));
+        Assert.Contains(
+            "Home",
+            page.Texts("dialog.project-dialog strong"));
+    }
+
     [Fact]
     public async Task NoNextAction_IsWarned()
     {
