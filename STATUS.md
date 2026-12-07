@@ -7,8 +7,8 @@
 - UX polish from issue #28. On 2026-12-07 Fuller Organize (item 4)
   was dropped as covered by the row's date menu and the item dialog,
   and batch 3 (items 8, 9, 10) was split into six M3.5 tasks
-  (DECISIONS.md 2026-12-07). Todoist's search and shortcuts were not
-  observed; each PR checks its part first.
+  (DECISIONS.md 2026-12-07). Each PR checks its part in Todoist
+  first.
   - Tasks 1 to 5 are done (PRs #37, #38, #39, #40, #41); see
     "Recently Completed". Todoist's search was observed on
     2026-12-07 (`TODOIST-REFERENCE.md`, Search).
@@ -1065,6 +1065,16 @@ pending migrations to the production database at `/data/nudge.db`.
 - The open questions in VISION.md are unchanged.
 
 ## Key Context
+- Browser tests on CI flake now and then (on 2026-12-07 a search
+  test and `ItemDialogTests.ModifiedClick_OpensTheItemsPage` each
+  timed out once on main). When the failing test has nothing to do
+  with the change, `gh run rerun <id> --failed` reruns it, and a
+  pass deploys. A browser test that acts on a page should wait for
+  `BrowserHost.WaitUntilLiveAsync` first.
+- In the 2026-12-07 search session the permission check refused
+  handing push and PR creation to a subagent, and refused opening a
+  second PR beyond the briefed task until the owner said yes in
+  chat. Push and open the task's own PR from the main session.
 - An interactive component in the static layout (`ViewsNav`) is
   kept by Blazor across enhanced navigation between pages that render
   it interactive, so its own state goes stale. The navigation event
