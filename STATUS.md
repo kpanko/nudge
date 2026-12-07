@@ -4,12 +4,14 @@
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
-- UX polish from issue #28. Left in M3.5:
-  - Fuller Organize: the WIP from 2026-12-05 was never pushed and
-    its agent worktree is gone (a fresh container has neither), so
-    it would start again. The dialog opens the full editor from the
-    inbox, and Next walks it, which may cover this task: decide
-    whether to drop it before building anything.
+- UX polish from issue #28. On 2026-12-07 Fuller Organize (item 4)
+  was dropped as covered by the row's date menu and the item dialog,
+  and batch 3 (items 8, 9, 10) was split into six M3.5 tasks, in
+  order: live navigation counts; lighter navigation (menu, phone
+  bottom bar, landing page); project pages in place; project
+  rename, move and delete; search; keyboard shortcuts. See
+  DECISIONS.md 2026-12-07. None is started. Todoist's search and
+  shortcuts were not observed; each PR checks its part first.
 - Working mode from 2026-12-05: the owner no longer reviews PRs or
   answers their choices, and merging does not need them. UX calls
   are settled by Todoist's behaviour (`TODOIST-REFERENCE.md`; the
@@ -539,12 +541,9 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-00. UX polish (#28): try the item dialog on the deployed app and a
-   phone; decide whether
-   Fuller Organize is still needed now that the dialog edits from
-   the inbox (drop it or plan it again: the old WIP is lost). Then
-   plan batch 3 of #28 (navigation with live Inbox and Today counts,
-   project pages, search, shortcuts) as tasks.
+00. UX polish (#28): build batch 3, one PR per task, starting with
+   live navigation counts (MILESTONES.md M3.5). Still untried: the
+   item dialog on the deployed app and on a phone.
 0. Confirm #26's choices (DECISIONS.md, 2026-12-03) and #25's
    (DECISIONS.md, 2026-12-02); both are merged and deployed, so
    changes go in a new PR. The completion history could later back

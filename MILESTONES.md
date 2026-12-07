@@ -113,12 +113,27 @@ the owner's phone before building the real app.
       weekend, Next week, Pick a date) (#28, items 2 and 3)
 - [x] Today view: overdue, today and the next seven days, every
       row actionable (#28, item 1)
-- [ ] Fuller Organize: context and due date while processing the
-      inbox (#28, item 4)
+- [x] Fuller Organize: context and due date while processing the
+      inbox (#28, item 4). Dropped, not built: the row's date menu
+      and the item dialog cover it (DECISIONS.md, 2026-12-07)
 - [x] Item editor in a side panel (desktop) or sheet (phone) over
       the lists, common fields first, the rest folded (#28, item 5):
       a dialog over Inbox, Next actions and Today, full screen on a
       phone, with previous and next arrows
+- [ ] Live counts in the navigation: Inbox, Today (overdue plus
+      today) and Missed, highlighted when not zero; they update as
+      items change (#28, item 8)
+- [ ] Lighter navigation: Changes and Sign out in a small menu, a
+      bottom bar on a phone, and the landing page decided (#28,
+      item 8)
+- [ ] Project pages in place: live rows and the item dialog, a
+      capture box that files into the project, no repeated project
+      chip (#28, item 9)
+- [ ] Rename, move and delete a project from its page (#28, item 9)
+- [ ] Search items by title and notes from the navigation (#28,
+      item 10)
+- [ ] Keyboard shortcuts: capture, search, and move between,
+      complete, date and open rows (#28, item 10)
 
 ---
 

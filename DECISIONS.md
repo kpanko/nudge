@@ -2314,3 +2314,48 @@ everything), and Next walks the inbox. Whether that task is still
 needed is the next call. Two Undo bars can be on screen while the
 dialog is open (the list's is under the backdrop). Pages other than
 the three lists still link to the item's page.
+
+## 2026-12-07 Fuller Organize dropped; batch 3 of #28 planned
+
+**Context:** #28 item 4 said the inbox's Organize stopped halfway:
+List, Project and Defer only, so context and due date meant a trip
+to the item page after the item had left the inbox. Its own
+suggestion was "let Organize set context and due date too, or open
+the item editor in place". Since then, inbox rows have the quick
+date menu (#31) and a title opens the full editor in a dialog over
+the inbox (#36), where Next steps to the item that took the
+processed one's place. Batch 3 of #28 (items 8, 9 and 10) was not
+yet split into tasks.
+
+**Decision:**
+- Fuller Organize is dropped, not built: the due date is on the
+  row, and context and every other field are in the dialog, without
+  leaving the inbox. Todoist has no Organize; its inbox is processed
+  through the same two things (row actions and the task editor).
+  The task is ticked in MILESTONES.md as dropped.
+- Batch 3 becomes six M3.5 tasks, one pull request each, in this
+  order: live navigation counts; a lighter navigation (menu and
+  phone bottom bar); project pages in place; project rename, move
+  and delete from its page; search; keyboard shortcuts. Counts come
+  first, as #32 left them for this batch; shortcuts come last, as
+  `/` needs search.
+- Counts follow Todoist (`TODOIST-REFERENCE.md`): Inbox and Today,
+  where Today counts overdue plus today, kept live as items change.
+  Missed gets a count too and is highlighted when not zero (#28).
+- Projects get rename, move under another project and delete, which
+  the core and API already have. Archive is not added: the core has
+  no such state, and adding one is its own decision.
+- Not observed in Todoist and taken from general knowledge, to be
+  checked against the web app when it is next open: search matches
+  task names and descriptions; shortcuts `q` (quick add), `/`
+  (search), Up and Down to move between rows, `e` (complete), `t`
+  (date) and Enter (open); a phone shows a bottom bar. Each task's
+  PR checks its part before building it, and records what it finds
+  in `TODOIST-REFERENCE.md`.
+- The landing page stays the Inbox until the navigation task, which
+  decides it (Todoist opens on Today).
+
+**Alternatives considered:** Building Fuller Organize as planned
+(a second way to set fields that the dialog already sets, with
+its own tests); one task per #28 item (items 8 and 9 each hold
+two separable changes, and one PR per item would be large).
