@@ -2722,3 +2722,38 @@ choice in #43, made before Todoist was observed).
 
 **Consequences:** The arrows test in `ShortcutsTests` now checks
 the wrap both ways, with `j`/`k` and the arrows.
+
+## 2026-12-07 Todoist import: live account for state, export for history
+
+**Context:** Todoist sent the owner a full export (a zip of JSON
+files, made on 16 Nov 2026) because it is about to delete their old
+history. It holds every task back to 2018 (most of them completed),
+an activity log back to 2015 with each completion of a repeating
+task, projects, labels, filters, reminders and comments. The API
+cannot return that old history, but the export's open tasks are
+weeks out of date: the live account has newer changes.
+
+**Decision:**
+- The M4 importer reads current state (projects, open items,
+  recurrence, reminders, labels, priorities) from the live account
+  through the Todoist API. It is the repeatable part.
+- The export is read once, for history only: completed items and
+  the activity log's `completed` events become `Completion` rows
+  (PR #25). Each is matched to the imported item by Todoist id;
+  completed items that no longer exist are imported as finished
+  items so their completions have something to belong to. Nothing
+  in the export creates or changes an open item.
+- The export never enters the repository. Tests use invented files
+  with the same layout (`items_0000.json`, `activities_*.json` and
+  so on).
+
+**Alternatives considered:** Importing everything from the export
+(stale open items, and a second import would be needed anyway);
+the API alone (the old history would be lost when Todoist deletes
+it).
+
+**Consequences:** The importer needs a Todoist id on imported items
+(or a mapping table) so the two sources line up and a rerun does
+not duplicate. The export's open items can be compared with the
+live ones as a check. The owner must keep the zip until the
+history import has run.

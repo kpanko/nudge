@@ -670,7 +670,13 @@ pending migrations to the production database at `/data/nudge.db`.
    APK and run the checklist on the phone, filling in the results
    table in the spike's README. When the three open M2 criteria
    pass, tick them and the second task, and mark M2 `done`.
-2. M4, the Todoist import. M3 builds on the M1 design in #2 to #6,
+2. M4, the Todoist import, planned on 2026-12-07 (DECISIONS.md,
+   "Todoist import: live account for state, export for history"):
+   current state from the live account through the API, and a
+   one-time history import from the Todoist export zip in the
+   owner's Downloads folder, which Todoist sent before deleting the
+   old history. Keep the zip until that import has run; it never
+   goes in the repository. M3 builds on the M1 design in #2 to #6,
    which the owner has not reviewed yet, and it changed M1 code:
    `WriteRunner` is split into a core and the API's adapter (#10).
 3. Confirm the two choices in the CodeRabbit fixes of 2026-11-15

@@ -145,9 +145,17 @@ the owner's phone before building the real app.
       recurrence and reminders are imported
 - [ ] Import is repeatable without creating duplicates
 - [ ] Items whose recurrence cannot be parsed are listed, not dropped
+- [ ] Past completions from the owner's Todoist export (16 Nov
+      2026) are in the completion history, once each, tied to the
+      imported item where it still exists
 
 **Tasks:**
-- [ ] One-way importer and a report of what was skipped
+- [ ] One-way importer and a report of what was skipped: current
+      state from the live account through the Todoist API
+- [ ] One-time history import from the export zip: completed items
+      and the activity log's completions into `Completion` rows,
+      matched by Todoist id; tests use invented files of the same
+      shape (DECISIONS.md, 2026-12-07)
 
 ---
 
