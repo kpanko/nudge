@@ -141,7 +141,14 @@
 
         _pause?.Cancel();
         _text = _query = Query ?? "";
-        await ReadAsync(LoadAsync);
+        try
+        {
+            await ReadAsync(LoadAsync);
+        }
+        catch (Exception e)
+        {
+            Log.LogError(e, "The search could not be read.");
+        }
     }
 
     protected override async Task LoadAsync(UiQueries queries)
@@ -240,6 +247,11 @@
         catch (JSDisconnectedException)
         {
             return;
+        }
+        catch (JSException e)
+        {
+            // The address keeps the last query; the results still show.
+            Log.LogWarning(e, "The search's address was not updated.");
         }
 
         try
