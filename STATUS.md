@@ -9,16 +9,11 @@
   and batch 3 (items 8, 9, 10) was split into six M3.5 tasks
   (DECISIONS.md 2026-12-07). Todoist's search and shortcuts were not
   observed; each PR checks its part first.
-  - Tasks 1 to 4 are done (PRs #37, #38, #39, #40); see "Recently
-    Completed".
-  - Task 5, search, was started on 2026-12-07 in its own Claude
-    session (branch `claude/item-search-40f9a7`). At that session's
-    last report, Todoist's search had been observed (read only) and
-    the design recorded, and an agent was building the search page;
-    nothing was pushed to main yet. That session updates this file
-    when its PR merges.
-  - Task 6, keyboard shortcuts, is not started; Todoist's shortcuts
-    were not observed yet.
+  - Tasks 1 to 5 are done (PRs #37, #38, #39, #40, #41); see
+    "Recently Completed". Todoist's search was observed on
+    2026-12-07 (`TODOIST-REFERENCE.md`, Search).
+  - Task 6, keyboard shortcuts, is next and not started; Todoist's
+    shortcuts were not observed yet.
 - Working mode from 2026-12-05: the owner no longer reviews PRs or
   answers their choices, and merging does not need them. UX calls
   are settled by Todoist's behaviour (`TODOIST-REFERENCE.md`; the
@@ -265,6 +260,30 @@ pending migrations to the production database at `/data/nudge.db`.
      account, and check that another account is refused.
 
 ## Recently Completed
+- Search items by title and notes (#28 item 10, M3.5 task 5), PR
+  #41, merged on 2026-12-07 with a merge commit (9716baf). CI and
+  CodeRabbit passed on the PR; CodeRabbit's two minor comments were
+  answered (one fixed in e2c386e, one left as a known cosmetic
+  edge). Deployed: `/healthz` answered 0.1.161, commit 9716baf;
+  not tried on the deployed app or a phone.
+  https://github.com/kpanko/nudge/pull/41
+  "Search" is the first navigation link (and in the phone bottom
+  bar, now six items) and opens `/search`: results as you type,
+  `?q=` kept in the address, every word in title or notes, open
+  items only, matching projects first, live rows through
+  `WebWrites`, at most 50. Design in DECISIONS.md 2026-12-07
+  "Search items by title and notes".
+  After the merge, main's CI failed once:
+  `SearchTests.Desktop_SearchIsTheFirstView` timed out waiting for
+  the search page to go live, after clicking Search before Today's
+  circuit was up. A rerun of the failed job passed and deployed.
+  A test fix (wait for Today to be live before clicking, as the
+  other navigation tests do) is commit 22db8b2 on a local branch
+  `search-test-wait` in the search session's worktree, not pushed:
+  opening a second PR was refused by that session's permission
+  check. It needs its own small PR. Not verified: whether a real
+  click in the first moment after a page loads can leave the search
+  page static (its GET form still works).
 - Rename, move and delete a project from its page (#28 item 9),
   PR #40, merged on 2026-12-07 with a merge commit (16a9a9c) after
   CI passed; CodeRabbit was rate-limited and did not review (noted
@@ -619,12 +638,13 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-00. UX polish (#28): finish task 5, search items by title and
-   notes from the navigation (in progress in its own session, see
-   above); then task 6, keyboard shortcuts (MILESTONES.md M3.5),
-   checking Todoist's shortcuts first. Still untried: the item dialog, the counts, the new
-   navigation and the project pages on the deployed app and on a
-   phone.
+00. UX polish (#28): task 6, keyboard shortcuts (MILESTONES.md
+   M3.5): capture, `/` for search, and moving between, completing,
+   dating and opening rows, checking Todoist's shortcuts first.
+   Before it, land the search test fix (branch `search-test-wait`,
+   commit 22db8b2; see "Recently Completed"). Still untried: the
+   item dialog, the counts, the new navigation, the project pages
+   and search on the deployed app and on a phone.
 0. Confirm #26's choices (DECISIONS.md, 2026-12-03) and #25's
    (DECISIONS.md, 2026-12-02); both are merged and deployed, so
    changes go in a new PR. The completion history could later back
