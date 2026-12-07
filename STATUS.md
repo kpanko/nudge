@@ -277,13 +277,15 @@ pending migrations to the production database at `/data/nudge.db`.
   `SearchTests.Desktop_SearchIsTheFirstView` timed out waiting for
   the search page to go live, after clicking Search before Today's
   circuit was up. A rerun of the failed job passed and deployed.
-  A test fix (wait for Today to be live before clicking, as the
-  other navigation tests do) is commit 22db8b2 on a local branch
-  `search-test-wait` in the search session's worktree, not pushed:
-  opening a second PR was refused by that session's permission
-  check. It needs its own small PR. Not verified: whether a real
-  click in the first moment after a page loads can leave the search
-  page static (its GET form still works).
+  The test fix (wait for Today to be live before clicking, as the
+  other navigation tests do) is PR #42, merged on 2026-12-07
+  (215a7f2) after CI passed and CodeRabbit had no comments. On main
+  an older test, `ItemDialogTests.ModifiedClick_OpensTheItemsPage`,
+  then timed out once waiting for its new tab; a rerun passed and
+  deployed (`/healthz` 0.1.163, commit 215a7f2). Not verified:
+  whether a real click in the first moment after a page loads can
+  leave the search page static (its GET form still works).
+  https://github.com/kpanko/nudge/pull/42
 - Rename, move and delete a project from its page (#28 item 9),
   PR #40, merged on 2026-12-07 with a merge commit (16a9a9c) after
   CI passed; CodeRabbit was rate-limited and did not review (noted
@@ -641,8 +643,7 @@ pending migrations to the production database at `/data/nudge.db`.
 00. UX polish (#28): task 6, keyboard shortcuts (MILESTONES.md
    M3.5): capture, `/` for search, and moving between, completing,
    dating and opening rows, checking Todoist's shortcuts first.
-   Before it, land the search test fix (branch `search-test-wait`,
-   commit 22db8b2; see "Recently Completed"). Still untried: the
+   Still untried: the
    item dialog, the counts, the new navigation, the project pages
    and search on the deployed app and on a phone.
 0. Confirm #26's choices (DECISIONS.md, 2026-12-03) and #25's
