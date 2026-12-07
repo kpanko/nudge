@@ -336,6 +336,36 @@ namespace Nudge.Web.Data.Migrations
                     b.ToTable("IdempotencyRecords", (string)null);
                 });
 
+            modelBuilder.Entity("Nudge.Web.Data.TodoistLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Imported")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TodoistId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TargetId");
+
+                    b.HasIndex("Kind", "TodoistId")
+                        .IsUnique();
+
+                    b.ToTable("TodoistLinks", (string)null);
+                });
+
             modelBuilder.Entity("ItemContexts", b =>
                 {
                     b.HasOne("Nudge.Core.Context", null)

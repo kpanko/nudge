@@ -498,7 +498,13 @@ public sealed class ChangeLogTests : IDisposable
         item.AddReminder(Reminder.FromDue(TimeSpan.Zero));
         item.SetDue(Day(13));
         item.Complete(Morning(12), NewYork);
-        Save(item);
+        using (var db = _database.NewContext())
+        {
+            db.Items.Add(item);
+            db.TodoistLinks.Add(
+                new TodoistLink("item", "123", item.Id, "{}"));
+            db.SaveChanges();
+        }
 
         var recorded = LastChange().Entries.ToDictionary(
             entry => entry.TableName,
@@ -517,6 +523,7 @@ public sealed class ChangeLogTests : IDisposable
                 "Items",
                 "Projects",
                 "Reminders",
+                "TodoistLinks",
             ],
             tables);
         Assert.Equal(tables, recorded.Keys.Order());

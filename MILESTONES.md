@@ -151,7 +151,7 @@ the owner's phone before building the real app.
 
 **Tasks:**
 - [x] Recurrence strings translated to Nudge rules (#45)
-- [ ] One-way importer and a report of what was skipped: current
+- [x] One-way importer and a report of what was skipped: current
       state from the live account through the Todoist API (#46)
 - [ ] One-time history import from the export zip: completed items
       and the activity log's completions into `Completion` rows,

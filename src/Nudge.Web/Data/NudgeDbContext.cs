@@ -89,6 +89,10 @@ public sealed class NudgeDbContext(
     public DbSet<IdempotencyRecord> IdempotencyRecords =>
         Set<IdempotencyRecord>();
 
+    /// <summary>What was imported from Todoist, and which Nudge row
+    /// it became; see <see cref="TodoistLink"/>.</summary>
+    public DbSet<TodoistLink> TodoistLinks => Set<TodoistLink>();
+
     /// <summary>The tokens the API accepts, and the revoked ones.
     /// Not part of the change log.</summary>
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
@@ -311,6 +315,7 @@ public sealed class NudgeDbContext(
         modelBuilder.ApplyConfiguration(
             new IdempotencyRecordConfiguration());
         modelBuilder.ApplyConfiguration(new ApiTokenConfiguration());
+        modelBuilder.ApplyConfiguration(new TodoistLinkConfiguration());
     }
 
     /// <summary>

@@ -2817,3 +2817,46 @@ deleted rows holding the ids).
 import; past completions from the export; completions since the
 export. Running the imports against the deployed app is the
 owner's step (token, upload).
+
+## 2026-12-07 State import details (#46)
+
+**Context:** Building the state import settled points the design
+left open, and an independent review found that Todoist's
+single-task endpoint only answers for open tasks.
+
+**Decision:**
+- What became of a task gone from Todoist is asked before the
+  import's transaction opens: its completions in the past year (four
+  windows of 90 days, the most the API allows per request), then a
+  lookup of each task not found there. Neither open nor completed in
+  a year counts as deleted. If the completions cannot be read, every
+  gone task is "unknown" and left as it is.
+- A repeating item's occurrence is placed on the rule's own day on
+  or before Todoist's due date: an occurrence postponed in Todoist
+  (every Monday, due Wednesday) keeps its place in the series, and
+  completing it in Nudge goes on to the next Monday, as in Todoist.
+  The same happens when a re-run brings in a due date Todoist moved
+  on.
+- A rule with no occurrence left on the due date (an `until` date
+  already past) is not imported; the item keeps its due date and the
+  Todoist wording in its notes, as for a string Nudge cannot read.
+- A Nudge project with the same name and parent as a Todoist project
+  (case ignored) is taken over rather than doubled, and keeps its
+  Nudge name; so is a context with a label's name. Labels are linked
+  by name, as tasks carry label names.
+- `--waiting-for` and `--someday` must be given the same way on every
+  run: an item no longer named moves back to Next actions unless it
+  was moved by hand.
+- A field that could not be written (a project move that would make
+  a loop, a due date Todoist dropped from an item still repeating
+  here) is not recorded as imported, so the difference is reported
+  again on the next run.
+
+**Alternatives considered:** Treating a 404 for a single task as
+deleted (it would delete tasks that were completed); asking for the
+fates inside the transaction (it would hold SQLite's write lock while
+Todoist answers).
+
+**Consequences:** A task completed more than a year before a re-run
+is taken as deleted. After a context is deleted in Nudge, the next
+run writes one change that touches only the import's own links.

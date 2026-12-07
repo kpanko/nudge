@@ -13,6 +13,13 @@ if (args is [TokenCommand.Name, .. var tokenArgs])
     return await TokenCommand.MainAsync(tokenArgs);
 }
 
+// "import todoist": bring in the owner's Todoist data without
+// starting the web server.
+if (args is [Nudge.Web.Import.ImportCommand.Name, .. var importArgs])
+{
+    return await Nudge.Web.Import.ImportCommand.MainAsync(importArgs);
+}
+
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = DatabaseSetup.ConnectionString(builder.Configuration);
 
