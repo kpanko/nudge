@@ -220,6 +220,10 @@ public sealed class SearchTests
         await using var context = await ContextAsync(browser, host);
         var page = await context.NewPageAsync();
         await page.GotoAsync("/today");
+        // Today's circuit is up before the click, as in the other
+        // navigation tests: a click while it is still starting left
+        // the search page static on a slow runner.
+        await BrowserHost.WaitUntilLiveAsync(page);
 
         var first = page.Locator("nav.views > a").First;
         await Expect(first).ToHaveTextAsync("Search");
