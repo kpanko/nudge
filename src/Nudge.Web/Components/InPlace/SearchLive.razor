@@ -201,6 +201,11 @@
         catch (JSDisconnectedException)
         {
         }
+        catch (JSException e)
+        {
+            // What was typed before the circuit is lost; the box works.
+            Log.LogWarning(e, "The search's typed text was not read.");
+        }
     }
 
     private Task OnTypedAsync(string? text)
