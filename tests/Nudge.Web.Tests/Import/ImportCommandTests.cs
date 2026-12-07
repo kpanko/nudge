@@ -244,6 +244,70 @@ public sealed class ImportCommandTests : IDisposable
         Assert.DoesNotContain(Token, said.ToString());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheDatabaseIsFreeBeforeTheReportIsWritten(bool apply)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:Nudge"] = $"Data Source={_path}",
+                    ["Nudge:TimeZone"] = "America/Chicago",
+                    [ImportCommand.TokenVariable] = Token,
+                })
+            .Build();
+        using var output = new WriteProbe(_path);
+        using var error = new StringWriter();
+
+        var exit = await ImportCommand.RunAsync(
+            apply ? ["todoist", "--apply"] : ["todoist"],
+            configuration,
+            new Production(),
+            output,
+            error,
+            new FixedClock(
+                new DateTimeOffset(2031, 3, 1, 12, 0, 0, TimeSpan.Zero)),
+            _ => _todoist,
+            () => null);
+
+        Assert.Equal(0, exit);
+        Assert.True(output.WasFree);
+    }
+
+    /// <summary>On its first line, tries to take SQLite's write lock
+    /// from a connection of its own, as the app would.</summary>
+    private sealed class WriteProbe(string path) : StringWriter
+    {
+        public bool? WasFree { get; private set; }
+
+        public override Task WriteLineAsync(string? value)
+        {
+            WasFree ??= Free();
+            return base.WriteLineAsync(value);
+        }
+
+        private bool Free()
+        {
+            using var connection = new SqliteConnection(
+                $"Data Source={path};Pooling=False");
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandTimeout = 1;
+            command.CommandText = "BEGIN IMMEDIATE; ROLLBACK;";
+            try
+            {
+                command.ExecuteNonQuery();
+                return true;
+            }
+            catch (SqliteException)
+            {
+                return false;
+            }
+        }
+    }
+
     private sealed class FailingTodoist : ITodoistSource
     {
         public Task<TodoistSnapshot> SnapshotAsync(

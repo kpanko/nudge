@@ -153,15 +153,17 @@ public sealed class TodoistClientTests
         Assert.Equal(new TodoistFate(TodoistTaskFate.Unknown), fates["5"]);
         Assert.DoesNotContain("9", fates.Keys);
 
-        // A year back, in four windows of 90 days, then one lookup
-        // each for the three not found completed.
+        // A whole year back (366 days), in windows of at most 90
+        // days, then one lookup each for the three not found
+        // completed.
         var windows = handler.Seen
             .Select(s => s.Request.RequestUri!.AbsoluteUri)
             .Where(u => u.Contains("by_completion_date")
                 && !u.Contains("cursor="))
             .ToList();
-        Assert.Equal(4, windows.Count);
+        Assert.Equal(5, windows.Count);
         Assert.Contains("until=2031-03-02T12%3A00%3A00Z", windows[0]);
+        Assert.Contains("since=2030-02-28T12%3A00%3A00Z", windows[4]);
         Assert.Equal(3, handler.Seen.Count(
             s => s.Request.RequestUri!.AbsolutePath.StartsWith(
                 "/api/v1/tasks/",
@@ -182,6 +184,39 @@ public sealed class TodoistClientTests
             fates.Values,
             f => Assert.Equal(TodoistTaskFate.Unknown, f.Fate));
         Assert.Equal(2, fates.Count);
+    }
+
+    [Fact]
+    public async Task Fates_WhenALaterWindowFails_KeepsWhatWasFound()
+    {
+        var handler = new Handler(request =>
+        {
+            var uri = request.RequestUri!.AbsoluteUri;
+            if (!uri.Contains("/tasks/completed/by_completion_date"))
+            {
+                return Json("""{"id":"2","checked":false}""");
+            }
+
+            return uri.Contains("until=2031-03-02")
+                ? Json(
+                    """
+                    {"items":[{"id":"1","checked":true,
+                      "completed_at":"2031-02-20T08:00:00Z"}],
+                     "next_cursor":null}
+                    """)
+                : Json("{}", HttpStatusCode.ServiceUnavailable);
+        });
+        var client = new TodoistClient(new HttpClient(handler), "secret");
+
+        var fates = await client.FatesAsync(["1", "2"], Now, default);
+
+        // Todoist did say the first was completed; the second could
+        // have been completed in the window it could not read.
+        Assert.Equal(TodoistTaskFate.Completed, fates["1"].Fate);
+        Assert.Equal(TodoistTaskFate.Unknown, fates["2"].Fate);
+        Assert.DoesNotContain(
+            handler.Seen,
+            s => s.Request.RequestUri!.AbsolutePath == "/api/v1/tasks/2");
     }
 
     [Fact]

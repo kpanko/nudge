@@ -88,9 +88,12 @@ public sealed class TodoistClient : ITodoistSource
 
         var wanted = taskIds.ToHashSet();
         var until = now.AddDays(1);
-        for (var window = 0; window < Windows; window++)
+        var horizon = now.AddDays(-HorizonDays);
+        while (until > horizon)
         {
-            var since = until.AddDays(-WindowDays);
+            var since = until.AddDays(-WindowDays) < horizon
+                ? horizon
+                : until.AddDays(-WindowDays);
             if (!await CompletedAsync(
                     since,
                     until,
@@ -117,8 +120,10 @@ public sealed class TodoistClient : ITodoistSource
         return fates;
     }
 
-    private const int Windows = 4;
+    /// <summary>A whole year back, leap years included.</summary>
+    private const int HorizonDays = 366;
 
+    /// <summary>The most Todoist allows in one request.</summary>
     private const int WindowDays = 90;
 
     /// <summary>Adds the wanted tasks completed in one window;

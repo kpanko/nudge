@@ -88,26 +88,32 @@ public sealed class TodoistImport(
     private readonly Dictionary<Guid, Project> _projects = [];
     private readonly Dictionary<Guid, Context> _contexts = [];
 
-    // Todoist project or section id to the Nudge project it became;
-    // null where its items have no project (it was deleted in Nudge).
-    private readonly Dictionary<string, Project?> _projectFor = [];
+    // Todoist project or section (kind and id; Todoist ids are not
+    // unique across kinds) to the Nudge project it became; null
+    // where its items have no project (it was deleted in Nudge).
+    private readonly Dictionary<(string Kind, string Id), Project?>
+        _projectFor = [];
 
     // Todoist names (projects, sections) for placing items on lists.
-    private readonly Dictionary<string, string> _todoistNames = [];
+    private readonly Dictionary<(string Kind, string Id), string>
+        _todoistNames = [];
 
     // Label name, lower case, to its context; null where the
     // context was deleted in Nudge.
     private readonly Dictionary<string, Context?> _contextFor = [];
 
+    private bool _ran;
+
     public IReadOnlyList<TodoistReportLine> Report => _report;
 
     /// <summary>
-    /// The Todoist ids of tasks imported before that are not among
-    /// the open tasks of <paramref name="snapshot"/>: the ones to ask
-    /// Todoist about, before <see cref="RunAsync"/>, so that no
-    /// transaction is held open while Todoist answers.
+    /// The tasks imported before that are not among the open tasks of
+    /// <paramref name="snapshot"/>, each with the item it is linked
+    /// to: the ones to ask Todoist about, before
+    /// <see cref="RunAsync"/>, so that no transaction is held open
+    /// while Todoist answers.
     /// </summary>
-    public static async Task<List<string>> GoneTaskIdsAsync(
+    public static async Task<Dictionary<string, Guid>> GoneTasksAsync(
         NudgeDbContext db,
         TodoistSnapshot snapshot,
         CancellationToken cancellationToken)
@@ -119,25 +125,40 @@ public sealed class TodoistImport(
         var linked = await db.TodoistLinks
             .AsNoTracking()
             .Where(link => link.Kind == TodoistKinds.Item)
-            .Select(link => link.TodoistId)
+            .Select(link => new { link.TodoistId, link.TargetId })
             .ToListAsync(cancellationToken);
-        return linked.Where(id => !open.Contains(id)).ToList();
+        return linked
+            .Where(link => !open.Contains(link.TodoistId))
+            .ToDictionary(link => link.TodoistId, link => link.TargetId);
     }
 
     /// <summary>
     /// Makes the changes in the context, without saving them, from a
     /// snapshot and the fates of gone tasks, both read from Todoist
-    /// beforehand.
+    /// beforehand. An instance runs once.
     /// </summary>
-    /// <param name="fates">What became of the tasks
-    /// <see cref="GoneTaskIdsAsync"/> named; a task missing from it
-    /// counts as unknown.</param>
+    /// <param name="asked">What <see cref="GoneTasksAsync"/> found:
+    /// a fate is used only for a task still linked to the same item,
+    /// since the links may have changed while Todoist was asked.
+    /// </param>
+    /// <param name="fates">What became of the tasks in
+    /// <paramref name="asked"/>; a task missing from it counts as
+    /// unknown.</param>
+    /// <exception cref="InvalidOperationException">The instance has
+    /// run before.</exception>
     public async Task RunAsync(
         TodoistSnapshot snapshot,
+        IReadOnlyDictionary<string, Guid> asked,
         IReadOnlyDictionary<string, TodoistFate> fates,
         CancellationToken cancellationToken)
     {
+        if (_ran)
+        {
+            throw new InvalidOperationException(
+                "An import runs once; make a new one to run again.");
+        }
 
+        _ran = true;
         foreach (var link in await db.TodoistLinks.ToListAsync(
                      cancellationToken))
         {
@@ -168,7 +189,7 @@ public sealed class TodoistImport(
             snapshot,
             inbox,
             cancellationToken);
-        await HandleGoneAsync(seen, fates, cancellationToken);
+        await HandleGoneAsync(seen, asked, fates, cancellationToken);
     }
 
     private void ImportProjects(
@@ -200,12 +221,14 @@ public sealed class TodoistImport(
                 && depth < 100)
             {
                 Place(parentProject, depth + 1);
-                parent = _projectFor.GetValueOrDefault(parentId);
+                parent = _projectFor.GetValueOrDefault(
+                    (TodoistKinds.Project, parentId));
             }
 
             done.Add(project.Id);
-            _todoistNames[project.Id] = project.Name;
-            _projectFor[project.Id] = ImportProject(
+            var key = (TodoistKinds.Project, project.Id);
+            _todoistNames[key] = project.Name;
+            _projectFor[key] = ImportProject(
                 TodoistKinds.Project,
                 project.Id,
                 project.Name,
@@ -242,15 +265,18 @@ public sealed class TodoistImport(
                 continue;
             }
 
-            if (!_projectFor.TryGetValue(section.ProjectId, out var parent))
+            if (!_projectFor.TryGetValue(
+                    (TodoistKinds.Project, section.ProjectId),
+                    out var parent))
             {
                 Say("skipped", TodoistKinds.Section, section.Id,
                     section.Name, "its project was not imported");
                 continue;
             }
 
-            _todoistNames[section.Id] = section.Name;
-            _projectFor[section.Id] = parent is null
+            var key = (TodoistKinds.Section, section.Id);
+            _todoistNames[key] = section.Name;
+            _projectFor[key] = parent is null
                 ? null
                 : ImportProject(
                     TodoistKinds.Section,
@@ -345,63 +371,118 @@ public sealed class TodoistImport(
         return project;
     }
 
+    /// <summary>
+    /// Labels in Todoist's list are linked by their id, so one renamed
+    /// there renames its context here; a name found only on tasks (a
+    /// label shared by someone else) is linked by the name, with
+    /// <see cref="ByName"/> in front.
+    /// </summary>
     private void ImportLabels(TodoistSnapshot snapshot)
     {
-        var names = snapshot.Labels
-            .Where(label => !label.IsDeleted)
-            .Select(label => label.Name)
-            .Concat(snapshot.Items
-                .Where(task => !task.Checked && !task.IsDeleted)
-                .SelectMany(task => task.Labels))
+        var listed = snapshot.Labels
+            .Where(label => !label.IsDeleted
+                && !string.IsNullOrWhiteSpace(label.Name))
+            .Select(label => (label.Id, Name: label.Name.Trim()))
+            .DistinctBy(label => label.Name.ToLowerInvariant())
+            .ToList();
+        var listedNames = listed
+            .Select(label => label.Name.ToLowerInvariant())
+            .ToHashSet();
+        var onTasksOnly = snapshot.Items
+            .Where(task => !task.Checked && !task.IsDeleted)
+            .SelectMany(task => task.Labels)
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Select(name => name.Trim())
-            .DistinctBy(name => name.ToLowerInvariant());
-        foreach (var name in names)
+            .Where(name => !listedNames.Contains(name.ToLowerInvariant()))
+            .DistinctBy(name => name.ToLowerInvariant())
+            .Select(name => (Id: ByName + name.ToLowerInvariant(), Name: name));
+        foreach (var (id, name) in listed.Concat(onTasksOnly))
         {
-            var key = name.ToLowerInvariant();
-            if (_links.TryGetValue((TodoistKinds.Label, key), out var link))
+            ImportLabel(id, name);
+        }
+    }
+
+    /// <summary>Put before a label's name where it is linked by
+    /// name; no Todoist id has a colon.</summary>
+    private const string ByName = "name:";
+
+    private void ImportLabel(
+        string id,
+        string name)
+    {
+        // Names are compared without case, as contexts are: a context
+        // taken over keeps its Nudge spelling, and a label renamed
+        // only in case changes nothing.
+        var key = name.ToLowerInvariant();
+        var incoming = new Dictionary<string, string> { ["name"] = key };
+        if (_links.TryGetValue((TodoistKinds.Label, id), out var link))
+        {
+            if (!_contexts.TryGetValue(link.TargetId, out var linked)
+                || linked.IsDeleted)
             {
-                if (_contexts.TryGetValue(link.TargetId, out var linked)
-                    && !linked.IsDeleted)
+                _contextFor[key] = null;
+                Say("left", TodoistKinds.Label, id, name,
+                    "deleted in Nudge; not given to items");
+                return;
+            }
+
+            var last = Read(link);
+            var apply = Merge(
+                link,
+                incoming,
+                new Dictionary<string, string>
                 {
-                    _contextFor[key] = linked;
+                    ["name"] = linked.Name.ToLowerInvariant(),
+                },
+                TodoistKinds.Label,
+                id,
+                name);
+            if (apply.Contains("name"))
+            {
+                if (_contexts.Values.Any(c => c != linked
+                        && !c.IsDeleted
+                        && string.Equals(
+                            c.Name,
+                            name,
+                            StringComparison.OrdinalIgnoreCase)))
+                {
+                    apply.Remove("name");
+                    Revert(link, last, ["name"]);
+                    Say("kept", TodoistKinds.Label, id, name,
+                        "not renamed: another context has that name");
                 }
                 else
                 {
-                    _contextFor[key] = null;
-                    Say("left", TodoistKinds.Label, key, name,
-                        "deleted in Nudge; not given to items");
+                    linked.Name = name;
                 }
-
-                continue;
             }
 
-            var existing = _contexts.Values.FirstOrDefault(
-                c => !c.IsDeleted
-                    && string.Equals(
-                        c.Name,
-                        name,
-                        StringComparison.OrdinalIgnoreCase));
-            var context = existing ?? new Context(name);
-            if (existing is null)
-            {
-                db.Contexts.Add(context);
-                _contexts[context.Id] = context;
-                Say("created", TodoistKinds.Label, key, name, "a context");
-            }
-            else
-            {
-                Say("linked", TodoistKinds.Label, key, name,
-                    "a context of that name already existed");
-            }
-
-            _contextFor[key] = context;
-            AddLink(
-                TodoistKinds.Label,
-                key,
-                context.Id,
-                new Dictionary<string, string> { ["name"] = context.Name });
+            Updated(apply, TodoistKinds.Label, id, name);
+            _contextFor[key] = linked;
+            return;
         }
+
+        var existing = _contexts.Values.FirstOrDefault(
+            c => !c.IsDeleted
+                && string.Equals(
+                    c.Name,
+                    name,
+                    StringComparison.OrdinalIgnoreCase));
+        var context = existing ?? new Context(name);
+        if (existing is null)
+        {
+            db.Contexts.Add(context);
+            _contexts[context.Id] = context;
+            Say("created", TodoistKinds.Label, id, name, "a context");
+        }
+        else
+        {
+            Say("linked", TodoistKinds.Label, id, name,
+                "a context of that name already existed");
+        }
+
+        _contextFor[key] = context;
+        AddLink(TodoistKinds.Label, id, context.Id, incoming);
     }
 
     /// <summary>Imports the open tasks; returns their ids.</summary>
@@ -502,11 +583,11 @@ public sealed class TodoistImport(
         var inInbox = task.ProjectId == inbox;
         if (!inInbox)
         {
-            var placeId = task.SectionId is { } section
-                && _projectFor.ContainsKey(section)
-                    ? section
-                    : task.ProjectId;
-            if (!_projectFor.TryGetValue(placeId, out project))
+            var place = task.SectionId is { } section
+                && _projectFor.ContainsKey((TodoistKinds.Section, section))
+                    ? (TodoistKinds.Section, section)
+                    : (TodoistKinds.Project, task.ProjectId);
+            if (!_projectFor.TryGetValue(place, out project))
             {
                 Say("skipped", TodoistKinds.Item, task.Id, title,
                     "its project was not imported (archived?)");
@@ -638,23 +719,25 @@ public sealed class TodoistImport(
         return new Wanted(fields, project);
     }
 
+    /// <summary>Where the item goes: a list named by the options
+    /// first (a label on a task in Todoist's inbox counts too), then
+    /// the inbox, then Next actions.</summary>
     private ItemState State(
         TodoistTask task,
         bool inInbox)
     {
-        if (inInbox)
-        {
-            return ItemState.Inbox;
-        }
-
         var names = new List<string>(task.Labels);
-        if (_todoistNames.TryGetValue(task.ProjectId, out var projectName))
+        if (_todoistNames.TryGetValue(
+                (TodoistKinds.Project, task.ProjectId),
+                out var projectName))
         {
             names.Add(projectName);
         }
 
         if (task.SectionId is { } section
-            && _todoistNames.TryGetValue(section, out var sectionName))
+            && _todoistNames.TryGetValue(
+                (TodoistKinds.Section, section),
+                out var sectionName))
         {
             names.Add(sectionName);
         }
@@ -669,9 +752,12 @@ public sealed class TodoistImport(
             return ItemState.WaitingFor;
         }
 
-        return Named(options.Someday)
-            ? ItemState.Someday
-            : ItemState.NextAction;
+        if (Named(options.Someday))
+        {
+            return ItemState.Someday;
+        }
+
+        return inInbox ? ItemState.Inbox : ItemState.NextAction;
     }
 
     /// <summary>Todoist's API counts priority backwards: 4 is p1.
@@ -749,6 +835,18 @@ public sealed class TodoistImport(
             {
                 item.StopRepeating();
             }
+            else if (wantDue is not null
+                && !apply.Contains("due")
+                && dueDate is null)
+            {
+                // A repeating item needs a due date, and the owner
+                // cleared this one here: their edit wins, and the rule
+                // is offered again next time.
+                failed.Add("repeat");
+                Say("kept", TodoistKinds.Item, taskId, title,
+                    "the due date was cleared in Nudge; the repeat rule"
+                    + " from Todoist was not added");
+            }
             else if (wantDue is { } start)
             {
                 // Where the due date was edited here and is kept, the
@@ -800,10 +898,25 @@ public sealed class TodoistImport(
                 // Todoist dropped the date, but the item still repeats
                 // here (its rule was edited in Nudge and kept).
                 failed.Add("due");
+                Say("kept", TodoistKinds.Item, taskId, title,
+                    "Todoist has no due date, but the item still repeats"
+                    + " here and must have one; due date not changed");
             }
         }
 
-        if (apply.Contains("reminders"))
+        // A reminder relative to the due date needs one on the item
+        // as it now stands, which may be a date kept from Nudge.
+        if (apply.Contains("reminders")
+            && item.DueDate is null
+            && fields["reminders"].Split(',').Any(
+                r => r.StartsWith("rel:", StringComparison.Ordinal)))
+        {
+            failed.Add("reminders");
+            Say("kept", TodoistKinds.Item, taskId, title,
+                "a reminder from Todoist is relative to the due date, but"
+                + " the item has none here; reminders not changed");
+        }
+        else if (apply.Contains("reminders"))
         {
             foreach (var reminder in item.Reminders.ToList())
             {
@@ -911,6 +1024,7 @@ public sealed class TodoistImport(
     /// </summary>
     private async Task HandleGoneAsync(
         HashSet<string> seen,
+        IReadOnlyDictionary<string, Guid> asked,
         IReadOnlyDictionary<string, TodoistFate> fates,
         CancellationToken cancellationToken)
     {
@@ -940,6 +1054,18 @@ public sealed class TodoistImport(
                 .Where(f => last.TryGetValue(f.Key, out var v) && v != f.Value)
                 .Select(f => f.Key)
                 .ToList();
+            if (!asked.TryGetValue(link.TodoistId, out var askedFor)
+                || askedFor != link.TargetId)
+            {
+                // Linked anew (an undone import, then another) after
+                // Todoist was asked: what it said was about the old
+                // item.
+                Say("gone", TodoistKinds.Item, link.TodoistId, item.Title,
+                    "imported again while Todoist was being asked; left"
+                    + " as it is");
+                continue;
+            }
+
             var (fate, completedAt) = fates.GetValueOrDefault(link.TodoistId)
                 ?? new TodoistFate(TodoistTaskFate.Unknown);
             if (fate is TodoistTaskFate.Unknown or TodoistTaskFate.Open)
@@ -1061,11 +1187,17 @@ public sealed class TodoistImport(
     }
 
     /// <summary>An item's fields, written as
-    /// <see cref="Wanted"/> writes them.</summary>
+    /// <see cref="Wanted"/> writes them; and its defer date, which
+    /// Todoist has no field for: it is recorded when the item is made
+    /// and never brought in, so that a defer date set here counts as
+    /// an edit when the task goes from Todoist.</summary>
     private static Dictionary<string, string> Fields(Item item)
     {
         return new Dictionary<string, string>
         {
+            ["defer"] = item.DeferUntil?.ToString(
+                "yyyy-MM-dd",
+                CultureInfo.InvariantCulture) ?? "",
             ["title"] = item.Title,
             ["notes"] = item.Notes,
             ["state"] = item.State.ToString(),
@@ -1101,9 +1233,15 @@ public sealed class TodoistImport(
         DateOnly date,
         TimeOnly? time)
     {
+        // Todoist's times are whole minutes; a time set here may not
+        // be, and keeps its seconds so that the edit shows.
         var text = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return time is { } t
-            ? text + "T" + t.ToString("HH:mm", CultureInfo.InvariantCulture)
+            ? text + "T" + t.ToString(
+                t.Second == 0 && t.Ticks % TimeSpan.TicksPerSecond == 0
+                    ? "HH:mm"
+                    : "HH:mm:ss.FFFFFFF",
+                CultureInfo.InvariantCulture)
             : text;
     }
 

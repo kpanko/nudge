@@ -38,10 +38,8 @@ public sealed class TodoistImportTests : IDisposable
         await using var db = _database.NewContext();
         db.Source = ImportCommand.Source;
         var snapshot = await _todoist.SnapshotAsync(default);
-        var fates = await _todoist.FatesAsync(
-            await TodoistImport.GoneTaskIdsAsync(db, snapshot, default),
-            Now,
-            default);
+        var gone = await TodoistImport.GoneTasksAsync(db, snapshot, default);
+        var fates = await _todoist.FatesAsync(gone.Keys, Now, default);
         var import = new TodoistImport(
             db,
             new TodoistImportOptions(
@@ -49,9 +47,21 @@ public sealed class TodoistImportTests : IDisposable
                 Now,
                 waitingFor ?? ["Waiting room"],
                 someday ?? []));
-        await import.RunAsync(snapshot, fates, default);
+        await import.RunAsync(snapshot, gone, fates, default);
         await db.SaveChangesAsync();
         return (db.LastChange, import.Report.ToList());
+    }
+
+    private void ChangeTask(
+        string id,
+        Func<TodoistTask, TodoistTask> change)
+    {
+        _todoist.Snapshot = _todoist.Snapshot with
+        {
+            Items = _todoist.Snapshot.Items
+                .Select(t => t.Id == id ? change(t) : t)
+                .ToList(),
+        };
     }
 
     private void Change(
@@ -510,5 +520,284 @@ public sealed class TodoistImportTests : IDisposable
 
         // The inbox stays the inbox.
         Assert.Equal(ItemState.Inbox, Item(db, "Buy stamps").State);
+    }
+
+    [Fact]
+    public async Task Import_ALabelNamedForAListMovesAnInboxTaskToo()
+    {
+        await ImportAsync(waitingFor: ["Phone"]);
+
+        await using var db = _database.NewContext();
+        Assert.Equal(ItemState.WaitingFor, Item(db, "Buy stamps").State);
+        Assert.Null(Item(db, "Buy stamps").Project);
+    }
+
+    [Fact]
+    public async Task Import_RunsOnce()
+    {
+        await using var db = _database.NewContext();
+        var snapshot = await _todoist.SnapshotAsync(default);
+        var import = new TodoistImport(
+            db,
+            new TodoistImportOptions(Chicago, Now, [], []));
+        await import.RunAsync(
+            snapshot,
+            new Dictionary<string, Guid>(),
+            new Dictionary<string, TodoistFate>(),
+            default);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => import.RunAsync(
+                snapshot,
+                new Dictionary<string, Guid>(),
+                new Dictionary<string, TodoistFate>(),
+                default));
+    }
+
+    [Fact]
+    public async Task Import_KeepsASectionApartFromAProjectWithItsId()
+    {
+        // Todoist ids are not unique across kinds: the section takes
+        // the id of the project Beds.
+        _todoist.Snapshot = _todoist.Snapshot with
+        {
+            Sections = _todoist.Snapshot.Sections
+                .Select(s => s with { Id = "202" })
+                .ToList(),
+        };
+        ChangeTask("1002", t => t with { SectionId = "202" });
+
+        await ImportAsync();
+
+        await using var db = _database.NewContext();
+        Assert.Equal("Beds", Item(db, "Water plants").Project?.Name);
+        Assert.Equal("Spring", Item(db, "Call plumber").Project?.Name);
+        var projects = await db.Projects.ToListAsync();
+        Assert.Equal(
+            "Garden",
+            projects.Single(p => p.Name == "Beds").Parent?.Name);
+    }
+
+    [Fact]
+    public async Task ImportingAgain_ALabelRenamedInTodoistRenamesItsContext()
+    {
+        await ImportAsync();
+        Guid errands;
+        await using (var before = _database.NewContext())
+        {
+            errands = before.Contexts.Single(c => c.Name == "errands").Id;
+        }
+
+        _todoist.Snapshot = _todoist.Snapshot with
+        {
+            Labels = _todoist.Snapshot.Labels
+                .Select(l => l.Id == "601" ? l with { Name = "Chores" } : l)
+                .ToList(),
+        };
+        ChangeTask("1002", t => t with { Labels = ["Chores"] });
+        var (change, report) = await ImportAsync();
+
+        Assert.NotNull(change);
+        await using var db = _database.NewContext();
+        Assert.Equal(2, await db.Contexts.CountAsync());
+        Assert.Equal("Chores", db.Contexts.Single(c => c.Id == errands).Name);
+        Assert.Equal(
+            errands,
+            Assert.Single(Item(db, "Call plumber").Contexts).Id);
+        Assert.Contains(
+            report,
+            l => l.Kind == "updated" && l.TodoistId == "601");
+
+        var (again, _) = await ImportAsync();
+        Assert.Null(again);
+    }
+
+    [Fact]
+    public async Task ImportingAgain_KeepsADueDateClearedHere_OverANewRule()
+    {
+        await ImportAsync();
+        await using (var edit = _database.NewContext())
+        {
+            Item(edit, "Buy stamps").ClearDue();
+            await edit.SaveChangesAsync();
+        }
+
+        ChangeTask(
+            "1000",
+            t => t with
+            {
+                Due = t.Due! with { IsRecurring = true, String = "every day" },
+            });
+        var (_, report) = await ImportAsync();
+
+        await using (var db = _database.NewContext())
+        {
+            var stamps = Item(db, "Buy stamps");
+            Assert.Null(stamps.DueDate);
+            Assert.Null(stamps.Recurrence);
+        }
+
+        Assert.Contains(
+            report,
+            l => l.Kind == "kept" && l.TodoistId == "1000"
+                && l.Detail.Contains("repeat rule"));
+
+        // Still different, so said again; nothing is written.
+        var (again, said) = await ImportAsync();
+        Assert.Null(again);
+        Assert.Contains(
+            said,
+            l => l.Kind == "kept" && l.TodoistId == "1000"
+                && l.Detail.Contains("repeat rule"));
+    }
+
+    [Fact]
+    public async Task ImportingAgain_ADueDateThatCannotBeDroppedIsReported()
+    {
+        await ImportAsync();
+        await using (var edit = _database.NewContext())
+        {
+            Item(edit, "Water plants").Repeat(
+                Core.RecurrenceRule.Parse("FREQ=DAILY;INTERVAL=3"),
+                RecurrenceMode.FixedSchedule,
+                new DateOnly(2031, 3, 5));
+            await edit.SaveChangesAsync();
+        }
+
+        ChangeTask("1001", t => t with { Due = null });
+        await ImportAsync();
+        var (again, report) = await ImportAsync();
+
+        Assert.Null(again);
+        Assert.Contains(
+            report,
+            l => l.Kind == "kept" && l.TodoistId == "1001"
+                && l.Detail.Contains("must have one"));
+    }
+
+    [Fact]
+    public async Task ImportingAgain_ARelativeReminderNeedsADateHere()
+    {
+        await ImportAsync();
+        await using (var edit = _database.NewContext())
+        {
+            Item(edit, "Buy stamps").ClearDue();
+            await edit.SaveChangesAsync();
+        }
+
+        _todoist.Snapshot = _todoist.Snapshot with
+        {
+            Reminders = _todoist.Snapshot.Reminders
+                .Append(_todoist.Snapshot.Reminders.Single(r => r.Id == "700")
+                    with { Id = "703", ItemId = "1000" })
+                .ToList(),
+        };
+        var (_, report) = await ImportAsync();
+
+        await using var db = _database.NewContext();
+        Assert.Empty(Item(db, "Buy stamps").Reminders);
+        Assert.Contains(
+            report,
+            l => l.Kind == "kept" && l.TodoistId == "1000"
+                && l.Detail.Contains("reminder"));
+    }
+
+    [Fact]
+    public async Task ImportingAgain_KeepsAGoneItemDeferredHere()
+    {
+        await ImportAsync();
+        await using (var edit = _database.NewContext())
+        {
+            Item(edit, "Buy stamps").DeferUntil = new DateOnly(2031, 3, 3);
+            await edit.SaveChangesAsync();
+        }
+
+        _todoist.Snapshot = _todoist.Snapshot with
+        {
+            Items = _todoist.Snapshot.Items
+                .Where(t => t.Id != "1000")
+                .ToList(),
+        };
+        _todoist.Fates["1000"] = new(TodoistTaskFate.Deleted);
+        var (_, report) = await ImportAsync();
+
+        await using var db = _database.NewContext();
+        Assert.False(Item(db, "Buy stamps").IsDeleted);
+        Assert.Contains(
+            report,
+            l => l.Kind == "gone" && l.TodoistId == "1000"
+                && l.Detail.Contains("defer"));
+    }
+
+    [Fact]
+    public async Task Import_DoesNotGiveAFateToAnItemLinkedSinceTodoistWasAsked()
+    {
+        var (first, _) = await ImportAsync();
+
+        // A second import asks Todoist about a task gone since...
+        var open = _todoist.Snapshot;
+        var stale = open with
+        {
+            Items = open.Items.Where(t => t.Id != "1000").ToList(),
+        };
+        Dictionary<string, Guid> asked;
+        await using (var db = _database.NewContext())
+        {
+            asked = await TodoistImport.GoneTasksAsync(db, stale, default);
+        }
+
+        var fates = new Dictionary<string, TodoistFate>
+        {
+            ["1000"] = new(TodoistTaskFate.Completed, Now),
+        };
+
+        // ...and meanwhile the first import is undone and run again.
+        await using (var undo = _database.NewContext())
+        {
+            await undo.UndoAsync(first!.Id);
+        }
+
+        await ImportAsync();
+
+        await using (var db = _database.NewContext())
+        {
+            db.Source = ImportCommand.Source;
+            var import = new TodoistImport(
+                db,
+                new TodoistImportOptions(Chicago, Now, ["Waiting room"], []));
+            await import.RunAsync(stale, asked, fates, default);
+            await db.SaveChangesAsync();
+            Assert.Contains(
+                import.Report,
+                l => l.Kind == "gone" && l.TodoistId == "1000"
+                    && l.Detail.Contains("imported again"));
+        }
+
+        await using var check = _database.NewContext();
+        var stamps = check.Items.Single(i => i.Title == "Buy stamps");
+        Assert.False(stamps.IsCompleted);
+    }
+
+    [Fact]
+    public async Task ImportingAgain_KeepsADueTimeSetHereToTheSecond()
+    {
+        await ImportAsync();
+        await using (var edit = _database.NewContext())
+        {
+            Item(edit, "Call plumber").SetDue(
+                new DateOnly(2031, 3, 6),
+                new TimeOnly(9, 0, 30));
+            await edit.SaveChangesAsync();
+        }
+
+        Change("2031-03-06T15:00:00Z", "2031-03-06T16:00:00Z");
+        var (_, report) = await ImportAsync();
+
+        await using var db = _database.NewContext();
+        Assert.Equal(new TimeOnly(9, 0, 30), Item(db, "Call plumber").DueTime);
+        Assert.Contains(
+            report,
+            l => l.Kind == "kept" && l.TodoistId == "1002"
+                && l.Detail.Contains("due"));
     }
 }

@@ -35,8 +35,9 @@ public static class ImportCommand
         (or is typed when asked) and imports its projects, sections,
         labels and open tasks. Without --apply nothing is kept.
           --waiting-for NAME  Open tasks in the Todoist project or
-                              section NAME, or with the label NAME, go
-                              on Waiting for. May be given more than once.
+                              section NAME, or with the label NAME
+                              (in the inbox too), go on Waiting for.
+                              May be given more than once.
           --someday NAME      The same, for Someday.
         Give the same --waiting-for and --someday names every time: an
         item no longer named is moved back to Next actions, unless it
@@ -172,12 +173,12 @@ public static class ImportCommand
 
         // Asked before the transaction: Todoist may be slow, and the
         // app cannot write while the import holds the database.
-        var gone = await TodoistImport.GoneTaskIdsAsync(
+        var gone = await TodoistImport.GoneTasksAsync(
             db,
             snapshot,
             cancellationToken);
         var fates = await source.FatesAsync(
-            gone,
+            gone.Keys,
             clock.GetUtcNow(),
             cancellationToken);
 
@@ -191,10 +192,26 @@ public static class ImportCommand
 
         // Taken before anything is read, as every write in the app
         // does: SQLite's write lock, so nothing changes underneath.
-        await using var transaction = await db.Database
-            .BeginTransactionAsync(cancellationToken);
-        await import.RunAsync(snapshot, fates, cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
+        long? changeId = null;
+        await using (var transaction = await db.Database
+                         .BeginTransactionAsync(cancellationToken))
+        {
+            await import.RunAsync(snapshot, gone, fates, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+
+            // Released before anything is written out: a reader of the
+            // output that stops reading must not keep the app from
+            // writing.
+            if (request.Apply)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                changeId = db.LastChange?.Id;
+            }
+            else
+            {
+                await transaction.RollbackAsync(cancellationToken);
+            }
+        }
 
         await output.WriteLineAsync("result\twhat\ttodoist id\tname\tdetail");
         foreach (var line in import.Report)
@@ -221,18 +238,16 @@ public static class ImportCommand
 
         if (!request.Apply)
         {
-            await transaction.RollbackAsync(cancellationToken);
             await error.WriteLineAsync(
                 "Dry run: nothing was kept. Run again with --apply to"
                 + " import.");
             return 0;
         }
 
-        await transaction.CommitAsync(cancellationToken);
         await error.WriteLineAsync(
-            db.LastChange is { } change
-                ? $"Imported as change {change.Id}. Undo it with"
-                    + $" POST /api/changes/{change.Id}/undo."
+            changeId is { } change
+                ? $"Imported as change {change}. Undo it with"
+                    + $" POST /api/changes/{change}/undo."
                 : "Nothing to change: Nudge already matches Todoist.");
         return 0;
     }
