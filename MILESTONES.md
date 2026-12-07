@@ -123,7 +123,7 @@ the owner's phone before building the real app.
 - [x] Live counts in the navigation: Inbox, Today (overdue plus
       today) and Missed, highlighted when not zero; they update as
       items change (#28, item 8)
-- [ ] Lighter navigation: Changes and Sign out in a small menu, a
+- [x] Lighter navigation: Changes and Sign out in a small menu, a
       bottom bar on a phone, and the landing page decided (#28,
       item 8)
 - [ ] Project pages in place: live rows and the item dialog, a

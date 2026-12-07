@@ -156,7 +156,7 @@ public sealed class SmokeTests
     {
         // Signing in: the app sends the browser to the fake Google,
         // which sends it straight back, signed in, to the inbox.
-        await page.GotoAsync("/");
+        await page.GotoAsync("/inbox");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Inbox");
         await BrowserHost.WaitUntilLiveAsync(page);
         await page.EvaluateAsync("() => { window.nudgeSmoke = 'kept'; }");

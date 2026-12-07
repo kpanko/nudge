@@ -40,6 +40,7 @@ public sealed class QuickAddTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData("/")]
     [InlineData("/next")]
     [InlineData("/projects")]
     [InlineData("/waiting")]
@@ -56,7 +57,6 @@ public sealed class QuickAddTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("/")]
     [InlineData("/inbox")]
     [InlineData("/INBOX")]
     [InlineData("/inbox/")]

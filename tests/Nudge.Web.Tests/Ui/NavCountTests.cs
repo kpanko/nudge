@@ -76,6 +76,10 @@ public sealed class NavCountTests : IAsyncLifetime
         Assert.Equal("1", counts["Missed"]);
         Assert.Equal("", counts["Next"]);
         Assert.Contains("alert", MissedClass(page) ?? "");
+        // More, which holds Missed on a phone, stands out with it.
+        var more = page.Document.QuerySelector("nav.views button.more")!;
+        Assert.Contains("alert", more.GetAttribute("class") ?? "");
+        Assert.Equal("1", more.QuerySelector(".count")!.TextContent.Trim());
         Assert.Equal(
             ["Fired this morning"],
             (await UiPage.OpenAsync(_host, "/missed")).Texts("li.item > a"));
@@ -90,8 +94,12 @@ public sealed class NavCountTests : IAsyncLifetime
 
         var page = await UiPage.OpenAsync(_host, "/projects");
 
-        Assert.Empty(page.Texts("nav.views a .count"));
+        Assert.Empty(page.Texts("nav.views .count"));
         Assert.DoesNotContain("alert", MissedClass(page) ?? "");
+        Assert.DoesNotContain(
+            "alert",
+            page.Document.QuerySelector("nav.views button.more")!
+                .GetAttribute("class") ?? "");
     }
 
     // A page whose list updates in place opens a circuit anyway, and
@@ -145,13 +153,17 @@ public sealed class NavCountTests : IAsyncLifetime
             StringComparison.Ordinal);
     }
 
+    // The site root shows Today, as Todoist opens on Today.
     [Fact]
-    public async Task SiteRoot_MarksInbox()
+    public async Task SiteRoot_MarksToday()
     {
         var page = await UiPage.OpenAsync(_host, "/");
 
         Assert.Equal(
-            ["Inbox"],
+            "Today",
+            page.Document.QuerySelector("h1")!.TextContent);
+        Assert.Equal(
+            ["Today"],
             page.Document.QuerySelectorAll("nav.views a.active")
                 .Select(a => a.TextContent.Trim())
                 .ToList());

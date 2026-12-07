@@ -1,6 +1,8 @@
 @*
    The links to the views, with counts beside Today, Inbox and
-   Missed, as Todoist counts Inbox and Today. The layout renders it
+   Missed, as Todoist counts Inbox and Today. On a phone it is a bar
+   at the bottom of the screen: Today, Inbox, Next, Projects, and More
+   for the rest (see app.css). The layout renders it
    static, counted as the page is loaded, except on a page that
    updates in place (see UpdatesInPlaceAttribute), where it joins the
    page's circuit: it then counts again after each write made on the
@@ -18,12 +20,12 @@
 @inject TimeProvider Clock
 @inject ILogger<ViewsNav> Logger
 
-<nav class="views">
-    <NavLink href="/today">
+<nav class="views" aria-label="Views">
+    <NavLink href="/today" class="@TodayClass">
         Today
         @CountOf(Counts?.Today, "Overdue and due today")
     </NavLink>
-    <NavLink href="/inbox" class="@InboxClass">
+    <NavLink href="/inbox">
         Inbox
         @CountOf(Counts?.Inbox, "Items in the inbox")
     </NavLink>
@@ -31,14 +33,27 @@
     <NavLink href="/projects" Match="NavLinkMatch.Prefix">
         Projects
     </NavLink>
-    <NavLink href="/waiting">Waiting</NavLink>
-    <NavLink href="/someday">Someday</NavLink>
-    <NavLink href="/review">Review</NavLink>
-    <NavLink href="/missed" class="@MissedClass">
-        Missed
+    @* On a phone the rest are behind More, at the end of the bottom
+       bar; elsewhere the button is hidden and they stand in the row.
+       See menus.js. *@
+    <button type="button"
+            class="@MoreClass"
+            data-menu
+            aria-haspopup="true"
+            aria-expanded="false"
+            aria-controls="more-views">
+        More
         @CountOf(Counts?.Missed, "Reminders missed")
-    </NavLink>
-    <NavLink href="/changes">Changes</NavLink>
+    </button>
+    <div class="more-views" id="more-views" data-menu-panel>
+        <NavLink href="/waiting">Waiting</NavLink>
+        <NavLink href="/someday">Someday</NavLink>
+        <NavLink href="/review">Review</NavLink>
+        <NavLink href="/missed" class="@MissedClass">
+            Missed
+            @CountOf(Counts?.Missed, "Reminders missed")
+        </NavLink>
+    </div>
 </nav>
 
 @code {
@@ -162,9 +177,9 @@
         object? sender,
         LocationChangedEventArgs e)
     {
-        // The site root's Inbox mark. Not a reason to count again:
-        // for a posted form it comes before the write is made; the
-        // next page's counts come with it (see Counts).
+        // The site root's Today mark, and More's. Not a reason to
+        // count again: for a posted form it comes before the write is
+        // made; the next page's counts come with it (see Counts).
         StateHasChanged();
     }
 
@@ -190,17 +205,41 @@
         };
     }
 
-    /// <summary>The site root shows the inbox too, so its link is
-    /// marked there as well.</summary>
-    private string? InboxClass
+    /// <summary>The site root shows Today too, so its link is marked
+    /// there as well.</summary>
+    private string? TodayClass => Path.Length == 0 ? "active" : null;
+
+    /// <summary>The page's path, without the leading slash, the query
+    /// or the fragment.</summary>
+    private string Path
     {
         get
         {
             var path = Navigation.ToBaseRelativePath(Navigation.Uri);
             var end = path.IndexOfAny(['?', '#']);
-            return (end < 0 ? path : path[..end]).Length == 0
-                ? "active"
-                : null;
+            return end < 0 ? path : path[..end];
+        }
+    }
+
+    /// <summary>The views behind More on a phone.</summary>
+    private static readonly string[] MoreViews =
+        ["waiting", "someday", "review", "missed"];
+
+    /// <summary>More is marked while one of its views is showing, and
+    /// stands out while a reminder is missed, as Missed does.</summary>
+    private string MoreClass
+    {
+        get
+        {
+            var path = Path.TrimEnd('/');
+            var current = MoreViews.Any(
+                v => string.Equals(
+                    v,
+                    path,
+                    StringComparison.OrdinalIgnoreCase));
+            return "more"
+                + (current ? " active" : "")
+                + (Counts?.Missed > 0 ? " alert" : "");
         }
     }
 

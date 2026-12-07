@@ -2413,3 +2413,51 @@ minute's read covers it).
 **Consequences:** Not tested: the minute's read (no test waits a
 minute, and the interval has no test hook), and how it feels on a
 phone. Lighter navigation (the next task) builds on `ViewsNav`.
+
+## 2026-12-06 Lighter navigation
+
+**Context:** Second task of #28's batch 3 (item 8): eight equal view
+links, Changes beside Inbox, a bordered Sign out on every page, and
+on a phone a link row that scrolled sideways, hiding Review, Missed
+and Changes. #28 asked for Changes and Sign out in a small menu and
+a bottom bar on a phone; the landing page was left to this task
+("Fuller Organize dropped; batch 3 of #28 planned"). Looked
+at in Todoist's web app (`TODOIST-REFERENCE.md`, Navigation).
+
+**Decision:**
+- Changes and Sign out move into a menu at the right of the header,
+  a "Menu" button, as Todoist keeps its activity log and Log out in
+  its account menu. Sign out is still a posted form.
+- On a phone (40rem and narrower) the views are a bar fixed along
+  the foot of the screen: Today, Inbox, Next, Projects, and More,
+  which opens Waiting, Someday, Review and Missed in a panel above
+  the bar. Todoist's web app has no bottom bar at phone width (it
+  slides its sidebar over the page); its phone app has one, and
+  #28 asked for one, so Nudge follows the phone app. The header is
+  one row: brand, quick add, Menu.
+- More is marked while one of its views shows, and stands out in
+  the danger colour with Missed's count while a reminder is missed,
+  so a missed reminder is not hidden behind it.
+- Wider than a phone, More is hidden and its four views stand in the
+  row as before (rendered once, `display: contents`).
+- The site root shows Today, not the inbox, as Todoist opens on
+  Today; Inbox is at `/inbox` only. Signing in still returns to `/`.
+- A small script, `menus.js`, opens and closes both menus: one open
+  at a time; Escape (focus back on its button), a click outside, or
+  a link in it closes it. It listens on the document, so it serves
+  the static header and the live navigation alike.
+- On a phone the Undo bar, the build stamp and the end of the page
+  are held above the bottom bar; the item dialog, full screen,
+  covers it.
+
+**Alternatives considered:** A sidebar behind a toggle, as Todoist's
+web app does at phone width (two taps to any view, against #28's
+ask); a `<details>` menu (works without script, but More's views
+would have to be in the page twice, once for each layout); keeping
+the inbox at the root (a GTD habit, but the standing rule is
+Todoist's behaviour).
+
+**Consequences:** Not tested on a real phone (only Chromium at
+375x812), nor on the deployed app. Shortcuts for the menu are left
+to the keyboard shortcuts task.
+

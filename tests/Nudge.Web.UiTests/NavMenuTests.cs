@@ -1,0 +1,164 @@
+using System.Text.RegularExpressions;
+using Microsoft.Playwright;
+using Nudge.Web.Auth;
+using static Microsoft.Playwright.Assertions;
+
+namespace Nudge.Web.UiTests;
+
+/// <summary>
+/// The header's menu and, on a phone, More in the bottom bar, in the
+/// browser (menus.js): each opens on a click, one at a time, and
+/// closes on Escape, a click outside it, or a link in it, on a page
+/// that updates in place (the navigation is live there) and on a
+/// static one. Invented data only.
+/// </summary>
+public sealed class NavMenuTests
+{
+    private static readonly Regex Active = new("(^| )active( |$)");
+
+    private static ILocator Button(
+        IPage page,
+        string name)
+    {
+        return page.GetByRole(
+            AriaRole.Button,
+            new PageGetByRoleOptions { Name = name, Exact = true });
+    }
+
+    private static ILocator Link(
+        ILocator scope,
+        string name)
+    {
+        return scope.GetByRole(
+            AriaRole.Link,
+            new LocatorGetByRoleOptions { Name = name });
+    }
+
+    [PlaywrightFact]
+    public async Task Phone_MoreOpensTheRestAboveTheBar()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        await using var context = await browser.NewContextAsync(
+            new BrowserNewContextOptions
+            {
+                BaseURL = host.BaseAddress,
+                IgnoreHTTPSErrors = true,
+                ViewportSize = new ViewportSize { Width = 375, Height = 812 },
+                IsMobile = true,
+                HasTouch = true,
+            });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/today");
+        await BrowserHost.WaitUntilLiveAsync(page);
+
+        var more = Button(page, "More");
+        var panel = page.Locator("#more-views");
+        await Expect(panel).ToBeHiddenAsync();
+        // Changes is in the header's menu, not in the bar.
+        await Expect(Link(page.Locator("nav.views"), "Changes"))
+            .ToHaveCountAsync(0);
+
+        await more.ClickAsync();
+        await Expect(more).ToHaveAttributeAsync("aria-expanded", "true");
+        foreach (var name in new[]
+        {
+            "Waiting", "Someday", "Review", "Missed",
+        })
+        {
+            await Expect(Link(panel, name)).ToBeInViewportAsync(
+                new LocatorAssertionsToBeInViewportOptions { Ratio = 1 });
+        }
+        Assert.True(
+            await page.EvaluateAsync<bool>(
+                "() => document.querySelector('#more-views')"
+                + ".getBoundingClientRect().bottom <= document"
+                + ".querySelector('nav.views').getBoundingClientRect().top"),
+            "the views behind More cover the bar");
+
+        // Escape closes it and leaves focus on More.
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(panel).ToBeHiddenAsync();
+        await Expect(more).ToBeFocusedAsync();
+
+        // So does a tap outside it.
+        await more.ClickAsync();
+        await Expect(panel).ToBeVisibleAsync();
+        await page.Locator("h1").ClickAsync();
+        await Expect(panel).ToBeHiddenAsync();
+
+        // One menu at a time.
+        await more.ClickAsync();
+        await Button(page, "Menu").ClickAsync();
+        await Expect(page.Locator("#account-menu")).ToBeVisibleAsync();
+        await Expect(panel).ToBeHiddenAsync();
+        await Button(page, "Menu").ClickAsync();
+        await Expect(page.Locator("#account-menu")).ToBeHiddenAsync();
+
+        // A view in it goes there, closes it, and marks More.
+        await more.ClickAsync();
+        await Link(panel, "Waiting").ClickAsync();
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Waiting for");
+        await Expect(panel).ToBeHiddenAsync();
+        await Expect(more).ToHaveClassAsync(Active);
+
+        // The same on a static page.
+        await more.ClickAsync();
+        await Link(panel, "Someday").ClickAsync();
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Someday/maybe");
+        await Expect(panel).ToBeHiddenAsync();
+
+        // A main view is a tap away.
+        await Link(page.Locator("nav.views"), "Inbox").ClickAsync();
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Inbox");
+        await Expect(more).Not.ToHaveClassAsync(Active);
+    }
+
+    [PlaywrightFact]
+    public async Task Desktop_MenuHoldsChangesAndSignOut()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        await using var context = await browser.NewContextAsync(
+            new BrowserNewContextOptions
+            {
+                BaseURL = host.BaseAddress,
+                IgnoreHTTPSErrors = true,
+                ViewportSize = new ViewportSize { Width = 1280, Height = 800 },
+            });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/projects");
+
+        // Every view stands in the row; More is for a phone.
+        var nav = page.Locator("nav.views");
+        await Expect(Button(page, "More")).ToBeHiddenAsync();
+        foreach (var name in new[]
+        {
+            "Today", "Inbox", "Next", "Projects",
+            "Waiting", "Someday", "Review", "Missed",
+        })
+        {
+            await Expect(Link(nav, name)).ToBeVisibleAsync();
+        }
+
+        var menu = page.Locator("#account-menu");
+        await Expect(menu).ToBeHiddenAsync();
+        await Button(page, "Menu").ClickAsync();
+        await Expect(Link(menu, "Changes")).ToBeVisibleAsync();
+        await Expect(Button(page, "Sign out")).ToBeVisibleAsync();
+
+        await Link(menu, "Changes").ClickAsync();
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Changes");
+        await Expect(menu).ToBeHiddenAsync();
+
+        await Button(page, "Menu").ClickAsync();
+        await Button(page, "Sign out").ClickAsync();
+        await page.WaitForURLAsync(
+            url => new Uri(url).AbsolutePath
+                == OwnerAuthentication.SignedOutPath);
+    }
+}

@@ -95,7 +95,7 @@ public sealed class PlainLanguageTests
             new BrowserTypeLaunchOptions { Headless = true });
         await using var context = await PhoneAsync(browser, host);
         var page = await context.NewPageAsync();
-        await page.GotoAsync("/");
+        await page.GotoAsync("/inbox");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Inbox");
 
         await page.GotoAsync($"/items/{id}");

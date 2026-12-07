@@ -49,7 +49,6 @@ public sealed class UiViewTests : IAsyncLifetime
         await _host.ApiAsync("POST", $"/api/items/{done}/complete");
 
         Assert.Equal(["Captured"], await TitlesAsync("/inbox"));
-        Assert.Equal(["Captured"], await TitlesAsync("/"));
     }
 
     [Fact]
