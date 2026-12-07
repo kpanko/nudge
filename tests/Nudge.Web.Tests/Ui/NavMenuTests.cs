@@ -1,0 +1,99 @@
+namespace Nudge.Web.Tests.Ui;
+
+/// <summary>
+/// The lighter navigation, as a page is first sent: Changes and Sign
+/// out in the header's menu, out of the row of views; on a phone the
+/// row is a bottom bar of Today, Inbox, Next and Projects, with the
+/// rest behind More (its layout is checked in the browser tests).
+/// </summary>
+public sealed class NavMenuTests : IAsyncLifetime
+{
+    private readonly WebUiHost _host = new();
+
+    public async Task InitializeAsync()
+    {
+        await _host.SignInAsync();
+    }
+
+    public Task DisposeAsync()
+    {
+        _host.Dispose();
+        return Task.CompletedTask;
+    }
+
+    private static List<string> Names(
+        UiPage page,
+        string selector)
+    {
+        return page.Document.QuerySelectorAll(selector)
+            .Select(e => e.TextContent.Trim().Split()[0])
+            .ToList();
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/projects")]
+    [InlineData("/changes")]
+    public async Task Menu_HoldsChangesAndSignOut(string path)
+    {
+        var page = await UiPage.OpenAsync(_host, path);
+
+        var button = page.Document
+            .QuerySelector("header .account > button.menu-button")!;
+        Assert.Equal("false", button.GetAttribute("aria-expanded"));
+        var menu = page.Document.GetElementById(
+            button.GetAttribute("aria-controls")!)!;
+        Assert.Same(button.NextElementSibling, menu);
+        Assert.Equal(["Changes"], Names(page, "#account-menu > a"));
+        Assert.Equal(
+            "/changes",
+            menu.QuerySelector("a")!.GetAttribute("href"));
+        Assert.Single(page.Document.QuerySelectorAll(
+            "#account-menu form.sign-out button[type=submit]"));
+        Assert.Empty(page.Document.QuerySelectorAll(
+            "nav.views a[href='/changes']"));
+    }
+
+    [Fact]
+    public async Task Views_TheMainFour_ThenMoreForTheRest()
+    {
+        var page = await UiPage.OpenAsync(_host, "/projects");
+
+        Assert.Equal(
+            ["Today", "Inbox", "Next", "Projects"],
+            Names(page, "nav.views > a"));
+        var more = page.Document.QuerySelector("nav.views > button.more")!;
+        Assert.Equal("false", more.GetAttribute("aria-expanded"));
+        Assert.Same(
+            more.NextElementSibling,
+            page.Document.GetElementById(more.GetAttribute("aria-controls")!));
+        Assert.Equal(
+            ["Waiting", "Someday", "Review", "Missed"],
+            Names(page, "nav.views > .more-views > a"));
+    }
+
+    [Theory]
+    [InlineData("/waiting", true)]
+    [InlineData("/someday", true)]
+    [InlineData("/review", true)]
+    [InlineData("/missed", true)]
+    [InlineData("/WAITING", true)]
+    [InlineData("/review/", true)]
+    [InlineData("/", false)]
+    [InlineData("/today", false)]
+    [InlineData("/inbox", false)]
+    [InlineData("/next", false)]
+    [InlineData("/projects", false)]
+    [InlineData("/changes", false)]
+    public async Task More_IsMarked_WhileOneOfItsViewsShows(
+        string path,
+        bool marked)
+    {
+        var page = await UiPage.OpenAsync(_host, path);
+
+        var more = page.Document.QuerySelector("nav.views button.more")!;
+        Assert.Equal(
+            marked,
+            more.ClassList.Contains("active"));
+    }
+}

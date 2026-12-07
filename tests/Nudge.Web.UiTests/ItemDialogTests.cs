@@ -375,6 +375,20 @@ public sealed class ItemDialogTests
             new LocatorGetByRoleOptions { Name = name, Exact = true });
     }
 
+    /// <summary>Goes to Changes, through the header's menu.</summary>
+    private static async Task ChangesAsync(IPage page)
+    {
+        await page.GetByRole(
+                AriaRole.Button,
+                new PageGetByRoleOptions { Name = "Menu", Exact = true })
+            .ClickAsync();
+        await page.Locator("#account-menu")
+            .GetByRole(
+                AriaRole.Link,
+                new LocatorGetByRoleOptions { Name = "Changes", Exact = true })
+            .ClickAsync();
+    }
+
     // Review finding: a dialog that had gone kept the list's address,
     // and Back from another page to the list was swallowed.
     [PlaywrightFact]
@@ -389,7 +403,7 @@ public sealed class ItemDialogTests
         await using var _ = context;
         await OpenInboxAsync(page);
 
-        await Nav(page, "Changes").ClickAsync();
+        await ChangesAsync(page);
         await Expect(page.Locator("h1")).ToHaveTextAsync("Changes");
         await page.GoBackAsync();
 
@@ -419,7 +433,7 @@ public sealed class ItemDialogTests
                 await route.ContinueAsync();
             });
 
-        await Nav(page, "Changes").ClickAsync();
+        await ChangesAsync(page);
         await Expect(page).ToHaveURLAsync(new Regex("/changes$"));
         await page.EvaluateAsync("() => history.back()");
 

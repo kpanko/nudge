@@ -67,6 +67,22 @@ defer, Organize) have no Todoist twin and are decided on their merits.
   clear X), Deadline, Priority, Labels, Reminders, Location. Each opens
   its own small picker; empty ones show a "+".
 
+## Navigation (observed 2026-12-06, a Sunday)
+
+- The sidebar's top: an account menu (the owner's name) and a
+  sidebar toggle. The account menu holds Settings, Reporting (the
+  activity log), Print, What's new, Sync, Log out, and the version.
+- Below it: Add task, Search, Inbox, Today, Upcoming, Filters &
+  Labels, Reporting, then Favorites and the projects, each with a
+  count.
+- The web app opened at `/app/today`.
+- At phone width (375 px) the web app has no bottom bar: the sidebar
+  is hidden behind a toggle at the top left and slides over the page.
+  The bottom bar (Today, Upcoming, Search, Browse) is Todoist's
+  native phone app, from general knowledge, not observed here.
+- The account menu lists keyboard shortcuts beside its items:
+  `O` then `S` for Settings, `G` then `A` for Reporting.
+
 ## Not observed
 
 Completing, undoing and moving tasks were not tried, to leave the

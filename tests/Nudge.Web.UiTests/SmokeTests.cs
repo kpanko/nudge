@@ -59,7 +59,23 @@ public sealed class SmokeTests
         string link,
         string heading)
     {
-        await Nav(page, link).ClickAsync();
+        if (link == "Changes")
+        {
+            // In the header's menu, not among the views.
+            await page.GetByRole(
+                    AriaRole.Button,
+                    new PageGetByRoleOptions { Name = "Menu", Exact = true })
+                .ClickAsync();
+            await page.Locator("#account-menu")
+                .GetByRole(
+                    AriaRole.Link,
+                    new LocatorGetByRoleOptions { Name = link, Exact = true })
+                .ClickAsync();
+        }
+        else
+        {
+            await Nav(page, link).ClickAsync();
+        }
         await Expect(page.Locator("h1")).ToHaveTextAsync(heading);
         await Expect(page.Locator("h1")).Not.ToHaveTextAsync("Not found");
         if (heading is "Inbox" or "Next actions")
@@ -156,7 +172,7 @@ public sealed class SmokeTests
     {
         // Signing in: the app sends the browser to the fake Google,
         // which sends it straight back, signed in, to the inbox.
-        await page.GotoAsync("/");
+        await page.GotoAsync("/inbox");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Inbox");
         await BrowserHost.WaitUntilLiveAsync(page);
         await page.EvaluateAsync("() => { window.nudgeSmoke = 'kept'; }");

@@ -9,8 +9,9 @@ namespace Nudge.Web.UiTests;
 
 /// <summary>
 /// Every view at phone size (375x812), on invented data that includes
-/// a long unbroken title: nothing scrolls sideways, the header is
-/// compact, and buttons and fields are large enough to touch.
+/// a long unbroken title: nothing scrolls sideways, the header is one
+/// row, the views are a bar of five along the foot of the screen that
+/// covers nothing, and buttons and fields are large enough to touch.
 /// </summary>
 public sealed class PhoneLayoutTests
 {
@@ -27,27 +28,41 @@ public sealed class PhoneLayoutTests
           const box = e => e.getBoundingClientRect();
           const middle = e => (box(e).top + box(e).bottom) / 2;
           const brand = document.querySelector('header .brand');
-          const out = document.querySelector('header .sign-out button');
-          if (Math.abs(middle(brand) - middle(out)) > 2) {
-            problems.push('brand and sign out are on different rows');
+          const menu = document.querySelector('header .menu-button');
+          if (Math.abs(middle(brand) - middle(menu)) > 2) {
+            problems.push('brand and menu are on different rows');
+          }
+          if (box(document.querySelector('header.top')).height > 64) {
+            problems.push('header is over 64px high');
           }
 
+          // The views: a bar of five at the foot of the screen.
           const nav = document.querySelector('nav.views');
-          const links = [...nav.querySelectorAll('a')];
-          if (links.length !== 9) {
-            problems.push(`${links.length} view links`);
+          const bar = [...nav.querySelectorAll(':scope > a, .more')];
+          if (bar.length !== 5) {
+            problems.push(`${bar.length} items in the bottom bar`);
           }
-          if (new Set(links.map(a => Math.round(box(a).top))).size !== 1) {
-            problems.push('view links wrap');
+          if (new Set(bar.map(a => Math.round(box(a).top))).size !== 1) {
+            problems.push('bottom bar items wrap');
           }
-          if (nav.scrollWidth <= nav.clientWidth) {
-            problems.push('view links do not scroll');
+          for (const item of bar) {
+            if (item.scrollWidth > item.clientWidth) {
+              problems.push(`${item.textContent.trim()} is cut off`);
+            }
           }
-          if (box(nav).top < box(brand).bottom - 2) {
-            problems.push('view links overlap the brand');
+          if (Math.abs(box(nav).bottom - window.innerHeight) > 1
+            || box(nav).left !== 0
+            || Math.abs(box(nav).right - root.clientWidth) > 1) {
+            problems.push('bottom bar is not along the foot');
           }
-          if (box(document.querySelector('header.top')).height > 104) {
-            problems.push('header is over 104px high');
+          const version = document.querySelector('footer.version');
+          if (box(version).bottom > box(nav).top + 1) {
+            problems.push('build is behind the bottom bar');
+          }
+          const notice = document.querySelector('main > .notice');
+          if (notice && notice.getClientRects().length
+            && box(notice).bottom > box(nav).top + 1) {
+            problems.push('notice is behind the bottom bar');
           }
 
           const controls = document.querySelectorAll(
@@ -66,34 +81,37 @@ public sealed class PhoneLayoutTests
                 `${control.tagName} ${name}: ${box(target).height}px high`);
             }
           }
+
+          // The end of the page comes to rest above the bar (an open
+          // dialog covers both, and holds the page still).
+          if (!document.querySelector('dialog[open]')) {
+            const at = window.scrollY;
+            window.scrollTo(0, root.scrollHeight);
+            const main = document.querySelector('main');
+            if (box(main).bottom > box(nav).top + 1) {
+              problems.push('end of the page is behind the bottom bar');
+            }
+            window.scrollTo(0, at);
+          }
           return problems;
         }
         """;
 
-    /// <summary>Whether the current view's link is wholly within the
-    /// scrolling row after a full page load.</summary>
-    private const string ActiveInSight = """
-        () => {
-          const nav = document.querySelector('nav.views')
-            .getBoundingClientRect();
-          const link = document.querySelector('nav.views a.active')
-            .getBoundingClientRect();
-          return link.left >= nav.left - 1 && link.right <= nav.right + 1;
-        }
-        """;
-
-    private static readonly (string Path, string Active)[] Views =
+    /// <summary>Each view, and which item of the bottom bar is marked
+    /// on it: More for the views behind it, none for Changes, which is
+    /// in the header's menu.</summary>
+    private static readonly (string Path, string? Active)[] Views =
     [
+        ("/", "Today"),
         ("/today", "Today"),
-        ("/", "Inbox"),
         ("/inbox", "Inbox"),
         ("/next", "Next"),
         ("/projects", "Projects"),
-        ("/waiting", "Waiting"),
-        ("/someday", "Someday"),
-        ("/review", "Review"),
-        ("/missed", "Missed"),
-        ("/changes", "Changes"),
+        ("/waiting", "More"),
+        ("/someday", "More"),
+        ("/review", "More"),
+        ("/missed", "More"),
+        ("/changes", null),
     ];
 
     [PlaywrightFact]
@@ -115,22 +133,29 @@ public sealed class PhoneLayoutTests
             });
         var page = await context.NewPageAsync();
         await page.GotoAsync("/");
-        await Expect(page.Locator("h1")).ToHaveTextAsync("Inbox");
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Today");
 
         foreach (var (path, active) in Views)
         {
             await page.GotoAsync(path);
-            // Only Today's, Inbox's and Missed's links may carry a
-            // count after their name.
-            var count = active is "Today" or "Inbox" or "Missed"
-                ? @"(\d+\s*)?"
-                : "";
-            await Expect(page.Locator("nav.views a.active"))
-                .ToHaveTextAsync(new Regex($@"^\s*{active}\s*{count}$"));
+            var marked = page.Locator(
+                "nav.views > a.active, nav.views > .more.active");
+            if (active is null)
+            {
+                await Expect(marked).ToHaveCountAsync(0);
+            }
+            else
+            {
+                // Only Today, Inbox and More (for Missed) may carry a
+                // count after their name.
+                var count = active is "Today" or "Inbox" or "More"
+                    ? @"(\d+\s*)?"
+                    : "";
+                await Expect(marked)
+                    .ToHaveTextAsync(new Regex($@"^\s*{active}\s*{count}$"));
+            }
+
             await ExpectFitsAsync(page, path);
-            Assert.True(
-                await page.EvaluateAsync<bool>(ActiveInSight),
-                $"{path}: the active view link is out of sight");
         }
 
         foreach (var path in new[]

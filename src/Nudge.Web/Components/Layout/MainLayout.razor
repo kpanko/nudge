@@ -18,12 +18,26 @@
         {
             <QuickAdd />
         }
-        <form class="sign-out"
-              method="post"
-              action="@OwnerAuthentication.SignOutPath">
-            <AntiforgeryToken />
-            <button type="submit">Sign out</button>
-        </form>
+        @* What is rarely needed, out of the way, as in Todoist's
+           account menu. See menus.js. *@
+        <div class="account">
+            <button type="button"
+                    class="menu-button"
+                    data-menu
+                    aria-expanded="false"
+                    aria-controls="account-menu">
+                Menu
+            </button>
+            <div class="menu" id="account-menu" data-menu-panel>
+                <NavLink href="/changes">Changes</NavLink>
+                <form class="sign-out"
+                      method="post"
+                      action="@OwnerAuthentication.SignOutPath">
+                    <AntiforgeryToken />
+                    <button type="submit">Sign out</button>
+                </form>
+            </div>
+        </div>
     }
 </header>
 
