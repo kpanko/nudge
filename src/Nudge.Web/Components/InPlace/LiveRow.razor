@@ -17,7 +17,8 @@
             <p class="error" role="alert">@_error</p>
         }
     </form>
-    <a href="@($"/items/{Item.Id}")" data-open-item="@Item.Id">@Item.Title</a>
+    <a href="@($"/items/{Item.Id}")"
+       data-open-item="@Item.Id">@(TitleContent ?? PlainTitle)</a>
     <ItemFacts Item="Item"
                Linked="false"
                ShowList="ShowList"
@@ -82,6 +83,14 @@
 
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>The title as drawn, such as with the search's words
+    /// in bold; the title as it is when null.</summary>
+    [Parameter]
+    public RenderFragment? TitleContent { get; set; }
+
+    private RenderFragment PlainTitle => builder =>
+        builder.AddContent(0, Item.Title);
 
     private DateOnly? Occurrence => Item.Recurrence is null
         ? null

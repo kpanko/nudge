@@ -138,8 +138,9 @@ public sealed class TodayTests
         await page.GotoAsync("/today");
         await BrowserHost.WaitUntilLiveAsync(page);
 
-        // Today is the first view, and counts the late and today's.
-        var first = page.Locator("nav.views a").First;
+        // Today is the first view after Search, and counts the late
+        // and today's.
+        var first = page.Locator("nav.views a[href='/today']");
         await Expect(first).ToHaveClassAsync(new Regex("active"));
         await Expect(first.Locator(".count")).ToHaveTextAsync("2");
         await Expect(page.Locator("section.group > h2")).ToHaveTextAsync(

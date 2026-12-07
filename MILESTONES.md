@@ -130,7 +130,7 @@ the owner's phone before building the real app.
       capture box that files into the project, no repeated project
       chip (#28, item 9)
 - [x] Rename, move and delete a project from its page (#28, item 9)
-- [ ] Search items by title and notes from the navigation (#28,
+- [x] Search items by title and notes from the navigation (#28,
       item 10)
 - [ ] Keyboard shortcuts: capture, search, and move between,
       complete, date and open rows (#28, item 10)

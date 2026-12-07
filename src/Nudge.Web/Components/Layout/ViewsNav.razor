@@ -1,8 +1,8 @@
 @*
    The links to the views, with counts beside Today, Inbox and
    Missed, as Todoist counts Inbox and Today. On a phone it is a bar
-   at the bottom of the screen: Today, Inbox, Next, Projects, and More
-   for the rest (see app.css). The layout renders it
+   at the bottom of the screen: Search, Today, Inbox, Next, Projects,
+   and More for the rest (see app.css). The layout renders it
    static, counted as the page is loaded, except on a page that
    updates in place (see UpdatesInPlaceAttribute), where it joins the
    page's circuit: it then counts again after each write made on the
@@ -21,6 +21,8 @@
 @inject ILogger<ViewsNav> Logger
 
 <nav class="views" aria-label="Views">
+    @* First, as in Todoist's sidebar; see Pages/Search. *@
+    <NavLink href="/search">Search</NavLink>
     <NavLink href="/today" class="@TodayClass">
         Today
         @CountOf(Counts?.Today, "Overdue and due today")

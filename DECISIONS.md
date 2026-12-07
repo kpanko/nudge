@@ -2606,4 +2606,10 @@ the typed text as one phrase (misses words in another order).
 
 **Consequences:** Matching is done in memory over the open items,
 fine for one person's few thousand items. Not tried on a real phone
-or the deployed app.
+or the deployed app. As built: the pause is 250 ms; rows name their
+list as well as their project, as on Today, since results come from
+every list; "No items match" shows whenever no item matches, under
+any matching projects; the address is replaced by a small script
+(`SearchLive.razor.js`), not Blazor's navigation, which would load
+the page again for each query. Text typed into the box before the
+circuit is up is carried into the live box; that is not tested.

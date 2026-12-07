@@ -1519,14 +1519,14 @@ body:has(.item-dialog[open]) {
     }
 
     /* The views are a bar at the bottom of the screen, in reach of a
-       thumb, as in Todoist's phone app: Today, Inbox, Next, Projects,
-       and More, which opens the rest above it. */
+       thumb, as in Todoist's phone app: Search, Today, Inbox, Next,
+       Projects, and More, which opens the rest above it. */
     .views {
         position: fixed;
         inset: auto 0 0 0;
         z-index: 2;
         display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
+        grid-template-columns: repeat(6, minmax(0, 1fr));
         gap: 0;
         padding-bottom: env(safe-area-inset-bottom, 0px);
         overflow: visible;
