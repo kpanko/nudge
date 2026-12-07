@@ -9,9 +9,33 @@
   and batch 3 (items 8, 9, 10) was split into six M3.5 tasks
   (DECISIONS.md 2026-12-07). Todoist's search and shortcuts were not
   observed; each PR checks its part first.
-  - Task 1, live navigation counts, is done (PR #37, see
-    "Recently Completed"). Tasks 2 to 6 are not started.
-  - Next: lighter navigation (menu, phone bottom bar, landing page).
+  - Task 1, live navigation counts, is done (PR #37), and task 2,
+    lighter navigation, is done (PR #38); see "Recently Completed".
+  - Task 3, project pages in place: PR #39 is open, not merged.
+    https://github.com/kpanko/nudge/pull/39
+    Branch `project-pages-in-place`. A project's items are a live
+    list (`ProjectLive`): complete, date menu, Undo and the item
+    dialog; rows don't name the project; a "New item" capture at the
+    end of the list files a next action into the project (new
+    `WebWrites.CaptureIntoProjectAsync`); the header's quick-add is
+    hidden there; the live list is keyed by the project. Decisions
+    in DECISIONS.md, 2026-12-06. Locally Core 102, Web 1214,
+    browser 84 passed. An independent review found nothing serious
+    and confirmed the M1 test move (below); one long comment was
+    rewrapped. At the end of the 2026-12-07 session CI was still
+    running and CodeRabbit (requested once) had not reviewed.
+    To finish: check CI and CodeRabbit's comments, then merge with
+    a merge commit.
+    - The project page no longer posts forms, so the web form copy
+      of the first named M1 test
+      (`UiOperationTests.CompletingARepeatingItem_AdvancesItExactlyOnce`)
+      now posts the waiting list's rows: only its setup changed,
+      every assertion word for word; a browser test repeats it on
+      the live project page.
+    - Left as is: a capture refused because the project was deleted
+      elsewhere shows the API's message with the project's id.
+  - Tasks 4 to 6 are not started. Next: rename, move and delete a
+    project from its page.
 - Working mode from 2026-12-05: the owner no longer reviews PRs or
   answers their choices, and merging does not need them. UX calls
   are settled by Todoist's behaviour (`TODOIST-REFERENCE.md`; the
@@ -258,6 +282,24 @@ pending migrations to the production database at `/data/nudge.db`.
      account, and check that another account is refused.
 
 ## Recently Completed
+- Lighter navigation (#28 item 8), PR #38, merged on 2026-12-07
+  with a merge commit (0cf31b7) after CI passed and CodeRabbit had
+  no actionable comments; deployed (`/healthz` answered 0.1.154,
+  commit 0cf31b7). https://github.com/kpanko/nudge/pull/38
+  Changes and Sign out are in a "Menu" in the header; on a phone the
+  views are a bottom bar (Today, Inbox, Next, Projects, More, which
+  opens Waiting, Someday, Review and Missed and turns red with
+  Missed's count); `/` shows Today and Inbox is at `/inbox` only.
+  `menus.js` opens and closes both menus. Todoist's web app has no
+  phone bottom bar; its phone app does, and #28 asked for one
+  (DECISIONS.md, 2026-12-06; `TODOIST-REFERENCE.md`, Navigation).
+  Locally Core 102, Web 1207, browser 81 passed. An independent
+  review's two minor findings were fixed; a tap on More in the
+  moment before a live page connects can be lost (left as is).
+  In one run of both web test projects at once, two browser tests
+  timed out after about 2 minutes and passed alone: run the test
+  projects one after another. Not verified: a real phone, the
+  navigation on the deployed app.
 - Live counts in the navigation (#28 item 8), PR #37, merged on
   2026-12-07 with a merge commit (874056c) at the owner's go, after
   CI passed; deployed (`/healthz` answered 0.1.152, commit 874056c).
@@ -557,10 +599,11 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-00. UX polish (#28): the next batch 3 task, lighter navigation
-   (MILESTONES.md M3.5). Still
-   untried: the item dialog and the counts on the deployed app and
-   on a phone.
+00. UX polish (#28): merge PR #39 (project pages) once CI passes
+   and CodeRabbit's comments are answered; then the next batch 3
+   task, rename, move and delete a project from its page
+   (MILESTONES.md M3.5). Still untried: the item dialog, the counts
+   and the new navigation on the deployed app and on a phone.
 0. Confirm #26's choices (DECISIONS.md, 2026-12-03) and #25's
    (DECISIONS.md, 2026-12-02); both are merged and deployed, so
    changes go in a new PR. The completion history could later back
