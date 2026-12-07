@@ -69,9 +69,19 @@
         return true;
     }
 
-    // Completes the row selected, then keeps a row selected: the row
-    // in its place if it leaves the list, or itself if it stays (a
-    // repeating item), unless the focus has been put elsewhere.
+    // The watch of the last completion, if one is running.
+    let watching = null;
+
+    const stopWatching = () => {
+        watching?.();
+        watching = null;
+    };
+
+    // Completes the row selected, then keeps a row selected: the same
+    // item if it is drawn again (a repeating item, maybe in another
+    // group), else the row in its place, unless the focus has been
+    // put elsewhere. Watches until the row goes, however long the
+    // write takes, or until the focus moves or the page changes.
     function complete() {
         const row = selected();
         const button = row?.querySelector(':scope > form button.complete');
@@ -79,29 +89,46 @@
             return false;
         }
 
+        stopWatching();
+        const href = row.querySelector(':scope > a').getAttribute('href');
         const at = rows().indexOf(row);
         button.click();
-        let tries = 0;
-        const step = () => {
+
+        const lost = () => {
             const active = document.activeElement;
-            const lost = active === null
+            return active === null
                 || active === document.body
                 || !active.isConnected;
-            if (!row.isConnected) {
-                if (lost) {
-                    const all = rows();
-                    select(all[Math.min(at, all.length - 1)]);
+        };
+
+        const check = () => {
+            if (row.isConnected) {
+                if (!row.contains(document.activeElement) && !lost()) {
+                    stopWatching();
                 }
                 return;
             }
 
-            if (row.contains(active) || lost) {
-                if (++tries < 60) {
-                    setTimeout(step, 50);
-                }
+            stopWatching();
+            if (!lost()) {
+                return;
             }
+
+            const all = rows();
+            const same = all.find(r => r.querySelector(':scope > a')
+                ?.getAttribute('href') === href);
+            select(same ?? all[Math.min(at, all.length - 1)]);
         };
-        setTimeout(step, 50);
+
+        const observer = new MutationObserver(check);
+        observer.observe(document.body, { childList: true, subtree: true });
+        // The focus moving elsewhere, with nothing redrawn.
+        const moved = () => setTimeout(check);
+        document.addEventListener('focusin', moved);
+        watching = () => {
+            observer.disconnect();
+            document.removeEventListener('focusin', moved);
+        };
         return true;
     }
 
@@ -153,13 +180,34 @@
         return true;
     }
 
-    function help() {
+    // Opened from the header's menu, the focus cannot go back to the
+    // menu's item, hidden as the menu closes: it goes to the menu's
+    // button instead.
+    function help(fromMenu) {
         const dialog = document.getElementById('shortcuts');
         if (!dialog) {
             return false;
         }
 
+        const menu = fromMenu?.closest('.account')
+            ?.querySelector('button[data-menu]');
         dialog.showModal();
+        if (menu) {
+            // The browser has put the focus back on the item by now,
+            // or tried to: an element hidden keeps the focus until the
+            // page is next drawn, then loses it to the body. So the
+            // item's own visibility decides, not where the focus is.
+            dialog.addEventListener('close', () => {
+                const active = document.activeElement;
+                const stranded = active === null
+                    || active === document.body
+                    || active === fromMenu
+                    || dialog.contains(active);
+                if (stranded && !fromMenu.checkVisibility()) {
+                    menu.focus();
+                }
+            }, { once: true });
+        }
         return true;
     }
 
@@ -188,7 +236,7 @@
             case 't': done = date(); break;
             case 'q': done = capture(); break;
             case '/': done = search(); break;
-            case '?': done = help(); break;
+            case '?': done = help(null); break;
             default: done = false;
         }
 
@@ -199,11 +247,16 @@
 
     // The list's button in the header's menu.
     document.addEventListener('click', e => {
-        if (e.target instanceof Element
-            && e.target.closest('[data-shortcuts-open]')) {
-            help();
+        const item = e.target instanceof Element
+            ? e.target.closest('[data-shortcuts-open]')
+            : null;
+        if (item) {
+            help(item);
         }
     });
+
+    // Another page: what was watched has gone with it.
+    window.Blazor?.addEventListener?.('enhancedload', stopWatching);
 
     window.nudgeShortcuts = true;
 })();

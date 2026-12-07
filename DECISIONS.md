@@ -2641,9 +2641,12 @@ its web app.
   not wrap. The arrows move rows only from a row or from nowhere
   (the page's body), so they still scroll and work other controls;
   `j` and `k` work from anywhere but a field.
-- `e` clicks the row's complete button. If the row leaves the list,
-  the row now in its place (or the last row) is selected, unless
-  the focus was put somewhere else meanwhile. During the second
+- `e` clicks the row's complete button. If the item is drawn again
+  (a repeating item, maybe in another group of Today), it stays
+  selected; if it leaves the list, the row now in its place (or the
+  last row) is selected; unless the focus was put somewhere else
+  meanwhile. The script watches the page for as long as the write
+  takes, not for a fixed time, and stops on another page. During the second
   after a write, when the list's buttons are held (`InPlaceView`),
   `e` does nothing, as a click would do nothing.
 - `t` opens the row's quick date menu with its first choice
@@ -2666,7 +2669,10 @@ its web app.
 - `?` opens a small dialog listing the shortcuts, also reachable as
   "Keyboard shortcuts" in the header's menu, so they can be found
   without knowing `?`. It is plain HTML in the layout, opened by
-  the script, so it works on every signed-in page.
+  the script, so it works on every signed-in page. Opened from the
+  menu, closing it puts the focus on the Menu button, as the item
+  that opened it is hidden with the menu. Its line for `t` says it
+  works where the row has a date button.
 - Not added: Todoist's `G` then letter navigation, priority keys and
   the like; they wait for a use.
 
@@ -2683,3 +2689,7 @@ but only the in-place lists are covered by browser tests. Todoist's
 actual keys are still to be checked; where they differ, the keys
 change in a later PR. `NavMenuTests` tabs through the header's menu,
 which now has one more button, and was changed to match.
+CodeRabbit's four findings on #43 (a repeating item moving group
+selected the wrong row; a write slower than three seconds lost the
+selection; the help's `t` line; the focus lost after closing the
+help from the menu) are fixed, each with a browser test.

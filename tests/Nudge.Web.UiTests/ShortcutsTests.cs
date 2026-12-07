@@ -3,7 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Nudge.Core;
+using Nudge.Web.Components;
 using Nudge.Web.Data;
+using Nudge.Web.Tests;
 using static Microsoft.Playwright.Assertions;
 
 namespace Nudge.Web.UiTests;
@@ -160,6 +162,92 @@ public sealed class ShortcutsTests
     }
 
     [PlaywrightFact]
+    public async Task E_OnASlowWrite_StillSelectsTheRowInItsPlace()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        await SeedAsync(
+            host,
+            Next("Invented one"),
+            Next("Invented two"));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, "/next");
+        var rows = Rows(page);
+        await Expect(rows).ToHaveCountAsync(2);
+        var titles = await rows.AllTextContentsAsync();
+
+        await page.Keyboard.PressAsync("j");
+        host.Saves.Hold();
+        try
+        {
+            await page.Keyboard.PressAsync("e");
+            await host.Saves.ReachedAsync();
+            // Longer than any fixed wait the script might give up after.
+            await Task.Delay(TimeSpan.FromSeconds(4));
+        }
+        finally
+        {
+            host.Saves.Release();
+        }
+
+        await Expect(rows).ToHaveTextAsync([titles[1]]);
+        await Expect(rows.Nth(0)).ToBeFocusedAsync();
+    }
+
+    [PlaywrightFact]
+    public async Task E_OnARepeatingItemThatMovesGroup_KeepsItSelected()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(
+            NudgeWebFactory.TimeZone);
+        var today = QuickDates.Today(clock.Now, zone);
+        await using var host = await BrowserHost.StartAsync(clock);
+        var ferns = Next("Invented ferns");
+        ferns.SetDue(today);
+        ferns.Repeat(
+            RecurrenceRule.Parse("FREQ=DAILY"),
+            RecurrenceMode.FixedSchedule,
+            today);
+        var other = Next("Invented other");
+        other.SetDue(today);
+        var later = Next("Invented later");
+        later.SetDue(today.AddDays(3));
+        await SeedAsync(host, ferns, other, later);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, "/today");
+        var row = page.Locator(
+            "main li.item > a",
+            new PageLocatorOptions { HasText = "Invented ferns" });
+        var group = page.Locator(
+            "main section.group",
+            new PageLocatorOptions
+            {
+                Has = page.Locator("h2", new PageLocatorOptions
+                {
+                    HasText = "Next seven days",
+                }),
+            });
+
+        await row.FocusAsync();
+        await page.Keyboard.PressAsync("e");
+
+        // Drawn again in the next seven days, and still the one
+        // selected, not the row now where it was.
+        await Expect(group.Locator("li.item > a", new LocatorLocatorOptions
+            {
+                HasText = "Invented ferns",
+            }))
+            .ToHaveCountAsync(1);
+        await Expect(row).ToBeFocusedAsync();
+        Assert.Equal(
+            today.AddDays(1),
+            (await ItemAsync(host, "Invented ferns")).DueDate);
+    }
+
+    [PlaywrightFact]
     public async Task T_OpensTheRowsDateMenu_OnItsFirstChoice()
     {
         await using var host = await BrowserHost.StartAsync();
@@ -274,7 +362,7 @@ public sealed class ShortcutsTests
                 "Next item",
                 "Previous item",
                 "Complete the item",
-                "Due date of the item",
+                "Due date of the item, where it has a date button",
                 "Open the item",
                 "This list",
             ]);
@@ -284,6 +372,23 @@ public sealed class ShortcutsTests
         await Expect(page.Locator("h1")).ToHaveTextAsync("Today");
         await page.Keyboard.PressAsync("Escape");
         await Expect(list).ToHaveCountAsync(0);
+
+        await page.GetByRole(
+                AriaRole.Button,
+                new PageGetByRoleOptions { Name = "Menu" })
+            .ClickAsync();
+        await page.GetByRole(
+                AriaRole.Button,
+                new PageGetByRoleOptions { Name = "Keyboard shortcuts" })
+            .ClickAsync();
+        await Expect(list).ToHaveCountAsync(1);
+        // The menu's item is hidden now: the focus goes to its button.
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(list).ToHaveCountAsync(0);
+        await Expect(page.GetByRole(
+                AriaRole.Button,
+                new PageGetByRoleOptions { Name = "Menu" }))
+            .ToBeFocusedAsync();
 
         await page.GetByRole(
                 AriaRole.Button,
