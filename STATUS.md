@@ -9,8 +9,11 @@
   and batch 3 (items 8, 9, 10) was split into six M3.5 tasks
   (DECISIONS.md 2026-12-07). Todoist's search and shortcuts were not
   observed; each PR checks its part first.
-  - Task 1, live navigation counts: PR #37, open, waiting for CI,
-    then merged with a merge commit by Claude (working mode below).
+  - Task 1, live navigation counts: PR #37, merged on 2026-12-07
+    with a merge commit (874056c) at the owner's go, after CI
+    passed. Deployed: `/healthz` answered version 0.1.152, commit
+    874056c. The counts themselves were not looked at on the
+    deployed app.
     https://github.com/kpanko/nudge/pull/37
     Counts beside Today, Inbox and Missed (Missed red when not zero),
     live on the pages that update in place, static elsewhere.
@@ -551,8 +554,8 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-00. UX polish (#28): merge PR #37 once CI passes, then the next
-   batch 3 task, lighter navigation (MILESTONES.md M3.5). Still
+00. UX polish (#28): the next batch 3 task, lighter navigation
+   (MILESTONES.md M3.5). Still
    untried: the item dialog and the counts on the deployed app and
    on a phone.
 0. Confirm #26's choices (DECISIONS.md, 2026-12-03) and #25's
