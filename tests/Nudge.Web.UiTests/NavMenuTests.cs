@@ -151,6 +151,18 @@ public sealed class NavMenuTests
         await Expect(Link(menu, "Changes")).ToBeVisibleAsync();
         await Expect(Button(page, "Sign out")).ToBeVisibleAsync();
 
+        // Focus moving out of it closes it; Escape is then left to
+        // the page.
+        await Expect(Button(page, "Menu")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Tab");
+        await Expect(Link(menu, "Changes")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Tab");
+        await page.Keyboard.PressAsync("Tab");
+        await Expect(menu).ToBeHiddenAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(Button(page, "Menu")).Not.ToBeFocusedAsync();
+
+        await Button(page, "Menu").ClickAsync();
         await Link(menu, "Changes").ClickAsync();
         await Expect(page.Locator("h1")).ToHaveTextAsync("Changes");
         await Expect(menu).ToBeHiddenAsync();

@@ -2,8 +2,9 @@
 // bottom bar (ViewsNav.razor): a button marked data-menu opens the
 // panel after it, marked data-menu-panel (app.css hides the panel
 // while the button's aria-expanded is false). One menu is open at a
-// time. A click outside it, a link in it, Escape, or a page brought
-// by Blazor's enhanced navigation closes it. Listens on the document,
+// time. A click outside it, a link in it, focus moving out of it,
+// Escape while focus is in it, or a page brought by Blazor's
+// enhanced navigation closes it. Listens on the document,
 // so it works on a static page and on one that updates in place.
 (() => {
     if (window.nudgeMenus) {
@@ -41,14 +42,30 @@
         }
     });
 
+    // The button and its panel, which follows it.
+    const within = (button, node) => node instanceof Node
+        && (button.contains(node)
+            || button.nextElementSibling?.contains(node));
+
     document.addEventListener("keydown", event => {
         if (event.key !== "Escape") {
             return;
         }
-        const button = open()[0];
+        // Only for a menu that holds the focus: an Escape meant for
+        // something else on the page is left to it.
+        const button = [...open()]
+            .find(b => within(b, document.activeElement));
         if (button) {
             close();
             button.focus();
+        }
+    });
+
+    document.addEventListener("focusin", event => {
+        for (const button of open()) {
+            if (!within(button, event.target)) {
+                button.setAttribute("aria-expanded", "false");
+            }
         }
     });
 
