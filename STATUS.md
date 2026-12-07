@@ -9,33 +9,26 @@
   and batch 3 (items 8, 9, 10) was split into six M3.5 tasks
   (DECISIONS.md 2026-12-07). Todoist's search and shortcuts were not
   observed; each PR checks its part first.
-  - Task 1, live navigation counts, is done (PR #37), and task 2,
-    lighter navigation, is done (PR #38); see "Recently Completed".
-  - Task 3, project pages in place: PR #39 is open, not merged.
-    https://github.com/kpanko/nudge/pull/39
-    Branch `project-pages-in-place`. A project's items are a live
-    list (`ProjectLive`): complete, date menu, Undo and the item
-    dialog; rows don't name the project; a "New item" capture at the
-    end of the list files a next action into the project (new
-    `WebWrites.CaptureIntoProjectAsync`); the header's quick-add is
-    hidden there; the live list is keyed by the project. Decisions
-    in DECISIONS.md, 2026-12-06. Locally Core 102, Web 1214,
-    browser 84 passed. An independent review found nothing serious
-    and confirmed the M1 test move (below); one long comment was
-    rewrapped. At the end of the 2026-12-07 session CI was still
-    running and CodeRabbit (requested once) had not reviewed.
+  - Tasks 1 to 3 are done (PRs #37, #38, #39); see "Recently
+    Completed".
+  - Task 4, rename, move and delete a project from its page: PR #40
+    is open, not merged. https://github.com/kpanko/nudge/pull/40
+    Branch `project-edit-delete`, head c1f8a9a. A "Project options"
+    menu on the project page with Edit (Name and Parent project,
+    sending only what changed) and Delete (lists the sub-projects,
+    says it can be undone, then goes to the parent or Projects with
+    the Undo notice). The header (`ProjectHead.razor`) is now inside
+    the live list and re-read after each write and Undo. Todoist's
+    dialogs were observed on 2026-12-07 (cancelled, nothing
+    changed); decisions in DECISIONS.md, 2026-12-07, and
+    `TODOIST-REFERENCE.md`, "Project options". Locally Core 102,
+    Web 1223, browser 86 passed. An independent review found
+    nothing serious; three minor points are listed in the PR as
+    left as is. CodeRabbit requested once on 2026-12-07.
     To finish: check CI and CodeRabbit's comments, then merge with
     a merge commit.
-    - The project page no longer posts forms, so the web form copy
-      of the first named M1 test
-      (`UiOperationTests.CompletingARepeatingItem_AdvancesItExactlyOnce`)
-      now posts the waiting list's rows: only its setup changed,
-      every assertion word for word; a browser test repeats it on
-      the live project page.
-    - Left as is: a capture refused because the project was deleted
-      elsewhere shows the API's message with the project's id.
-  - Tasks 4 to 6 are not started. Next: rename, move and delete a
-    project from its page.
+  - Tasks 5 (search) and 6 (keyboard shortcuts) are not started.
+    Todoist's search and shortcuts were not observed yet.
 - Working mode from 2026-12-05: the owner no longer reviews PRs or
   answers their choices, and merging does not need them. UX calls
   are settled by Todoist's behaviour (`TODOIST-REFERENCE.md`; the
@@ -282,6 +275,24 @@ pending migrations to the production database at `/data/nudge.db`.
      account, and check that another account is refused.
 
 ## Recently Completed
+- Project pages in place (#28 item 9), PR #39, merged on
+  2026-12-07 with a merge commit (011f75a) after CI passed and
+  CodeRabbit had no actionable comments; deployed (`/healthz`
+  answered 0.1.156, commit 011f75a). The project page itself was
+  not tried on the deployed app.
+  https://github.com/kpanko/nudge/pull/39
+  A project's items are a live list (`ProjectLive`): complete, date
+  menu, Undo and the item dialog; rows don't name the project; a
+  "New item" capture files a next action into the project
+  (`WebWrites.CaptureIntoProjectAsync`); the header's quick-add is
+  hidden there. Decisions in DECISIONS.md, 2026-12-06.
+  - The web form copy of the first named M1 test
+    (`UiOperationTests.CompletingARepeatingItem_AdvancesItExactlyOnce`)
+    now posts the waiting list's rows: only its setup changed,
+    every assertion word for word; a browser test repeats it on
+    the live project page.
+  - Left as is: a capture refused because the project was deleted
+    elsewhere shows the API's message with the project's id.
 - Lighter navigation (#28 item 8), PR #38, merged on 2026-12-07
   with a merge commit (0cf31b7) after CI passed and CodeRabbit had
   no actionable comments; deployed (`/healthz` answered 0.1.154,
@@ -599,11 +610,13 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-00. UX polish (#28): merge PR #39 (project pages) once CI passes
-   and CodeRabbit's comments are answered; then the next batch 3
-   task, rename, move and delete a project from its page
-   (MILESTONES.md M3.5). Still untried: the item dialog, the counts
-   and the new navigation on the deployed app and on a phone.
+00. UX polish (#28): merge PR #40 (project rename, move and
+   delete) once CI passes and CodeRabbit's comments are answered;
+   then task 5, search items by title and notes from the
+   navigation (MILESTONES.md M3.5), checking Todoist's search
+   first. Still untried: the item dialog, the counts, the new
+   navigation and the project pages on the deployed app and on a
+   phone.
 0. Confirm #26's choices (DECISIONS.md, 2026-12-03) and #25's
    (DECISIONS.md, 2026-12-02); both are merged and deployed, so
    changes go in a new PR. The completion history could later back
