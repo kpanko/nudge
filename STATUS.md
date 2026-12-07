@@ -12,19 +12,22 @@ acceptance after daily use (M2 on hold)
   2026-12-07 "Todoist importer design". Running the imports on the
   deployed app is the owner's step (Todoist token, uploading the
   zip); the commands do a dry run unless given `--apply`.
-  - #45: PR #49 merged on 2026-12-07 (7978ea3), the
-    `TodoistRecurrence` translator. CodeRabbit was rate-limited and
-    did not review; merged on CI and an independent review. All 41
-    distinct repeating due strings in the owner's export translate.
   - #46: PR #50 open (head df161c7), `import todoist [--apply]`
     with a `TodoistLinks` table and migration. Locally Core 228 and
     Web 1284 passed (browser tests not run). An independent review's
     two bugs and four likely bugs are fixed, each with a test.
     CodeRabbit requested on 2026-12-07. Not yet run against the real
-    Todoist API (field names from its OpenAPI document). Merge with
-    a merge commit once CI passes; after the deploy, the owner runs
-    a dry run over `fly ssh console` (steps in the PR) and reads the
-    report before `--apply`. https://github.com/kpanko/nudge/pull/50
+    Todoist API (field names from its OpenAPI document). At session
+    end (2026-12-07) CI had passed and CodeRabbit's review was still
+    running. Next: answer or fix its comments, then merge with a
+    merge commit (the deploy follows); the owner then runs a dry run
+    over `fly ssh console` (steps in the PR) and reads the report
+    before `--apply`. https://github.com/kpanko/nudge/pull/50
+  - #47 (history from the export) needs #46's links: start it from
+    main once #50 is merged. The export is the owner's
+    `Todoist data.zip` in their Downloads folder (never committed);
+    its layout is described in DECISIONS.md, 2026-12-07 "Todoist
+    importer design". #48 follows.
 - UX polish from issue #28: done; #28 closed on 2026-12-07 with a
   summary comment. Fuller Organize (item 4) was dropped as covered;
   batch 3 became six M3.5 tasks (DECISIONS.md 2026-12-07), all
@@ -291,6 +294,12 @@ pending migrations to the production database at `/data/nudge.db`.
      account, and check that another account is refused.
 
 ## Recently Completed
+- M4 #45, the `TodoistRecurrence` translator: PR #49 merged on
+  2026-12-07 with a merge commit (7978ea3). CI passed; CodeRabbit
+  was rate-limited and did not review, so it was merged on CI and an
+  independent review (whose findings were fixed). All 41 distinct
+  repeating due strings in the owner's export translate (checked
+  locally, never committed). https://github.com/kpanko/nudge/pull/49
 - Search items by title and notes (#28 item 10, M3.5 task 5), PR
   #41, merged on 2026-12-07 with a merge commit (9716baf). CI and
   CodeRabbit passed on the PR; CodeRabbit's two minor comments were
@@ -671,6 +680,10 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
+- M4: handle CodeRabbit on PR #50 and merge it; the owner's dry run
+  of `import todoist` on the deployed app (first contact with the
+  real API); then #47 (history from the export) and #48
+  (completions since the export).
 00. #28 is closed. Still untried: the shortcuts, the
    item dialog, the counts, the new navigation, the project pages
    and search on the deployed app and on a phone.
