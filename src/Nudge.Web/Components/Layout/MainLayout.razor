@@ -63,9 +63,9 @@
         && OwnerAuthentication.IsOwner(HttpContext.User);
 
     /// <summary>Everywhere the owner can post back to the page, but
-    /// the inbox and a project's page, which have their own capture. A form on the not-found
-    /// page would post to an address with no endpoint, and be refused.
-    /// </summary>
+    /// the inbox and a project's page, which have their own capture.
+    /// A form on the not-found page would post to an address with no
+    /// endpoint, and be refused.</summary>
     private bool ShowQuickAdd
     {
         get
