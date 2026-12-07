@@ -102,6 +102,9 @@ public sealed class TodoistImport(
     // context was deleted in Nudge.
     private readonly Dictionary<string, Context?> _contextFor = [];
 
+    // Contexts a label has taken in this run.
+    private readonly HashSet<Guid> _claimed = [];
+
     private bool _ran;
 
     public IReadOnlyList<TodoistReportLine> Report => _report;
@@ -379,12 +382,18 @@ public sealed class TodoistImport(
     /// </summary>
     private void ImportLabels(TodoistSnapshot snapshot)
     {
+        // Labels linked before go first, so that a label renamed in
+        // Todoist has renamed its context before a new label looks
+        // for a context of the old name.
         var listed = snapshot.Labels
             .Where(label => !label.IsDeleted
                 && !string.IsNullOrWhiteSpace(label.Name))
             .Select(label => (label.Id, Name: label.Name.Trim()))
             .DistinctBy(label => label.Name.ToLowerInvariant())
+            .OrderBy(label => _links.ContainsKey(
+                (TodoistKinds.Label, label.Id)) ? 0 : 1)
             .ToList();
+        var listedIds = listed.Select(label => label.Id).ToHashSet();
         var listedNames = listed
             .Select(label => label.Name.ToLowerInvariant())
             .ToHashSet();
@@ -395,11 +404,37 @@ public sealed class TodoistImport(
             .Select(name => name.Trim())
             .Where(name => !listedNames.Contains(name.ToLowerInvariant()))
             .DistinctBy(name => name.ToLowerInvariant())
-            .Select(name => (Id: ByName + name.ToLowerInvariant(), Name: name));
+            .Select(name => (Id: TaskLabelId(name, listedIds), Name: name))
+            .ToList();
         foreach (var (id, name) in listed.Concat(onTasksOnly))
         {
             ImportLabel(id, name);
         }
+    }
+
+    /// <summary>
+    /// The link id for a label name seen only on tasks: that of a
+    /// label linked before under this name that has left Todoist's
+    /// list (deleted there, but still on tasks), so that its context
+    /// is kept, or left alone if it was deleted in Nudge; otherwise
+    /// the name itself.
+    /// </summary>
+    private string TaskLabelId(
+        string name,
+        HashSet<string> listedIds)
+    {
+        var key = name.ToLowerInvariant();
+        if (_links.ContainsKey((TodoistKinds.Label, ByName + key)))
+        {
+            return ByName + key;
+        }
+
+        var former = _links.Values.FirstOrDefault(
+            link => link.Kind == TodoistKinds.Label
+                && !link.TodoistId.StartsWith(ByName, StringComparison.Ordinal)
+                && !listedIds.Contains(link.TodoistId)
+                && Read(link).GetValueOrDefault("name") == key);
+        return former?.TodoistId ?? ByName + key;
     }
 
     /// <summary>Put before a label's name where it is linked by
@@ -459,6 +494,7 @@ public sealed class TodoistImport(
 
             Updated(apply, TodoistKinds.Label, id, name);
             _contextFor[key] = linked;
+            _claimed.Add(linked.Id);
             return;
         }
 
@@ -468,6 +504,18 @@ public sealed class TodoistImport(
                     c.Name,
                     name,
                     StringComparison.OrdinalIgnoreCase));
+        if (existing is not null && _claimed.Contains(existing.Id))
+        {
+            // Another label holds that context (its rename here was
+            // refused), and contexts cannot share a name. Not linked,
+            // so it is tried again next time.
+            _contextFor[key] = null;
+            Say("left", TodoistKinds.Label, id, name,
+                "a context of that name belongs to another label; not"
+                + " given to items");
+            return;
+        }
+
         var context = existing ?? new Context(name);
         if (existing is null)
         {
@@ -482,6 +530,7 @@ public sealed class TodoistImport(
         }
 
         _contextFor[key] = context;
+        _claimed.Add(context.Id);
         AddLink(TodoistKinds.Label, id, context.Id, incoming);
     }
 

@@ -2848,7 +2848,11 @@ single-task endpoint only answers for open tasks.
   Todoist's label list are linked by their id, so a label renamed
   there renames its context (unless another context has the new
   name; a change of case alone is ignored); a label seen only on
-  tasks (shared by someone else) is linked by its name.
+  tasks (shared by someone else) is linked by its name, unless it is
+  a label linked before that has left Todoist's list but is still on
+  tasks, which keeps its link. Labels linked before are handled
+  first, so a rename happens before a new label of the old name
+  looks for a context.
 - `--waiting-for` and `--someday` must be given the same way on every
   run: an item no longer named moves back to Next actions unless it
   was moved by hand. A label they name moves a task in Todoist's

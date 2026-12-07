@@ -613,6 +613,61 @@ public sealed class TodoistImportTests : IDisposable
     }
 
     [Fact]
+    public async Task ImportingAgain_ANewLabelWithARenamedLabelsOldName()
+    {
+        await ImportAsync();
+        Guid phone;
+        await using (var before = _database.NewContext())
+        {
+            phone = before.Contexts.Single(c => c.Name == "Phone").Id;
+        }
+
+        // Label 600 is renamed Calls, and a new label takes the name
+        // Phone; Todoist lists the new one first.
+        _todoist.Snapshot = _todoist.Snapshot with
+        {
+            Labels = _todoist.Snapshot.Labels
+                .Select(l => l.Id == "600" ? l with { Name = "Calls" } : l)
+                .Prepend(new TodoistLabel { Id = "602", Name = "Phone" })
+                .ToList(),
+        };
+        await ImportAsync();
+
+        await using var db = _database.NewContext();
+        Assert.Equal("Calls", db.Contexts.Single(c => c.Id == phone).Name);
+        var stamps = Assert.Single(Item(db, "Buy stamps").Contexts);
+        Assert.Equal("Phone", stamps.Name);
+        Assert.NotEqual(phone, stamps.Id);
+        Assert.Equal(3, await db.Contexts.CountAsync());
+    }
+
+    [Fact]
+    public async Task ImportingAgain_ALabelGoneFromTodoistsListKeepsItsLink()
+    {
+        await ImportAsync();
+        await using (var edit = _database.NewContext())
+        {
+            edit.Contexts.Single(c => c.Name == "errands").Delete(Now);
+            await edit.SaveChangesAsync();
+        }
+
+        // Deleted in Todoist, but still on a task.
+        _todoist.Snapshot = _todoist.Snapshot with
+        {
+            Labels = _todoist.Snapshot.Labels
+                .Where(l => l.Id != "601")
+                .ToList(),
+        };
+        var (_, report) = await ImportAsync();
+
+        await using var db = _database.NewContext();
+        Assert.DoesNotContain(db.Contexts, c => c.Name == "errands");
+        Assert.Contains(
+            report,
+            l => l.Kind == "left" && l.TodoistId == "601");
+    }
+
+    [Fact]
     public async Task ImportingAgain_KeepsADueDateClearedHere_OverANewRule()
     {
         await ImportAsync();
