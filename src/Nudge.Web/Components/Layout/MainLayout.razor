@@ -63,7 +63,7 @@
         && OwnerAuthentication.IsOwner(HttpContext.User);
 
     /// <summary>Everywhere the owner can post back to the page, but
-    /// the inbox, which has its own capture. A form on the not-found
+    /// the inbox and a project's page, which have their own capture. A form on the not-found
     /// page would post to an address with no endpoint, and be refused.
     /// </summary>
     private bool ShowQuickAdd
@@ -77,6 +77,7 @@
             return SignedIn
                 && page is not null
                 && page != typeof(Pages.Inbox)
+                && page != typeof(Pages.ProjectPage)
                 && page != typeof(Pages.NotFound)
                 && metadata!.GetMetadata<IAllowAnonymous>() is null
                 && !PageGone;

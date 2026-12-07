@@ -18,7 +18,10 @@
         }
     </form>
     <a href="@($"/items/{Item.Id}")" data-open-item="@Item.Id">@Item.Title</a>
-    <ItemFacts Item="Item" Linked="false" ShowList="ShowList" />
+    <ItemFacts Item="Item"
+               Linked="false"
+               ShowList="ShowList"
+               ShowProject="ShowProject" />
     @if (SetDue is not null)
     {
         <DateMenu Item="Item"
@@ -71,6 +74,11 @@
     /// </summary>
     [Parameter]
     public bool ShowList { get; set; }
+
+    /// <summary>Whether its facts name its project (see ItemFacts).
+    /// </summary>
+    [Parameter]
+    public bool ShowProject { get; set; } = true;
 
     [Parameter]
     public RenderFragment? ChildContent { get; set; }

@@ -24,7 +24,7 @@
             @Plain.Repeat(recurrence.Rule, recurrence.Mode)
         </span>
     }
-    @if (Item.Project is { } project)
+    @if (ShowProject && Item.Project is { } project)
     {
         if (Linked)
         {
@@ -55,6 +55,11 @@
     /// to it.</summary>
     [Parameter]
     public bool Linked { get; set; } = true;
+
+    /// <summary>Whether its project is named: not on the project's
+    /// own page, where every row would repeat it.</summary>
+    [Parameter]
+    public bool ShowProject { get; set; } = true;
 
     /// <summary>The item's list, unless it is a next action: for a
     /// view that shows items of more than one list.</summary>

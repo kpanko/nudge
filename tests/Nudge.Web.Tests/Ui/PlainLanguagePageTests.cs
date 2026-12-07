@@ -142,27 +142,28 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
         Assert.Empty(next.Texts("li.item > a"));
     }
 
-    // In a list whose rows post their forms, a project's; the next
-    // actions update in place, and keep the occurrence in the page's
+    // In a list whose rows post their forms, the waiting list; the
+    // views that update in place keep the occurrence in the page's
     // state rather than in a field.
     [Fact]
     public async Task ListOccurrence_StaysIso_UnderAPlainDueDate()
     {
-        var project = await _host.CreateAsync("/api/projects", "Garden");
         var id = await RepeatingAsync("FREQ=WEEKLY;BYDAY=FR");
         await _host.ApiAsync(
             "PATCH",
             $"/api/items/{id}",
-            $$"""{"projectId":"{{project}}"}""");
+            """{"list":"waitingFor"}""");
 
-        var list = await UiPage.OpenAsync(_host, $"/projects/{project}");
-        var next = await UiPage.OpenAsync(_host, "/next");
+        // The waiting list's rows post their forms; Today updates in
+        // place.
+        var list = await UiPage.OpenAsync(_host, "/waiting");
+        var today = await UiPage.OpenAsync(_host, "/today");
 
         Assert.Equal(
             "2026-11-13",
             list.Fields($"complete-{id:N}")["occurrence"]);
         Assert.Contains("due Today", list.Texts(".fact"));
-        Assert.Contains("due Today", next.Texts(".fact"));
+        Assert.Contains("due Today", today.Texts(".fact"));
     }
 
     [Fact]

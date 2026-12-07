@@ -155,6 +155,38 @@ public sealed class WebWrites(
                 _ => CaptureDescription(captured, today)));
     }
 
+    /// <summary>Captures a line into a project, as a next action: an
+    /// item added on a project's page is already sorted, as Todoist
+    /// files a task added there in the project, not its inbox. Its
+    /// date words are read as in the inbox.</summary>
+    public Task<WebWriteResult> CaptureIntoProjectAsync(
+        string key,
+        CapturedText captured,
+        DateOnly today,
+        Guid projectId)
+    {
+        var dated = captured.Due is not null || captured.Repeat is not null;
+        return RunAsync<ItemCreate, ItemView>(
+            key,
+            "POST",
+            "/api/items",
+            new ItemCreate
+            {
+                Title = captured.Title,
+                List = ItemState.NextAction,
+                ProjectId = projectId,
+                Due = captured.Due,
+                Repeat = captured.Repeat,
+            },
+            ["title", "list", "projectId", "due", "repeat"],
+            [],
+            Described<ItemCreate, ItemView>(
+                ItemEndpoints.CreateAsync,
+                _ => dated
+                    ? CaptureDescription(captured, today)
+                    : ChangeWords.Captured));
+    }
+
     /// <summary>"Create item 'meeting notes', due Mon 7 Dec", and the
     /// repeat in words when there is one.</summary>
     public static string CaptureDescription(

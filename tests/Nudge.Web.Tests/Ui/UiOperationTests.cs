@@ -1059,19 +1059,19 @@ public sealed class UiOperationTests : IAsyncLifetime
 
     // The first named M1 regression test, from the web UI: one
     // completion moves a repeating item on by exactly one occurrence,
-    // however often the form is sent. From a project's page, whose
-    // rows post their forms; next actions update in place, where
-    // InPlaceWriteTests and InPlaceTests repeat it.
+    // however often the form is sent. From the waiting list, whose
+    // rows post their forms (a project's page did, until it updated
+    // in place); next actions and a project's page update in place,
+    // where InPlaceWriteTests and InPlaceTests repeat it.
     [Fact]
     public async Task CompletingARepeatingItem_AdvancesItExactlyOnce()
     {
-        var project = await _host.CreateAsync("/api/projects", "Garden");
         var id = await WeeklyAsync();
         await _host.ApiAsync(
             "PATCH",
             $"/api/items/{id}",
-            $$"""{"projectId":"{{project}}"}""");
-        var path = $"/projects/{project}";
+            """{"list":"waitingFor"}""");
+        var path = "/waiting";
         var next = await UiPage.OpenAsync(_host, path);
         var fields = next.Fields($"complete-{id:N}");
         Assert.Equal("2026-11-13", fields["occurrence"]);

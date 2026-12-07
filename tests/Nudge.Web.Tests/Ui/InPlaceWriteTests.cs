@@ -139,6 +139,77 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
             (await UiPage.OpenAsync(_host, "/inbox")).Texts("li.item > a"));
     }
 
+    // A project's page captures into the project, as a next action,
+    // not into the inbox.
+    [Fact]
+    public async Task CaptureIntoProject_FilesANextAction_AndUndoTakesItOut()
+    {
+        var project = await _host.CreateAsync("/api/projects", "Kitchen");
+
+        var result = await InCircuitAsync(
+            writes => writes.CaptureIntoProjectAsync(
+                WebWrites.NewKey(),
+                CapturedText.Plain("Buy paint"),
+                new DateOnly(2026, 11, 13),
+                project));
+
+        var change = AssertWebChange(
+            result,
+            "Create item",
+            "POST",
+            "/api/items");
+        var page = await UiPage.OpenAsync(_host, $"/projects/{project}");
+        Assert.Equal(["Buy paint"], page.Texts("li.item > a"));
+        Assert.Equal(["Next action"], page.Texts("section.group > h2"));
+        Assert.Empty(
+            (await UiPage.OpenAsync(_host, "/inbox")).Texts("li.item > a"));
+
+        await UndoAsync(change, "Create item");
+        Assert.Empty(
+            (await UiPage.OpenAsync(_host, $"/projects/{project}"))
+                .Texts("li.item > a"));
+    }
+
+    [Fact]
+    public async Task CaptureIntoProject_ReadsDateWords()
+    {
+        var project = await _host.CreateAsync("/api/projects", "Kitchen");
+        var today = new DateOnly(2026, 11, 13);
+
+        var result = await InCircuitAsync(
+            writes => writes.CaptureIntoProjectAsync(
+                WebWrites.NewKey(),
+                CapturePhrase.Read("Buy paint tomorrow", today, null),
+                today,
+                project));
+
+        AssertWebChange(
+            result,
+            "Create item 'Buy paint', due Sat 14 Nov",
+            "POST",
+            "/api/items");
+        var page = await UiPage.OpenAsync(_host, $"/projects/{project}");
+        Assert.Equal(["Buy paint"], page.Texts("li.item > a"));
+        Assert.Contains("due Tomorrow", page.Texts(".fact"));
+    }
+
+    // The project was deleted elsewhere while its page was open.
+    [Fact]
+    public async Task CaptureIntoProject_Refused_WhenTheProjectIsGone()
+    {
+        var result = await InCircuitAsync(
+            writes => writes.CaptureIntoProjectAsync(
+                WebWrites.NewKey(),
+                CapturedText.Plain("Buy paint"),
+                new DateOnly(2026, 11, 13),
+                Guid.NewGuid()));
+
+        Assert.NotNull(result.Error);
+        Assert.Null(result.ChangeId);
+        Assert.Empty(
+            (await UiPage.OpenAsync(_host, "/inbox")).Texts("li.item > a"));
+    }
+
     // Replaces the form test of the same name in UiOperationTests:
     // the inbox's processing updates in place.
     [Fact]
