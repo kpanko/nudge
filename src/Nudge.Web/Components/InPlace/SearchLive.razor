@@ -1,0 +1,327 @@
+@inherits InPlaceView
+@implements IDisposable
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+@inject ILogger<SearchLive> Log
+
+@* The search page's box and what it finds, updating in place: the
+   results follow the typing after a short pause, with no Enter, and
+   the address keeps the query (?q=, replaced, not added to the
+   history), so a reload or Back shows the same. The box is a plain
+   GET form as well, which searches by loading the page when there is
+   no circuit. Found items are live rows, as on a project's page:
+   complete, the quick date menu, Undo and the item dialog. *@
+<form class="capture search"
+      method="get"
+      role="search"
+      @onsubmit="SearchNowAsync"
+      @onsubmit:preventDefault>
+    <label>
+        Search items
+        <input type="search"
+               name="q"
+               autofocus
+               autocomplete="off"
+               data-search
+               @bind:get="_text"
+               @bind:set="OnTypedAsync"
+               @bind:event="oninput"
+               @ref="_box" />
+    </label>
+    <button type="submit">Search</button>
+</form>
+
+@if (_words.Count > 0)
+{
+    @if (_found.Projects.Count > 0)
+    {
+        <section class="group">
+            <h2>Projects</h2>
+            <ul class="projects">
+                @foreach (var project in _found.Projects)
+                {
+                    <li @key="project.Id">
+                        <a href="@($"/projects/{project.Id}")">@project.Name</a>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    @if (_found.Items.Count > 0)
+    {
+        <section class="group">
+            <h2>Items</h2>
+            <ul class="items">
+                @foreach (var item in _found.Items)
+                {
+                    <LiveRow @key="item.Id"
+                             Item="item"
+                             Ready="Ready"
+                             ShowList="true"
+                             DateMenuId="@item.Id.ToString("N")"
+                             TitleContent="Marked(item)"
+                             Complete="(key, day) => CompleteAsync(item, key, day)"
+                             SetDue="(key, date) => SetDueAsync(item, key, date)" />
+                }
+            </ul>
+            @if (_found.Capped)
+            {
+                <p class="hint">
+                    Showing the first @ItemSearch.MaxItems items. Type
+                    more to narrow them down.
+                </p>
+            }
+        </section>
+    }
+    else
+    {
+        <p class="empty">No items match '@(_shownQuery.Trim())'.</p>
+    }
+}
+
+<ItemDialog Items="_found.Items" Name="Search" Changed="ShowChangeAsync" />
+
+<UndoBar Change="Notice" Ready="Ready" Undo="UndoAsync" />
+
+@if (Connected)
+{
+    <span hidden data-live></span>
+}
+
+@code {
+    /// <summary>How long the typing must pause before the results
+    /// follow it.</summary>
+    public static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>The text in the box.</summary>
+    private string _text = "";
+
+    /// <summary>The query last searched for, or being searched for.
+    /// </summary>
+    private string _query = "";
+
+    /// <summary>The query of the results shown, and its words.
+    /// </summary>
+    private string _shownQuery = "";
+    private IReadOnlyList<string> _words = [];
+    private SearchResults _found = SearchResults.None;
+
+    /// <summary>Which read is the latest: an older one that finishes
+    /// after it is not shown.</summary>
+    private int _read;
+
+    private CancellationTokenSource? _pause;
+    private ElementReference _box;
+    private bool _started;
+    private bool _focused;
+
+    /// <summary>The query in the address as the page was sent.
+    /// </summary>
+    [Parameter]
+    public string? Query { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _text = _query = Query ?? "";
+        await base.OnInitializedAsync();
+    }
+
+    /// <summary>After the first time, the page has been brought again
+    /// by an enhanced navigation (the Search link, Back to an earlier
+    /// query): its query is the address's, so it is searched.
+    /// </summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_started)
+        {
+            _started = true;
+            return;
+        }
+
+        _pause?.Cancel();
+        _text = _query = Query ?? "";
+        try
+        {
+            await ReadAsync(LoadAsync);
+        }
+        catch (Exception e)
+        {
+            Log.LogError(e, "The search could not be read.");
+        }
+    }
+
+    protected override async Task LoadAsync(UiQueries queries)
+    {
+        var read = ++_read;
+        var query = _query;
+        // Off the circuit's thread, as a write is (see WriteAsync):
+        // the typing must not wait on the database.
+        var found = await Task.Run(() => queries.SearchAsync(query));
+        if (read == _read)
+        {
+            Show(query, found);
+        }
+    }
+
+    private void Show(
+        string query,
+        SearchResults found)
+    {
+        _shownQuery = query;
+        _words = ItemSearch.Words(query);
+        _found = found;
+    }
+
+    /// <summary>
+    /// The page is sent rendered on the server first, its box focused,
+    /// then drawn again from nothing once the circuit is up: the box
+    /// is focused again then, and what was typed into the first one
+    /// meanwhile (kept by SearchLive.razor.js) is searched for.
+    /// </summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!RendererInfo.IsInteractive || _focused)
+        {
+            return;
+        }
+
+        _focused = true;
+        try
+        {
+            var typed = await JS.InvokeAsync<string?>(
+                "nudgeSearch.take",
+                _box);
+            if (typed is not null && typed != _text)
+            {
+                _text = typed;
+                await SearchNowAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException e)
+        {
+            // What was typed before the circuit is lost; the box works.
+            Log.LogWarning(e, "The search's typed text was not read.");
+        }
+    }
+
+    private Task OnTypedAsync(string? text)
+    {
+        _text = text ?? "";
+        _pause?.Cancel();
+        _pause = new CancellationTokenSource();
+        _ = SearchAfterPauseAsync(_pause.Token);
+        return Task.CompletedTask;
+    }
+
+    private async Task SearchAfterPauseAsync(CancellationToken stop)
+    {
+        try
+        {
+            await Task.Delay(Pause, stop);
+            await InvokeAsync(SearchNowAsync);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+            // The page has gone.
+        }
+    }
+
+    /// <summary>Searches for what is in the box, and keeps it in the
+    /// address. A failed read is logged, and the results stay as they
+    /// were.</summary>
+    private async Task SearchNowAsync()
+    {
+        _pause?.Cancel();
+        if (_text == _query && _text == _shownQuery)
+        {
+            return;
+        }
+
+        _query = _text;
+        try
+        {
+            await JS.InvokeVoidAsync("nudgeSearch.replace", Address(_query));
+        }
+        catch (JSDisconnectedException)
+        {
+            return;
+        }
+        catch (JSException e)
+        {
+            // The address keeps the last query; the results still show.
+            Log.LogWarning(e, "The search's address was not updated.");
+        }
+
+        try
+        {
+            await ReadAsync(LoadAsync);
+        }
+        catch (Exception e)
+        {
+            Log.LogError(e, "The search could not be read.");
+        }
+
+        StateHasChanged();
+    }
+
+    /// <summary>The page's address for a query.</summary>
+    private static string Address(string query)
+    {
+        return string.IsNullOrWhiteSpace(query)
+            ? "/search"
+            : $"/search?q={Uri.EscapeDataString(query)}";
+    }
+
+    /// <summary>The title with the words searched for in bold. Drawn
+    /// as text, so a title that looks like markup shows as typed.
+    /// </summary>
+    private RenderFragment Marked(Item item)
+    {
+        var parts = ItemSearch.Highlight(item.Title, _words);
+        return __builder =>
+        {
+            foreach (var part in parts)
+            {
+                if (part.Matched)
+                {
+                    <b>@part.Text</b>
+                }
+                else
+                {
+                    @part.Text
+                }
+            }
+        };
+    }
+
+    private Task<WebWriteResult?> CompleteAsync(
+        Item item,
+        string key,
+        DateOnly? occurrence)
+    {
+        return WriteAsync(() => Writes.CompleteAsync(key, item.Id, occurrence));
+    }
+
+    private Task<WebWriteResult?> SetDueAsync(
+        Item item,
+        string key,
+        DateOnly? date)
+    {
+        return WriteAsync(
+            () => QuickDates.SetAsync(Writes, key, item.Id, date));
+    }
+
+    public void Dispose()
+    {
+        // Cancelled, not disposed: a pause still running looks at it
+        // once more.
+        _pause?.Cancel();
+    }
+}

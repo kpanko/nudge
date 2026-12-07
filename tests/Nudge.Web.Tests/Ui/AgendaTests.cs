@@ -311,6 +311,6 @@ public sealed class AgendaTests : IAsyncLifetime
         Assert.Empty(page.Document.QuerySelectorAll("section.group"));
         Assert.Single(page.Texts("p.empty"));
         Assert.Empty(page.Texts("nav.views a .count"));
-        Assert.Equal("Today", page.Texts("nav.views a")[0]);
+        Assert.Equal(["Today"], page.Texts("nav.views a[href='/today']"));
     }
 }

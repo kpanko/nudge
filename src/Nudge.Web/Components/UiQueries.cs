@@ -373,6 +373,24 @@ public sealed class UiQueries(
             shown.Where(item => item.DueDate > today).ToList());
     }
 
+    /// <summary>What the search page finds for a query (see
+    /// <see cref="ItemSearch"/>); nothing is read for a query of no
+    /// words.</summary>
+    public async Task<SearchResults> SearchAsync(
+        string? query,
+        CancellationToken cancellationToken = default)
+    {
+        if (ItemSearch.Words(query).Count == 0)
+        {
+            return SearchResults.None;
+        }
+
+        return ItemSearch.Find(
+            await OpenItemsAsync(cancellationToken),
+            await ProjectsAsync(cancellationToken),
+            query);
+    }
+
     public async Task<Change?> ChangeAsync(
         long id,
         CancellationToken cancellationToken = default)

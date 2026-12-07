@@ -106,6 +106,27 @@ defer, Organize) have no Todoist twin and are decided on their merits.
   project and lists the sub-projects deleted with it. Cancel and
   Delete.
 
+## Search (observed 2026-12-07, a Monday)
+
+- Search is the first item in the sidebar, above Inbox. It opens a
+  box over the page, "Search or type a command…", with `Ctrl K`
+  shown beside it; the page behind stays as it was.
+- With nothing typed it lists "Recently viewed" (tasks and views)
+  and "Navigation" commands (Go to home, Inbox, Today and so on,
+  each with a `G` then letter shortcut).
+- Results come as you type, with no Enter: a "Projects" group
+  (matching project names) above a "Tasks" group. Matching is by
+  part of a word and ignores case: "clean" found "Clean windows".
+  The matched part is bold. A task result has its check circle and
+  the project at the right; the first result is the active one.
+- Completed tasks are not in the results: a "Search completed
+  tasks" line below the groups looks for them on request.
+- A query with no matches shows no message, only that line.
+- Escape closes the box and leaves the page as it was.
+- Not observed: whether a description alone makes a task match
+  (no harmless query could show it), how results are ordered, and
+  how many are shown.
+
 ## Not observed
 
 Completing, undoing and moving tasks were not tried, to leave the

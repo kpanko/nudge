@@ -10,7 +10,7 @@ namespace Nudge.Web.UiTests;
 /// <summary>
 /// Every view at phone size (375x812), on invented data that includes
 /// a long unbroken title: nothing scrolls sideways, the header is one
-/// row, the views are a bar of five along the foot of the screen that
+/// row, the views are a bar of six along the foot of the screen that
 /// covers nothing, and buttons and fields are large enough to touch.
 /// </summary>
 public sealed class PhoneLayoutTests
@@ -36,10 +36,10 @@ public sealed class PhoneLayoutTests
             problems.push('header is over 64px high');
           }
 
-          // The views: a bar of five at the foot of the screen.
+          // The views: a bar of six at the foot of the screen.
           const nav = document.querySelector('nav.views');
           const bar = [...nav.querySelectorAll(':scope > a, .more')];
-          if (bar.length !== 5) {
+          if (bar.length !== 6) {
             problems.push(`${bar.length} items in the bottom bar`);
           }
           if (new Set(bar.map(a => Math.round(box(a).top))).size !== 1) {
@@ -103,6 +103,8 @@ public sealed class PhoneLayoutTests
     private static readonly (string Path, string? Active)[] Views =
     [
         ("/", "Today"),
+        ("/search", "Search"),
+        ("/search?q=the", "Search"),
         ("/today", "Today"),
         ("/inbox", "Inbox"),
         ("/next", "Next"),

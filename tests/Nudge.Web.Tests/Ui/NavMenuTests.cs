@@ -3,8 +3,8 @@ namespace Nudge.Web.Tests.Ui;
 /// <summary>
 /// The lighter navigation, as a page is first sent: Changes and Sign
 /// out in the header's menu, out of the row of views; on a phone the
-/// row is a bottom bar of Today, Inbox, Next and Projects, with the
-/// rest behind More (its layout is checked in the browser tests).
+/// row is a bottom bar of Search, Today, Inbox, Next and Projects,
+/// with the rest behind More (its layout is checked in the browser tests).
 /// </summary>
 public sealed class NavMenuTests : IAsyncLifetime
 {
@@ -55,12 +55,12 @@ public sealed class NavMenuTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Views_TheMainFour_ThenMoreForTheRest()
+    public async Task Views_SearchAndTheMainFour_ThenMoreForTheRest()
     {
         var page = await UiPage.OpenAsync(_host, "/projects");
 
         Assert.Equal(
-            ["Today", "Inbox", "Next", "Projects"],
+            ["Search", "Today", "Inbox", "Next", "Projects"],
             Names(page, "nav.views > a"));
         var more = page.Document.QuerySelector("nav.views > button.more")!;
         Assert.Equal("false", more.GetAttribute("aria-expanded"));
