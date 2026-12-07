@@ -47,7 +47,8 @@
         || document.activeElement === document.body;
 
     // Down or Up: from the row selected, or, with nothing selected,
-    // from the top or the bottom of the list. Arrows only move rows
+    // from the top or the bottom of the list. The ends wrap, as in
+    // Todoist. Arrows only move rows
     // from a row or from nowhere, so that they keep scrolling the
     // page and working a control elsewhere.
     function move(step, arrow) {
@@ -64,7 +65,7 @@
         const at = current ? all.indexOf(current) : -1;
         const next = at < 0
             ? (step > 0 ? 0 : all.length - 1)
-            : Math.min(Math.max(at + step, 0), all.length - 1);
+            : (at + step + all.length) % all.length;
         select(all[next]);
         return true;
     }

@@ -2693,3 +2693,32 @@ CodeRabbit's four findings on #43 (a repeating item moving group
 selected the wrong row; a write slower than three seconds lost the
 selection; the help's `t` line; the focus lost after closing the
 help from the menu) are fixed, each with a browser test.
+
+## 2026-12-07 Keyboard shortcuts checked against Todoist
+
+**Context:** #43 chose its keys from general knowledge of Todoist.
+Todoist's own list (`?` in its web app) and its behaviour were
+observed afterwards (`TODOIST-REFERENCE.md`, Keyboard shortcuts).
+`q`, `Ctrl K`, Up or `k`, Down or `j`, `e`, `t`, Enter and `?` all
+match. Three differences were found.
+
+**Decision:**
+- Moving between rows wraps at the ends, as in Todoist: Down or `j`
+  on the last row takes the first, Up or `k` on the first takes the
+  last. Todoist passes through its "Add task" button below the
+  list; Nudge has no such row, so it goes straight round.
+- `t` keeps focusing the date menu's first choice. Todoist's `t`
+  focuses its "Type a date" box; Nudge's quick date menu has no
+  typed-date box (its date field is a native date input), so the
+  first choice stays the nearest match.
+- `/` stays as a second key for search. Todoist has no global `/`,
+  but nothing else in Nudge uses it, and it is the common web key
+  for search.
+- Todoist's other keys (undo, `G` then a letter, priority, select
+  and so on) are still not added; they wait for a use.
+
+**Alternatives considered:** Keeping the stop at the ends (the
+choice in #43, made before Todoist was observed).
+
+**Consequences:** The arrows test in `ShortcutsTests` now checks
+the wrap both ways, with `j`/`k` and the arrows.
