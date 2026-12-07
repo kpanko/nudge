@@ -1,0 +1,356 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+
+@* A project page's head, in its live list (ProjectLive): the name,
+   the parent, the projects in it, and a "Project options" menu with
+   Edit and Delete, as Todoist's project page has. Edit opens a dialog
+   with the name and the parent project (which is how a project moves,
+   as in Todoist); Delete asks first, naming the projects under it
+   that go too. Unlike Todoist's, a deletion can be undone. The
+   dialogs are modal (see ProjectHead.razor.js); the menu is one of
+   menus.js's. *@
+<div class="page-head">
+    <h1>@Name</h1>
+    <div class="options">
+        <button type="button"
+                class="menu-button"
+                data-menu
+                aria-expanded="false"
+                aria-controls="project-options"
+                aria-label="Project options"
+                title="Project options"
+                @ref="_options">
+            &hellip;
+        </button>
+        <div class="menu" id="project-options" data-menu-panel>
+            <button type="button"
+                    disabled="@(!Usable)"
+                    @onclick="OpenEditAsync">
+                Edit
+            </button>
+            <button type="button"
+                    class="danger-text"
+                    disabled="@(!Usable)"
+                    @onclick="OpenDeleteAsync">
+                Delete
+            </button>
+        </div>
+    </div>
+</div>
+@if (Parent is { } parent)
+{
+    <p>In <a href="@($"/projects/{parent.Id}")">@parent.Name</a></p>
+}
+
+@if (Children.Count > 0)
+{
+    <h2>Projects in it</h2>
+    <ul class="projects">
+        @foreach (var child in Children)
+        {
+            <li @key="child.Id">
+                <a href="@($"/projects/{child.Id}")">@child.Name</a>
+            </li>
+        }
+    </ul>
+}
+
+<dialog class="project-dialog"
+        aria-labelledby="edit-project-title"
+        @ref="_editDialog">
+    <form @onsubmit="SaveAsync">
+        <h2 id="edit-project-title">Edit</h2>
+        <label>
+            Name
+            <input type="text"
+                   @bind="_name"
+                   required
+                   autocomplete="off" />
+        </label>
+        <label>
+            Parent project
+            <select @bind="_parentValue">
+                <option value="">No parent</option>
+                @foreach (var line in Choices())
+                {
+                    <option value="@line.Project.Id">
+                        @Indented(line)
+                    </option>
+                }
+            </select>
+        </label>
+        @if (_editError is not null)
+        {
+            <p class="error" role="alert">@_editError</p>
+        }
+        <div class="dialog-buttons">
+            <button type="button" @onclick="CancelEditAsync">Cancel</button>
+            <button type="submit">Save</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="project-dialog"
+        aria-labelledby="delete-project-title"
+        @ref="_deleteDialog">
+    <form @onsubmit="DeleteAsync">
+        <h2 id="delete-project-title">Delete project?</h2>
+        <p>
+            The project <strong>@Name</strong> and all its items will
+            be deleted.
+        </p>
+        @{ var under = Under(); }
+        @if (under.Count > 0)
+        {
+            <p>So will the projects in it, with their items:</p>
+            <ul class="doomed">
+                @foreach (var line in under)
+                {
+                    <li @key="line.Project.Id">@line.Project.Name</li>
+                }
+            </ul>
+        }
+        <p>You can undo this afterwards.</p>
+        @if (_deleteError is not null)
+        {
+            <p class="error" role="alert">@_deleteError</p>
+        }
+        <div class="dialog-buttons">
+            <button type="button" @onclick="CancelDeleteAsync">Cancel</button>
+            <button type="submit" class="danger">Delete</button>
+        </div>
+    </form>
+</dialog>
+
+@code {
+    private ElementReference _options;
+    private ElementReference _editDialog;
+    private ElementReference _deleteDialog;
+
+    private string _name = "";
+    private string _parentValue = "";
+    private string? _editError;
+    private string _editKey = WebWrites.NewKey();
+
+    private string? _deleteError;
+    private string _deleteKey = WebWrites.NewKey();
+
+    [Parameter, EditorRequired]
+    public Guid ProjectId { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    [Parameter]
+    public ProjectLink? Parent { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<ProjectLink> Children { get; set; } = [];
+
+    /// <summary>Every project as a tree, once the list has read it;
+    /// until then the menu waits.</summary>
+    [Parameter]
+    public IReadOnlyList<ProjectLine>? Tree { get; set; }
+
+    [Parameter]
+    public bool Ready { get; set; }
+
+    /// <summary>The edit, given its key; null if it was not sent.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public Func<string, ProjectEdit, Task<WebWriteResult?>> Save
+    {
+        get;
+        set;
+    } = default!;
+
+    /// <summary>The deletion, given its key; null if it was not sent.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public Func<string, Task<WebWriteResult?>> Delete
+    {
+        get;
+        set;
+    } = default!;
+
+    /// <summary>Told once the project is deleted and its dialog
+    /// closed, with the change.</summary>
+    [Parameter, EditorRequired]
+    public Func<long?, Task> Deleted { get; set; } = default!;
+
+    private bool Usable => Ready && Tree is not null;
+
+    /// <summary>This project's place in the tree, and how many lines
+    /// after it are under it.</summary>
+    private (int Index, int Count) Branch()
+    {
+        var tree = Tree ?? [];
+        var index = -1;
+        for (var i = 0; i < tree.Count && index < 0; i++)
+        {
+            if (tree[i].Project.Id == ProjectId)
+            {
+                index = i;
+            }
+        }
+
+        if (index < 0)
+        {
+            return (-1, 0);
+        }
+
+        var depth = tree[index].Depth;
+        var count = tree
+            .Skip(index + 1)
+            .TakeWhile(line => line.Depth > depth)
+            .Count();
+        return (index, count);
+    }
+
+    /// <summary>The projects under this one, at any depth, in tree
+    /// order.</summary>
+    private IReadOnlyList<ProjectLine> Under()
+    {
+        var (index, count) = Branch();
+        return index < 0
+            ? []
+            : (Tree ?? []).Skip(index + 1).Take(count).ToList();
+    }
+
+    /// <summary>The projects this one can be moved under: all but
+    /// itself and those under it, which the core refuses.</summary>
+    private IReadOnlyList<ProjectLine> Choices()
+    {
+        var (index, count) = Branch();
+        var tree = Tree ?? [];
+        return index < 0
+            ? tree
+            : tree
+                .Where((_, i) => i < index || i > index + count)
+                .ToList();
+    }
+
+    /// <summary>A choice indented by its depth, as the Projects page
+    /// indents them.</summary>
+    private static string Indented(ProjectLine line)
+    {
+        return new string(' ', line.Depth * 4) + line.Project.Name;
+    }
+
+    private string CurrentParent()
+    {
+        return Parent?.Id.ToString() ?? "";
+    }
+
+    private async Task OpenEditAsync()
+    {
+        if (!Usable)
+        {
+            return;
+        }
+
+        _name = Name;
+        _parentValue = CurrentParent();
+        _editError = null;
+        _editKey = WebWrites.NewKey();
+        await ShowAsync(_editDialog);
+    }
+
+    private async Task OpenDeleteAsync()
+    {
+        if (!Usable)
+        {
+            return;
+        }
+
+        _deleteError = null;
+        _deleteKey = WebWrites.NewKey();
+        await ShowAsync(_deleteDialog);
+    }
+
+    private Task CancelEditAsync()
+    {
+        return CloseAsync(_editDialog);
+    }
+
+    private Task CancelDeleteAsync()
+    {
+        return CloseAsync(_deleteDialog);
+    }
+
+    /// <summary>Sends what was changed, and only that; with nothing
+    /// changed, the dialog just closes.</summary>
+    private async Task SaveAsync()
+    {
+        var name = _name.Trim();
+        var rename = name != Name;
+        var move = _parentValue != CurrentParent();
+        if (!rename && !move)
+        {
+            await CloseAsync(_editDialog);
+            return;
+        }
+
+        Guid? parentId = Guid.TryParse(_parentValue, out var id) ? id : null;
+        var result = await Save(
+            _editKey,
+            new ProjectEdit(rename ? name : null, move, parentId));
+        if (result is null)
+        {
+            return;
+        }
+
+        _editError = result.Error;
+        if (result.Error is null || result.ChangeId is not null)
+        {
+            _editKey = WebWrites.NewKey();
+        }
+
+        if (result.Error is null)
+        {
+            await CloseAsync(_editDialog);
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        var result = await Delete(_deleteKey);
+        if (result is null)
+        {
+            return;
+        }
+
+        _deleteError = result.Error;
+        if (result.Error is null || result.ChangeId is not null)
+        {
+            _deleteKey = WebWrites.NewKey();
+            await CloseAsync(_deleteDialog);
+            await Deleted(result.ChangeId);
+        }
+    }
+
+    /// <summary>Opens a dialog; closing it gives the focus back to
+    /// the options button, since the menu it was opened from has
+    /// closed.</summary>
+    private async Task ShowAsync(ElementReference dialog)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("nudgeModal.show", dialog, _options);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    private async Task CloseAsync(ElementReference dialog)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("nudgeModal.close", dialog);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}

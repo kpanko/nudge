@@ -201,6 +201,201 @@ public sealed class ProjectPageTests
                 db => db.Completions.CountAsync(c => c.ItemId == ferns.Id)));
     }
 
+    private static ILocator Options(IPage page)
+    {
+        return page.GetByRole(
+            AriaRole.Button,
+            new PageGetByRoleOptions { Name = "Project options" });
+    }
+
+    private static async Task ChooseAsync(
+        IPage page,
+        string option)
+    {
+        await Options(page).ClickAsync();
+        await page.Locator("#project-options")
+            .GetByRole(
+                AriaRole.Button,
+                new LocatorGetByRoleOptions { Name = option, Exact = true })
+            .ClickAsync();
+    }
+
+    // As Todoist's project page: Edit, in the "Project options" menu,
+    // opens a dialog with the name and the parent project. Each save
+    // shows in place, with the Undo bar, and the tab's title follows
+    // the name.
+    [PlaywrightFact]
+    public async Task RenameAndMove_ShowInPlace_AndUndo()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var home = new Project("Home repairs");
+        var garden = new Project("Garden");
+        var shed = new Project("Fix the shed", home);
+        var roof = new Item("Patch the shed roof")
+        {
+            State = ItemState.NextAction,
+            Project = shed,
+        };
+        await SeedAsync(host, [home, garden, shed], roof);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(
+            browser,
+            host,
+            $"/projects/{shed.Id}");
+        await using var _ = context;
+        var heading = page.Locator("main h1");
+        var notice = page.Locator(".notice");
+        var dialog = page.Locator("dialog.project-dialog[open]");
+        var menu = page.Locator("#project-options");
+
+        // The menu closes on Escape, back on its button.
+        await Options(page).ClickAsync();
+        await Expect(menu).ToBeVisibleAsync();
+        await menu.GetByRole(AriaRole.Button, new() { Name = "Edit" })
+            .FocusAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(menu).Not.ToBeVisibleAsync();
+        await Expect(Options(page)).ToBeFocusedAsync();
+
+        await ChooseAsync(page, "Edit");
+        await Expect(dialog).ToBeVisibleAsync();
+        await Expect(menu).Not.ToBeVisibleAsync();
+        await Expect(dialog.GetByLabel("Name"))
+            .ToHaveValueAsync("Fix the shed");
+        await Expect(dialog.GetByLabel("Parent project"))
+            .ToHaveValueAsync(home.Id.ToString());
+        await dialog.GetByLabel("Name").FillAsync("Mend the shed");
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Save" })
+            .ClickAsync();
+
+        await Expect(dialog).ToHaveCountAsync(0);
+        await Expect(heading).ToHaveTextAsync("Mend the shed");
+        await Expect(page).ToHaveTitleAsync("Mend the shed - Nudge");
+        await Expect(notice).ToContainTextAsync(
+            "Renamed the project 'Fix the shed' to 'Mend the shed'.");
+        await Expect(Options(page)).ToBeFocusedAsync();
+
+        var undo = Button(notice, "Undo");
+        await Expect(undo).ToBeEnabledAsync();
+        await undo.ClickAsync();
+        await Expect(heading).ToHaveTextAsync("Fix the shed");
+        await Expect(page).ToHaveTitleAsync("Fix the shed - Nudge");
+
+        // Moving is choosing another parent, as in Todoist.
+        await Expect(Options(page)).ToBeEnabledAsync();
+        await ChooseAsync(page, "Edit");
+        await dialog.GetByLabel("Parent project")
+            .SelectOptionAsync(garden.Id.ToString());
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Save" })
+            .ClickAsync();
+        await Expect(notice).ToContainTextAsync(
+            "Moved the project 'Fix the shed' into 'Garden'.");
+        await Expect(page.Locator("main > p > a")).ToHaveTextAsync("Garden");
+
+        // Cancel sends nothing.
+        var changes = await ReadAsync(host, db => db.Changes.CountAsync());
+        await ChooseAsync(page, "Edit");
+        await dialog.GetByLabel("Name").FillAsync("Not this");
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Cancel" })
+            .ClickAsync();
+        await Expect(dialog).ToHaveCountAsync(0);
+        await Expect(heading).ToHaveTextAsync("Fix the shed");
+        Assert.Equal(
+            changes,
+            await ReadAsync(host, db => db.Changes.CountAsync()));
+
+        var saved = await ReadAsync(
+            host,
+            db => db.Projects.AsNoTracking()
+                .Include(p => p.Parent)
+                .SingleAsync(p => p.Id == shed.Id));
+        Assert.Equal("Fix the shed", saved.Name);
+        Assert.Equal(garden.Id, saved.Parent!.Id);
+        Assert.True(await page.EvaluateAsync<bool>(Marked), "a page loaded");
+    }
+
+    // Delete asks first, naming the projects under it that go too, as
+    // Todoist does; unlike Todoist, the deletion can be undone. The
+    // page goes with the project, to its parent's, whose notice offers
+    // the Undo.
+    [PlaywrightFact]
+    public async Task Delete_GoesToTheParent_AndUndoBringsItBack()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var home = new Project("Home repairs");
+        var shed = new Project("Fix the shed", home);
+        var roof = new Project("Patch the roof", shed);
+        var felt = new Item("Buy felt")
+        {
+            State = ItemState.NextAction,
+            Project = roof,
+        };
+        await SeedAsync(host, [home, shed, roof], felt);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(
+            browser,
+            host,
+            $"/projects/{shed.Id}");
+        await using var _ = context;
+        var dialog = page.Locator("dialog.project-dialog[open]");
+
+        await ChooseAsync(page, "Delete");
+        await Expect(dialog.Locator("h2")).ToHaveTextAsync("Delete project?");
+        await Expect(dialog.Locator("ul.doomed li"))
+            .ToHaveTextAsync(["Patch the roof"]);
+        await Expect(dialog).ToContainTextAsync("You can undo this");
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Cancel" })
+            .ClickAsync();
+        await Expect(dialog).ToHaveCountAsync(0);
+
+        await ChooseAsync(page, "Delete");
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Delete" })
+            .ClickAsync();
+
+        await Expect(page).ToHaveURLAsync(
+            new Regex($"/projects/{home.Id}\\?change=\\d+$"));
+        await Expect(page.Locator("main h1")).ToHaveTextAsync("Home repairs");
+        var notice = page.Locator(".notice");
+        await Expect(notice)
+            .ToContainTextAsync("Deleted the project 'Fix the shed'.");
+        await Expect(page.Locator("main ul.projects")).ToHaveCountAsync(0);
+        Assert.Equal(
+            0,
+            await ReadAsync(
+                host,
+                db => db.Projects.CountAsync(
+                    p => p.Id == shed.Id || p.Id == roof.Id)));
+
+        await Button(notice, "Undo").ClickAsync();
+        await Expect(page.Locator("main ul.projects a"))
+            .ToHaveTextAsync(["Fix the shed"]);
+        Assert.Equal(
+            2,
+            await ReadAsync(
+                host,
+                db => db.Projects.CountAsync(
+                    p => p.Id == shed.Id || p.Id == roof.Id)));
+        Assert.Equal(
+            1,
+            await ReadAsync(host, db => db.Items.CountAsync(i => i.Id == felt.Id)));
+
+        // A project at the top goes to the Projects page.
+        await BrowserHost.WaitUntilLiveAsync(page);
+        await ChooseAsync(page, "Delete");
+        await Expect(dialog.Locator("ul.doomed li"))
+            .ToHaveTextAsync(["Fix the shed", "Patch the roof"]);
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Delete" })
+            .ClickAsync();
+        await Expect(page).ToHaveURLAsync(new Regex("/projects\\?change=\\d+$"));
+        await Expect(page.Locator("main h1")).ToHaveTextAsync("Projects");
+        await Expect(page.Locator(".notice"))
+            .ToContainTextAsync("Deleted the project 'Home repairs'.");
+    }
+
     // From a project's page to a project in it, Blazor keeps the page
     // (enhanced navigation): the list must be the new project's.
     [PlaywrightFact]

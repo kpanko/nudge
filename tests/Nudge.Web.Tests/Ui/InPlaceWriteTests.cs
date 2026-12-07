@@ -424,6 +424,169 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
             "/api/contexts");
     }
 
+    private async Task<Guid> ProjectAsync(
+        string name,
+        Guid? parentId = null)
+    {
+        var (status, body) = await _host.ApiAsync(
+            "POST",
+            "/api/projects",
+            System.Text.Json.JsonSerializer.Serialize(new { name, parentId }));
+        Assert.Equal(HttpStatusCode.Created, status);
+        return Guid.Parse(body!["data"]!["id"]!.GetValue<string>());
+    }
+
+    /// <summary>The project as the API shows it; null if it is not
+    /// there (or deleted).</summary>
+    private async Task<JsonNode?> ProjectJsonAsync(Guid id)
+    {
+        var (status, body) = await _host.ApiAsync("GET", $"/api/projects/{id}");
+        return status == HttpStatusCode.NotFound ? null : body;
+    }
+
+    private static Guid? ParentOf(JsonNode project)
+    {
+        return project["parentId"]?.GetValue<Guid>();
+    }
+
+    // The project page's Edit dialog sends only what was changed.
+    [Fact]
+    public async Task EditProject_Renames_AndUndoTakesTheNameBack()
+    {
+        var home = await ProjectAsync("Home");
+        var shed = await ProjectAsync("Fix the shed", home);
+
+        var result = await InCircuitAsync(
+            writes => writes.EditProjectAsync(
+                WebWrites.NewKey(),
+                shed,
+                new ProjectEdit("  Mend the shed ", false, null)));
+
+        var change = AssertWebChange(
+            result,
+            "Renamed the project 'Fix the shed' to 'Mend the shed'",
+            "PATCH",
+            $"/api/projects/{shed}");
+        var edited = (await ProjectJsonAsync(shed))!;
+        Assert.Equal("Mend the shed", edited["name"]!.GetValue<string>());
+        Assert.Equal(home, ParentOf(edited));
+
+        await UndoAsync(
+            change,
+            "Renamed the project 'Fix the shed' to 'Mend the shed'");
+        Assert.Equal(
+            "Fix the shed",
+            (await ProjectJsonAsync(shed))!["name"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task EditProject_Moves_UnderAnotherOrToTheTop()
+    {
+        var home = await ProjectAsync("Home");
+        var garden = await ProjectAsync("Garden");
+        var shed = await ProjectAsync("Fix the shed", home);
+
+        var moved = await InCircuitAsync(
+            writes => writes.EditProjectAsync(
+                WebWrites.NewKey(),
+                shed,
+                new ProjectEdit(null, true, garden)));
+        var change = AssertWebChange(
+            moved,
+            "Moved the project 'Fix the shed' into 'Garden'",
+            "PATCH",
+            $"/api/projects/{shed}");
+        Assert.Equal(garden, ParentOf((await ProjectJsonAsync(shed))!));
+
+        await UndoAsync(
+            change,
+            "Moved the project 'Fix the shed' into 'Garden'");
+        Assert.Equal(home, ParentOf((await ProjectJsonAsync(shed))!));
+
+        var both = await InCircuitAsync(
+            writes => writes.EditProjectAsync(
+                WebWrites.NewKey(),
+                shed,
+                new ProjectEdit("Shed", true, null)));
+        AssertWebChange(
+            both,
+            "Renamed the project 'Fix the shed' to 'Shed' and moved it"
+            + " to the top level",
+            "PATCH",
+            $"/api/projects/{shed}");
+        Assert.Null(ParentOf((await ProjectJsonAsync(shed))!));
+    }
+
+    [Fact]
+    public async Task EditProject_UnderItsOwnProjectOrNameless_IsRefused()
+    {
+        var home = await ProjectAsync("Home");
+        var shed = await ProjectAsync("Fix the shed", home);
+        var changes = _host.Count("Changes");
+
+        var loop = await InCircuitAsync(
+            writes => writes.EditProjectAsync(
+                WebWrites.NewKey(),
+                home,
+                new ProjectEdit(null, true, shed)));
+        var nameless = await InCircuitAsync(
+            writes => writes.EditProjectAsync(
+                WebWrites.NewKey(),
+                home,
+                new ProjectEdit(" ", false, null)));
+
+        Assert.Equal("A project cannot be moved under itself.", loop.Error);
+        Assert.StartsWith("Name:", nameless.Error, StringComparison.Ordinal);
+        Assert.Equal(changes, _host.Count("Changes"));
+        Assert.Null(ParentOf((await ProjectJsonAsync(home))!));
+    }
+
+    // Everything under the project goes with it, as one change that
+    // one undo brings back.
+    [Fact]
+    public async Task DeleteProject_TakesWhatIsUnderIt_AndUndoBringsItBack()
+    {
+        var home = await ProjectAsync("Home");
+        var shed = await ProjectAsync("Fix the shed", home);
+        var roof = await _host.CreateItemAsync(
+            $$"""{"title":"Patch the roof","projectId":"{{shed}}"}""");
+        var gutters = await _host.CreateItemAsync(
+            $$"""{"title":"Clear the gutters","projectId":"{{home}}"}""");
+
+        var result = await InCircuitAsync(
+            writes => writes.DeleteProjectAsync(WebWrites.NewKey(), home));
+
+        var change = AssertWebChange(
+            result,
+            "Deleted the project 'Home'",
+            "DELETE",
+            $"/api/projects/{home}");
+        Assert.Null(await ProjectJsonAsync(home));
+        Assert.Null(await ProjectJsonAsync(shed));
+        Assert.Null(await _host.ItemJsonAsync(roof));
+        Assert.Null(await _host.ItemJsonAsync(gutters));
+
+        await UndoAsync(change, "Deleted the project 'Home'");
+        Assert.Equal(home, ParentOf((await ProjectJsonAsync(shed))!));
+        Assert.NotNull(await _host.ItemJsonAsync(roof));
+        Assert.NotNull(await _host.ItemJsonAsync(gutters));
+    }
+
+    [Fact]
+    public async Task DeleteProject_ThatIsGone_IsRefused()
+    {
+        var home = await ProjectAsync("Home");
+        await _host.ApiAsync("DELETE", $"/api/projects/{home}");
+        var changes = _host.Count("Changes");
+
+        var result = await InCircuitAsync(
+            writes => writes.DeleteProjectAsync(WebWrites.NewKey(), home));
+
+        Assert.NotNull(result.Error);
+        Assert.Null(result.ChangeId);
+        Assert.Equal(changes, _host.Count("Changes"));
+    }
+
     // An undo is named by what it took back, and taking the undo back
     // is a redo, not an undo of an undo.
     [Fact]

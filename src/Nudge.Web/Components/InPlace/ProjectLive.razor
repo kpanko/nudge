@@ -1,12 +1,27 @@
 @inherits InPlaceView
+@using Microsoft.JSInterop
 @inject TimeProvider Clock
 @inject OwnerTimeZone Zone
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 @* A project's open items by list, updating in place: complete, move
    the due date and open an item in the dialog without a page load,
    each with the Undo bar, and a capture at the end that files a new
    item into the project, as Todoist's "Add task" at the end of a
-   project. Every row is in this project, so none names it. *@
+   project. Every row is in this project, so none names it. Its head
+   too (ProjectHead), so that a rename, a move or an Undo of either
+   shows at once. *@
+<ProjectHead ProjectId="ProjectId"
+             Name="@HeadName"
+             Parent="HeadParent"
+             Children="HeadChildren"
+             Tree="_tree"
+             Ready="Ready"
+             Save="SaveProjectAsync"
+             Delete="DeleteProjectAsync"
+             Deleted="LeaveAsync" />
+
 @foreach (var group in _items.GroupBy(i => i.State).OrderBy(g => g.Key))
 {
     <section class="group" @key="group.Key">
@@ -52,7 +67,7 @@ else if (Loaded && !_items.Any(i => i.State == ItemState.NextAction))
     }
 </form>
 
-<ItemDialog Items="Shown()" Name="@Name" Changed="ShowChangeAsync" />
+<ItemDialog Items="Shown()" Name="@HeadName" Changed="ShowChangeAsync" />
 
 <UndoBar Change="Notice" Ready="Ready" Undo="UndoAsync" />
 
@@ -63,6 +78,16 @@ else if (Loaded && !_items.Any(i => i.State == ItemState.NextAction))
 
 @code {
     private IReadOnlyList<Item> _items = [];
+
+    /// <summary>Every project as a tree, and this one's line in it;
+    /// null until read, and this one's null once it is deleted.
+    /// </summary>
+    private IReadOnlyList<ProjectLine>? _tree;
+    private ProjectLine? _self;
+
+    /// <summary>The tab's title as last set; the static page set the
+    /// first.</summary>
+    private string? _tabTitle;
     private string _title = "";
 
     /// <summary>The opening words the owner said are not a date, as
@@ -74,13 +99,114 @@ else if (Loaded && !_items.Any(i => i.State == ItemState.NextAction))
     [Parameter, EditorRequired]
     public Guid ProjectId { get; set; }
 
-    /// <summary>The project's name, for the dialog.</summary>
+    /// <summary>The project's name as the page was sent, shown until
+    /// the list has read it.</summary>
     [Parameter, EditorRequired]
     public string Name { get; set; } = "";
+
+    /// <summary>The parent as the page was sent, likewise.</summary>
+    [Parameter]
+    public ProjectLink? Parent { get; set; }
+
+    /// <summary>The projects in it as the page was sent, likewise.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<ProjectLink> Children { get; set; } = [];
+
+    private string HeadName => _self?.Project.Name ?? Name;
+
+    private ProjectLink? HeadParent => _self is { } self
+        ? self.Project.Parent is { } parent
+            ? new ProjectLink(parent.Id, parent.Name)
+            : null
+        : Parent;
+
+    private IReadOnlyList<ProjectLink> HeadChildren => _self is not null
+        ? _tree!
+            .Where(line => line.Project.Parent?.Id == ProjectId)
+            .Select(line => new ProjectLink(line.Project.Id, line.Project.Name))
+            .ToList()
+        : Children;
 
     protected override async Task LoadAsync(UiQueries queries)
     {
         _items = await queries.ProjectItemsAsync(ProjectId);
+        _tree = await queries.ProjectTreeAsync();
+        _self = _tree.SingleOrDefault(line => line.Project.Id == ProjectId);
+    }
+
+    private bool _started;
+
+    /// <summary>
+    /// Reads again when the page brings its parameters again, after
+    /// the first time: an enhanced navigation to this same project's
+    /// page keeps the list, as after the notice's Undo, a posted form,
+    /// which may have brought back a project in it.
+    /// </summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_started)
+        {
+            _started = true;
+            return;
+        }
+
+        await ShowChangeAsync(null);
+    }
+
+    /// <summary>Keeps the tab's title in step with the name, as the
+    /// item page's does (see ItemLive.razor.js).</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!RendererInfo.IsInteractive)
+        {
+            return;
+        }
+
+        var title = $"{HeadName} - Nudge";
+        _tabTitle ??= $"{Name} - Nudge";
+        if (title == _tabTitle)
+        {
+            return;
+        }
+
+        _tabTitle = title;
+        try
+        {
+            await JS.InvokeVoidAsync("nudgeTitle.set", title);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    private Task<WebWriteResult?> SaveProjectAsync(
+        string key,
+        ProjectEdit edit)
+    {
+        return WriteAsync(() => Writes.EditProjectAsync(key, ProjectId, edit));
+    }
+
+    /// <summary>Where to go once the project is deleted: its parent,
+    /// as it was, or the Projects page.</summary>
+    private string? _after;
+
+    private Task<WebWriteResult?> DeleteProjectAsync(string key)
+    {
+        _after = _self?.Project.Parent is { } parent
+            ? $"/projects/{parent.Id}"
+            : "/projects";
+        return WriteAsync(() => Writes.DeleteProjectAsync(key, ProjectId));
+    }
+
+    /// <summary>The page has gone with the project: on to the parent's
+    /// page, or the Projects page, whose notice offers the Undo.
+    /// </summary>
+    private Task LeaveAsync(long? change)
+    {
+        Navigation.NavigateTo(
+            WebWrites.Target(_after ?? "/projects", change));
+        return Task.CompletedTask;
     }
 
     /// <summary>The rows in order, for the dialog's arrows.</summary>

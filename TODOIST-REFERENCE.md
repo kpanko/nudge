@@ -93,6 +93,19 @@ defer, Organize) have no Todoist twin and are decided on their merits.
 - "Add task" at the end of the list opens an inline editor that adds
   to this project; "Add section" below it.
 
+## Project options (observed 2026-12-07)
+
+- The project page's "Project options" menu has Edit, Add to
+  favorites, Add section, Copy link, Archive and Delete, among
+  others.
+- Edit opens a modal dialog, "Edit": Name (with a 120 character
+  counter), Description, Parent project (a combobox; this is how a
+  project is nested or moved), Access and Layout; Cancel and Save.
+- Delete asks "Delete project?": the project and all its tasks will
+  be permanently deleted, and this cannot be undone. It names the
+  project and lists the sub-projects deleted with it. Cancel and
+  Delete.
+
 ## Not observed
 
 Completing, undoing and moving tasks were not tried, to leave the
