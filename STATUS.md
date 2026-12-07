@@ -9,24 +9,8 @@
   and batch 3 (items 8, 9, 10) was split into six M3.5 tasks
   (DECISIONS.md 2026-12-07). Todoist's search and shortcuts were not
   observed; each PR checks its part first.
-  - Tasks 1 to 3 are done (PRs #37, #38, #39); see "Recently
+  - Tasks 1 to 4 are done (PRs #37, #38, #39, #40); see "Recently
     Completed".
-  - Task 4, rename, move and delete a project from its page: PR #40
-    is open, not merged. https://github.com/kpanko/nudge/pull/40
-    Branch `project-edit-delete`, head c1f8a9a. A "Project options"
-    menu on the project page with Edit (Name and Parent project,
-    sending only what changed) and Delete (lists the sub-projects,
-    says it can be undone, then goes to the parent or Projects with
-    the Undo notice). The header (`ProjectHead.razor`) is now inside
-    the live list and re-read after each write and Undo. Todoist's
-    dialogs were observed on 2026-12-07 (cancelled, nothing
-    changed); decisions in DECISIONS.md, 2026-12-07, and
-    `TODOIST-REFERENCE.md`, "Project options". Locally Core 102,
-    Web 1223, browser 86 passed. An independent review found
-    nothing serious; three minor points are listed in the PR as
-    left as is. CodeRabbit requested once on 2026-12-07.
-    To finish: check CI and CodeRabbit's comments, then merge with
-    a merge commit.
   - Tasks 5 (search) and 6 (keyboard shortcuts) are not started.
     Todoist's search and shortcuts were not observed yet.
 - Working mode from 2026-12-05: the owner no longer reviews PRs or
@@ -275,6 +259,25 @@ pending migrations to the production database at `/data/nudge.db`.
      account, and check that another account is refused.
 
 ## Recently Completed
+- Rename, move and delete a project from its page (#28 item 9),
+  PR #40, merged on 2026-12-07 with a merge commit (16a9a9c) after
+  CI passed; CodeRabbit was rate-limited and did not review (noted
+  on the PR). Deployed (`/healthz` answered 0.1.158, commit
+  16a9a9c); not tried on the deployed app.
+  https://github.com/kpanko/nudge/pull/40
+  A "Project options" menu on the project page with Edit (Name and
+  Parent project, sending only what changed) and Delete (lists the
+  sub-projects, says it can be undone, then goes to the parent or
+  Projects with the Undo notice). The header (`ProjectHead.razor`)
+  is inside the live list and re-read after each write and Undo.
+  Todoist's dialogs were observed on 2026-12-07 (cancelled, nothing
+  changed); decisions in DECISIONS.md, 2026-12-07, and
+  `TODOIST-REFERENCE.md`, "Project options". Locally Core 102,
+  Web 1223, browser 86 passed. An independent review found nothing
+  serious. Left as is (listed in the PR): after a delete elsewhere
+  the header keeps the loaded name and the menu stays enabled (the
+  server refuses); a parameter-driven re-read can briefly show an
+  older state; no test pins that a no-change Save writes nothing.
 - Project pages in place (#28 item 9), PR #39, merged on
   2026-12-07 with a merge commit (011f75a) after CI passed and
   CodeRabbit had no actionable comments; deployed (`/healthz`
@@ -610,9 +613,8 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-00. UX polish (#28): merge PR #40 (project rename, move and
-   delete) once CI passes and CodeRabbit's comments are answered;
-   then task 5, search items by title and notes from the
+00. UX polish (#28): task 5, search items by title and notes from
+   the
    navigation (MILESTONES.md M3.5), checking Todoist's search
    first. Still untried: the item dialog, the counts, the new
    navigation and the project pages on the deployed app and on a
