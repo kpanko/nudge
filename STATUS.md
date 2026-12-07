@@ -12,6 +12,15 @@ acceptance after daily use (M2 on hold)
   2026-12-07 "Todoist importer design". Running the imports on the
   deployed app is the owner's step (Todoist token, uploading the
   zip); the commands do a dry run unless given `--apply`.
+  - #45: PR #49 open (head 814b572), the `TodoistRecurrence`
+    translator; nothing calls it yet. Locally Core 228 and Web 1250
+    passed (browser tests not run). All 41 distinct repeating due
+    strings in the owner's export translate (checked locally, never
+    committed). An independent review's findings are fixed;
+    CodeRabbit was requested on 2026-12-07. CI had not started when
+    the PR was opened (closing and reopening started it on #43).
+    Merge with a merge commit once CI passes; then #46 starts from
+    main. https://github.com/kpanko/nudge/pull/49
 - UX polish from issue #28: done; #28 closed on 2026-12-07 with a
   summary comment. Fuller Organize (item 4) was dropped as covered;
   batch 3 became six M3.5 tasks (DECISIONS.md 2026-12-07), all
