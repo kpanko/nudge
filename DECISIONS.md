@@ -2817,3 +2817,86 @@ deleted rows holding the ids).
 import; past completions from the export; completions since the
 export. Running the imports against the deployed app is the
 owner's step (token, upload).
+
+## 2026-12-07 State import details (#46)
+
+**Context:** Building the state import settled points the design
+left open, and an independent review found that Todoist's
+single-task endpoint only answers for open tasks.
+
+**Decision:**
+- What became of a task gone from Todoist is asked before the
+  import's transaction opens: its completions in the past 366 days
+  (windows of at most 90 days, the most the API allows per request),
+  then a lookup of each task not found there. Neither open nor
+  completed in that time counts as deleted. If some of the
+  completions cannot be read, a gone task already found completed
+  keeps that fate (Todoist said so); every other gone task is
+  "unknown" and left as it is.
+- A repeating item's occurrence is placed on the rule's own day on
+  or before Todoist's due date: an occurrence postponed in Todoist
+  (every Monday, due Wednesday) keeps its place in the series, and
+  completing it in Nudge goes on to the next Monday, as in Todoist.
+  The same happens when a re-run brings in a due date Todoist moved
+  on.
+- A rule with no occurrence left on the due date (an `until` date
+  already past) is not imported; the item keeps its due date and the
+  Todoist wording in its notes, as for a string Nudge cannot read.
+- A Nudge project with the same name and parent as a Todoist project
+  (case ignored) is taken over rather than doubled, and keeps its
+  Nudge name; so is a context with a label's name. Labels in
+  Todoist's label list are linked by their id, so a label renamed
+  there renames its context (unless another context has the new
+  name; a change of case alone is ignored); a label seen only on
+  tasks (shared by someone else) is linked by its name, unless it is
+  a label linked before that has left Todoist's list but is still on
+  tasks, which keeps its link. Labels linked before are handled
+  first, so a rename happens before a new label of the old name
+  looks for a context.
+- `--waiting-for` and `--someday` must be given the same way on every
+  run: an item no longer named moves back to Next actions unless it
+  was moved by hand. A label they name moves a task in Todoist's
+  inbox too.
+- A field that could not be written (a project move that would make
+  a loop, a due date Todoist dropped from an item still repeating
+  here) is not recorded as imported, so the difference is reported
+  again on the next run.
+
+**Alternatives considered:** Treating a 404 for a single task as
+deleted (it would delete tasks that were completed); asking for the
+fates inside the transaction (it would hold SQLite's write lock while
+Todoist answers).
+
+**Consequences:** A task completed more than 366 days before a
+re-run is taken as deleted. After a context is deleted in Nudge, the
+next run writes one change that touches only the import's own links.
+
+## 2026-12-07 State import: answers to CodeRabbit's review (#46)
+
+**Context:** CodeRabbit's review of PR #50 raised 14 points; 13 were
+fixed (above, and below). This records the ones that set behaviour.
+
+**Decision:**
+- A due date cleared in Nudge wins over a repeat rule Todoist added:
+  a repeating item must have a due date, so the rule is not added,
+  and it is reported on every run until one side changes. The same
+  for a reminder relative to the due date, on an item with no due
+  date here.
+- A defer date is recorded when an item is made, but never brought
+  in from Todoist (it has no such field). If it differs later, the
+  item counts as changed here, and a task gone from Todoist does not
+  complete or delete it.
+- A gone task's fate is used only if its link still points to the
+  item it pointed to when Todoist was asked.
+- Not changed: when Todoist moves the due date of an interval rule
+  ("every 2 days"), the series now runs from the new date. CodeRabbit
+  asked to keep the old phase, but Todoist's help on recurring dates
+  says the next recurrence is calculated from the rescheduled date.
+  Rules naming a day ("every Monday") still keep their place.
+
+**Alternatives considered:** Taking the old series phase for moved
+interval rules (Nudge would then disagree with Todoist on the next
+date).
+
+**Consequences:** Imports made before this change were never run on
+real data, so labels need no move from name links to id links.
