@@ -83,6 +83,7 @@ Today's rows (complete, move, undo in place) are in
 | `QuickAddTests` | quick add from other views, refusals, double clicks |
 | `VisibleUndoTests` | the Undo bar stays in sight |
 | `NavCountTests` | the navigation's Today, Inbox and Missed counts follow in-place writes, the item dialog and the header's quick-add |
+| `ShortcutsTests` | keyboard shortcuts: rows by arrows and `j`/`k`, `e`, `t`, Enter, `q`, `/` and `Ctrl K`, `?`; none while typing |
 | `PhoneLayoutTests`, `PlainLanguageTests` | every view at phone width; repeat presets |
 | `SmokeTests` | the owner's day: capture, process, complete, undo, every view |
 

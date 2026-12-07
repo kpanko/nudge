@@ -30,6 +30,9 @@
             </button>
             <div class="menu" id="account-menu" data-menu-panel>
                 <NavLink href="/changes">Changes</NavLink>
+                <button type="button" data-shortcuts-open>
+                    Keyboard shortcuts
+                </button>
                 <form class="sign-out"
                       method="post"
                       action="@OwnerAuthentication.SignOutPath">
@@ -38,6 +41,7 @@
                 </form>
             </div>
         </div>
+        <ShortcutsHelp />
     }
 </header>
 

@@ -149,6 +149,7 @@ public sealed class NavMenuTests
         await Expect(menu).ToBeHiddenAsync();
         await Button(page, "Menu").ClickAsync();
         await Expect(Link(menu, "Changes")).ToBeVisibleAsync();
+        await Expect(Button(page, "Keyboard shortcuts")).ToBeVisibleAsync();
         await Expect(Button(page, "Sign out")).ToBeVisibleAsync();
 
         // Focus moving out of it closes it; Escape is then left to
@@ -156,6 +157,8 @@ public sealed class NavMenuTests
         await Expect(Button(page, "Menu")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Tab");
         await Expect(Link(menu, "Changes")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Tab");
+        await Expect(Button(page, "Keyboard shortcuts")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Tab");
         await page.Keyboard.PressAsync("Tab");
         await Expect(menu).ToBeHiddenAsync();

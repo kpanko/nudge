@@ -1793,3 +1793,47 @@ body {
         bottom: calc(var(--bar) + var(--space-1));
     }
 }
+
+/* The list of keyboard shortcuts (ShortcutsHelp): small and centred,
+   as the project's dialogs. */
+.shortcuts-dialog {
+    width: min(24rem, calc(100vw - 2 * var(--space-4)));
+    padding: var(--space-4);
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.35);
+}
+
+.shortcuts-dialog::backdrop {
+    background: rgb(0 0 0 / 0.45);
+}
+
+.shortcuts-dialog h2 {
+    margin-top: 0;
+}
+
+.shortcuts-dialog dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--space-2) var(--space-3);
+    margin: 0 0 var(--space-3);
+}
+
+.shortcuts-dialog dd {
+    margin: 0;
+}
+
+kbd {
+    padding: 0 0.3em;
+    border: 1px solid var(--line);
+    border-radius: 0.25em;
+    font-family: inherit;
+    font-size: 0.9em;
+}
+
+/* The row selected with the keyboard (shortcuts.js). */
+main .item:has(> a:focus-visible) {
+    background: var(--accent-soft);
+}
