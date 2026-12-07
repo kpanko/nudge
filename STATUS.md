@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-06
+**Last updated:** 2026-12-07
 **Current milestone:** M3.5 Interactive web UI (M2 on hold)
 
 ## In Progress
@@ -964,6 +964,19 @@ pending migrations to the production database at `/data/nudge.db`.
 - The open questions in VISION.md are unchanged.
 
 ## Key Context
+- The item dialog (PR #36) takes Back and Forward itself: its
+  script, `ItemDialog.razor.js`, is loaded before `blazor.web.js` and
+  stops Blazor's `popstate` handler, but only for a move to or from
+  the dialog's own history entry (marked `{nudgeItem}` in
+  `history.state`) on the list's own address. A change to Blazor's
+  navigation, to the script order in `App.razor`, or a new list page
+  with a dialog should rerun `ItemDialogTests`, which cover Back
+  from other pages and during a slow navigation. Pages with a dialog
+  open have two `[data-live]` markers (the list's is `main >
+  [data-live]`) and two Undo bars.
+- Work left only in an agent worktree or a local branch is lost with
+  the container: push WIP to a branch before a session ends (the
+  Fuller Organize WIP of 2026-12-05 was lost this way).
 - To see the signed-in pages on invented data (by hand or in a UX
   walkthrough), run `dotnet run --project tests/Nudge.Web.UiTests`
   from the repository root: it prints an `http://127.0.0.1` address
