@@ -120,7 +120,7 @@ the owner's phone before building the real app.
       the lists, common fields first, the rest folded (#28, item 5):
       a dialog over Inbox, Next actions and Today, full screen on a
       phone, with previous and next arrows
-- [ ] Live counts in the navigation: Inbox, Today (overdue plus
+- [x] Live counts in the navigation: Inbox, Today (overdue plus
       today) and Missed, highlighted when not zero; they update as
       items change (#28, item 8)
 - [ ] Lighter navigation: Changes and Sign out in a small menu, a
