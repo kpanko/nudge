@@ -153,7 +153,8 @@ a {
     font-weight: 600;
 }
 
-/* How many items on Today are late or due today. */
+/* How many items are on Today (late or due today), in the inbox,
+   or missed. */
 .views .count {
     margin-left: var(--space-2);
     padding: 0 var(--space-2);
@@ -166,6 +167,21 @@ a {
 }
 
 .views a.active .count {
+    background: var(--on-accent);
+}
+
+/* A missed reminder needs the owner: Missed stands out. */
+.views a.alert:not(.active) {
+    color: var(--danger);
+    font-weight: 600;
+}
+
+.views a.alert .count {
+    background: var(--danger-soft);
+    color: var(--danger);
+}
+
+.views a.alert.active .count {
     background: var(--on-accent);
 }
 
