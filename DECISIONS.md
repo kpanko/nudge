@@ -2461,3 +2461,46 @@ Todoist's behaviour).
 375x812), nor on the deployed app. Shortcuts for the menu are left
 to the keyboard shortcuts task.
 
+## 2026-12-06 Project pages in place
+
+**Context:** Third task of #28's batch 3 (item 9): a project's page
+posted a form for every action, had no way to add an item to the
+project, and every row repeated the project's own name. Looked at in
+Todoist's web app (`TODOIST-REFERENCE.md`, Project page).
+
+**Decision:**
+- The page's items are a live list (`ProjectLive`), as the inbox,
+  next actions and Today are: complete, the quick date menu, Undo,
+  and the item dialog, by list (Inbox, Next action, Waiting for,
+  Someday) as before. The page is marked `[UpdatesInPlace]`, so the
+  navigation's counts are live there too. The parent link and the
+  list of projects in it stay static.
+- Rows do not name the project (`ShowProject` on `LiveRow` and
+  `ItemFacts`), as in Todoist's project view.
+- A capture box at the end of the list ("New item", "Add to
+  project"), as Todoist's "Add task" at the end of a project. It
+  reads date words as the inbox's does, is not focused on arrival,
+  and files the item into the project **as a next action**: added
+  on the project's page, it is already sorted, as Todoist files it
+  in the project rather than its inbox. Changing its list is one
+  step in the dialog.
+- The header's quick-add (to the inbox) is hidden there, as on the
+  inbox, so the page has one capture.
+- The live list is keyed by the project: an enhanced navigation to
+  another project's page (a project in it) starts a new list rather
+  than keeping the last project's.
+- Tests that posted a project page's forms now post the waiting
+  list's rows, as when the inbox went live (2026-11-29): the web
+  form copy of the first named M1 regression test keeps its
+  assertions word for word, with its setup moved to the waiting
+  list; a browser test repeats it on the project's page.
+
+**Alternatives considered:** The capture at the top, as on the
+inbox (Todoist puts it at the end of the list); filing captures into
+the inbox with the project set (the item would then show in the
+inbox, waiting to be sorted, though it already is); one capture per
+list group (more than #28 asked for).
+
+**Consequences:** Not tried on a real phone or the deployed app.
+Rename, move and delete stay for the next task.
+

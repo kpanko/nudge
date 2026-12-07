@@ -1,4 +1,5 @@
 @page "/projects/{Id:guid}"
+@attribute [UpdatesInPlace]
 @inject UiQueries Queries
 @inject NavigationManager Navigation
 
@@ -23,33 +24,18 @@
         </ul>
     }
 
-    @foreach (var group in _items.GroupBy(i => i.State).OrderBy(g => g.Key))
-    {
-        <section class="group">
-            <h2>@Words.List(group.Key)</h2>
-            <ul class="items">
-                @foreach (var item in group)
-                {
-                    <ItemRow Item="item" />
-                }
-            </ul>
-        </section>
-    }
-
-    @if (_items.Count == 0)
-    {
-        <p class="empty">No open items in this project.</p>
-    }
-    else if (!_items.Any(i => i.State == ItemState.NextAction))
-    {
-        <p class="warn">This project has no next action.</p>
-    }
+    @* Updates in place; see ProjectLive. Keyed by the project, so
+       that Blazor starts a new one, not the last project's, when an
+       enhanced navigation brings another project's page. *@
+    <ProjectLive @rendermode="InteractiveServer"
+                 @key="Id"
+                 ProjectId="Id"
+                 Name="@_project.Name" />
 }
 
 @code {
     private Project? _project;
     private IReadOnlyList<Project> _children = [];
-    private IReadOnlyList<Item> _items = [];
 
     [CascadingParameter]
     private HttpContext? HttpContext { get; set; }
@@ -69,6 +55,5 @@
         _children = (await Queries.ProjectsAsync())
             .Where(p => p.Parent?.Id == Id)
             .ToList();
-        _items = await Queries.ProjectItemsAsync(Id);
     }
 }

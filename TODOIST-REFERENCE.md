@@ -83,6 +83,16 @@ defer, Organize) have no Todoist twin and are decided on their merits.
 - The account menu lists keyboard shortcuts beside its items:
   `O` then `S` for Settings, `G` then `A` for Reporting.
 
+## Project page (observed 2026-12-06)
+
+- Header: a breadcrumb of the parent projects, then Share, Display,
+  Comments and a More menu. The project's name, then "Add a
+  description".
+- Rows do not name the project. Projects inside it are not listed on
+  the page (only in the sidebar).
+- "Add task" at the end of the list opens an inline editor that adds
+  to this project; "Add section" below it.
+
 ## Not observed
 
 Completing, undoing and moving tasks were not tried, to leave the

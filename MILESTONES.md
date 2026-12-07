@@ -126,7 +126,7 @@ the owner's phone before building the real app.
 - [x] Lighter navigation: Changes and Sign out in a small menu, a
       bottom bar on a phone, and the landing page decided (#28,
       item 8)
-- [ ] Project pages in place: live rows and the item dialog, a
+- [x] Project pages in place: live rows and the item dialog, a
       capture box that files into the project, no repeated project
       chip (#28, item 9)
 - [ ] Rename, move and delete a project from its page (#28, item 9)

@@ -1,0 +1,159 @@
+@inherits InPlaceView
+@inject TimeProvider Clock
+@inject OwnerTimeZone Zone
+
+@* A project's open items by list, updating in place: complete, move
+   the due date and open an item in the dialog without a page load,
+   each with the Undo bar, and a capture at the end that files a new
+   item into the project, as Todoist's "Add task" at the end of a
+   project. Every row is in this project, so none names it. *@
+@foreach (var group in _items.GroupBy(i => i.State).OrderBy(g => g.Key))
+{
+    <section class="group" @key="group.Key">
+        <h2>@Words.List(group.Key)</h2>
+        <ul class="items">
+            @foreach (var item in group)
+            {
+                <LiveRow @key="item.Id"
+                         Item="item"
+                         Ready="Ready"
+                         ShowProject="false"
+                         DateMenuId="@item.Id.ToString("N")"
+                         Complete="(key, day) => CompleteAsync(item, key, day)"
+                         SetDue="(key, date) => SetDueAsync(item, key, date)" />
+            }
+        </ul>
+    </section>
+}
+
+@* Nothing until the list is read; see InPlaceView.Loaded. *@
+@if (Loaded && _items.Count == 0)
+{
+    <p class="empty">No open items in this project.</p>
+}
+else if (Loaded && !_items.Any(i => i.State == ItemState.NextAction))
+{
+    <p class="warn">This project has no next action.</p>
+}
+
+<form class="capture" @onsubmit="CaptureAsync">
+    <label>
+        New item
+        <CaptureBox @bind-Value="_title"
+                    @bind-Dismissed="_dismissed"
+                    required
+                    autocomplete="off"
+                    disabled="@(!RendererInfo.IsInteractive || !Loaded)" />
+    </label>
+    <button type="submit" disabled="@(!Live)">Add to project</button>
+    @if (_captureError is not null)
+    {
+        <p class="error" role="alert">@_captureError</p>
+    }
+</form>
+
+<ItemDialog Items="Shown()" Name="@Name" Changed="ShowChangeAsync" />
+
+<UndoBar Change="Notice" Ready="Ready" Undo="UndoAsync" />
+
+@if (Connected)
+{
+    <span hidden data-live></span>
+}
+
+@code {
+    private IReadOnlyList<Item> _items = [];
+    private string _title = "";
+
+    /// <summary>The opening words the owner said are not a date, as
+    /// in the inbox's capture.</summary>
+    private string? _dismissed;
+    private string _captureKey = WebWrites.NewKey();
+    private string? _captureError;
+
+    [Parameter, EditorRequired]
+    public Guid ProjectId { get; set; }
+
+    /// <summary>The project's name, for the dialog.</summary>
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    protected override async Task LoadAsync(UiQueries queries)
+    {
+        _items = await queries.ProjectItemsAsync(ProjectId);
+    }
+
+    /// <summary>The rows in order, for the dialog's arrows.</summary>
+    private IReadOnlyList<Item> Shown()
+    {
+        return _items
+            .GroupBy(i => i.State)
+            .OrderBy(g => g.Key)
+            .SelectMany(g => g)
+            .ToList();
+    }
+
+    /// <summary>The owner's today, as <see cref="UiQueries.Today"/>
+    /// has it, without a database context in the circuit.</summary>
+    private DateOnly Today()
+    {
+        return DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTime(Clock.GetUtcNow(), Zone.Zone)
+                .DateTime);
+    }
+
+    /// <summary>As the inbox's capture: what is typed while a capture
+    /// is saved is kept, and a refusal keeps the text and its
+    /// dismissal.</summary>
+    private async Task CaptureAsync()
+    {
+        if (!Live)
+        {
+            return;
+        }
+
+        var sent = _title;
+        var captured = CapturePhrase.Read(
+            CapturePhrase.Trim(sent),
+            Today(),
+            _dismissed);
+        var result = await WriteAsync(
+            () => Writes.CaptureIntoProjectAsync(
+                _captureKey,
+                captured,
+                Today(),
+                ProjectId));
+        if (result is null)
+        {
+            return;
+        }
+
+        _captureError = result.Error;
+        if (Carried(result))
+        {
+            _captureKey = WebWrites.NewKey();
+            if (_title == sent)
+            {
+                _title = "";
+                _dismissed = null;
+            }
+        }
+    }
+
+    private Task<WebWriteResult?> CompleteAsync(
+        Item item,
+        string key,
+        DateOnly? occurrence)
+    {
+        return WriteAsync(() => Writes.CompleteAsync(key, item.Id, occurrence));
+    }
+
+    private Task<WebWriteResult?> SetDueAsync(
+        Item item,
+        string key,
+        DateOnly? date)
+    {
+        return WriteAsync(
+            () => QuickDates.SetAsync(Writes, key, item.Id, date));
+    }
+}
