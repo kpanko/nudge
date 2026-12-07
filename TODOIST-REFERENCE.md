@@ -127,16 +127,33 @@ defer, Organize) have no Todoist twin and are decided on their merits.
   (no harmless query could show it), how results are ordered, and
   how many are shown.
 
-## Keyboard shortcuts (not observed)
+## Keyboard shortcuts (observed 2026-12-07, a Monday)
 
-Todoist's shortcuts were not looked at: on 2026-12-07 no browser
-signed in to Todoist was at hand, and its help site was out of the
-cloud session's reach. From general knowledge, to be checked: `q`
-quick add, `/` search (`Ctrl K` is observed beside Search, above),
-Up and Down (or `j` and `k`) to move between tasks, `e` complete,
-`t` schedule, Enter open, `?` the list of shortcuts, `G` then a
-letter to go to a view (observed in the account menu and search,
-above).
+`?` opens a "Keyboard Shortcuts" dialog listing them all. The ones
+Nudge has an equivalent for:
+
+- `Q` add task (opens the quick-add dialog); `Ctrl K` Quick Find.
+  There is no `/` for search: `/` only picks a section inside quick
+  add, and `G` then `/` opens a section.
+- Up or `K`, Down or `J` "move focus" between tasks. With nothing
+  focused, Down or `J` takes the first task. The ends wrap: Up from
+  the first task goes to the "Add task" button below the last task,
+  and Down from there to the first task.
+- Enter opens the task view; `E` completes the focused task; `T`
+  opens the date picker (as the row's date button does) with the
+  focus in its "Type a date" box; Escape closes it with no change.
+- `?` shows the list; Esc dismisses or cancels.
+
+Others, with no Nudge equivalent yet: `Z` or `Ctrl Z` undo; `M`
+the sidebar; `X` select, with `Shift` and the arrows to extend and
+`Ctrl A` for all; `Shift T` remove date; `D` and `Shift D`
+deadline; `Y` priority; `L` labels; `V` move to; `C` comment;
+`Ctrl E` edit; `.` more actions; `Shift Delete` delete; `A` and
+`Shift A` add a task at the bottom or top of the list; `G` then a
+letter to go to a view (`I` Inbox, `T` Today, `U` Upcoming, `V`
+Filters & Labels, `A` reporting, `P` a project, `L` a label);
+`O` then a letter to open settings, notifications and the like;
+`Shift Space` to pick up a task and move it with the arrows.
 
 ## Not observed
 

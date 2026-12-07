@@ -95,14 +95,18 @@ public sealed class ShortcutsTests
         await Expect(rows.Nth(1)).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("ArrowDown");
         await Expect(rows.Nth(2)).ToBeFocusedAsync();
-        // The end of the list stops it.
+        // The ends of the list wrap, as in Todoist.
         await page.Keyboard.PressAsync("j");
+        await Expect(rows.Nth(0)).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("k");
         await Expect(rows.Nth(2)).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("k");
         await Expect(rows.Nth(1)).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("ArrowUp");
         await Expect(rows.Nth(0)).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("ArrowUp");
+        await Expect(rows.Nth(2)).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("ArrowDown");
         await Expect(rows.Nth(0)).ToBeFocusedAsync();
 
         // Enter opens the row in the item dialog, where the keys are
