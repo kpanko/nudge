@@ -1,0 +1,29 @@
+@* The list of keyboard shortcuts (see wwwroot/shortcuts.js), opened
+   with ? or from the header's menu. A plain dialog: it opens and
+   closes in the browser, on a static page too. *@
+<dialog id="shortcuts"
+        class="shortcuts-dialog"
+        aria-labelledby="shortcuts-title">
+    <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+    <dl>
+        <dt><kbd>q</kbd></dt>
+        <dd>Capture</dd>
+        <dt><kbd>/</kbd> or <kbd>Ctrl</kbd> <kbd>K</kbd></dt>
+        <dd>Search</dd>
+        <dt><kbd>↓</kbd> or <kbd>j</kbd></dt>
+        <dd>Next item</dd>
+        <dt><kbd>↑</kbd> or <kbd>k</kbd></dt>
+        <dd>Previous item</dd>
+        <dt><kbd>e</kbd></dt>
+        <dd>Complete the item</dd>
+        <dt><kbd>t</kbd></dt>
+        <dd>Due date of the item</dd>
+        <dt><kbd>Enter</kbd></dt>
+        <dd>Open the item</dd>
+        <dt><kbd>?</kbd></dt>
+        <dd>This list</dd>
+    </dl>
+    <form method="dialog" class="dialog-buttons">
+        <button type="submit">Close</button>
+    </form>
+</dialog>

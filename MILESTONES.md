@@ -132,7 +132,7 @@ the owner's phone before building the real app.
 - [x] Rename, move and delete a project from its page (#28, item 9)
 - [x] Search items by title and notes from the navigation (#28,
       item 10)
-- [ ] Keyboard shortcuts: capture, search, and move between,
+- [x] Keyboard shortcuts: capture, search, and move between,
       complete, date and open rows (#28, item 10)
 
 ---

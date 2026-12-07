@@ -2613,3 +2613,73 @@ any matching projects; the address is replaced by a small script
 (`SearchLive.razor.js`), not Blazor's navigation, which would load
 the page again for each query. Text typed into the box before the
 circuit is up is carried into the live box; that is not tested.
+
+## 2026-12-07 Keyboard shortcuts
+
+**Context:** Sixth and last task of #28's batch 3 (item 10):
+capture, search, and moving between, completing, dating and opening
+rows from the keyboard. Todoist's shortcuts could not be checked:
+this session had no browser on the owner's machine, and Todoist's
+help site is not reachable from the cloud session. The keys below
+are the ones planned on 2026-12-07 from general knowledge of
+Todoist ("Fuller Organize dropped"), still to be checked against
+its web app.
+
+**Decision:**
+- One script, `wwwroot/shortcuts.js`, listening on the document, so
+  that it works on static pages and on pages that update in place.
+  The keys: `q` capture, `/` and `Ctrl K` search, Down or `j` and
+  Up or `k` to move between rows, `e` complete, `t` the due date,
+  Enter open, `?` the list of shortcuts.
+- The row selected is the row holding the focus, on its title link.
+  So Enter is the link's own: the item dialog where the list has
+  one, else the item's page. Tab, a click and the dialog's return
+  all select a row the same way. The selected row is tinted while
+  its link shows keyboard focus.
+- With nothing selected, Down or `j` takes the first row and Up or
+  `k` the last; the ends of the list stop the selection, it does
+  not wrap. The arrows move rows only from a row or from nowhere
+  (the page's body), so they still scroll and work other controls;
+  `j` and `k` work from anywhere but a field.
+- `e` clicks the row's complete button. If the row leaves the list,
+  the row now in its place (or the last row) is selected, unless
+  the focus was put somewhere else meanwhile. During the second
+  after a write, when the list's buttons are held (`InPlaceView`),
+  `e` does nothing, as a click would do nothing.
+- `t` opens the row's quick date menu with its first choice
+  (Today) focused; the menu's own keys (Tab, Enter,
+  Escape) then apply. Rows without a date menu (static lists) are
+  left alone.
+- `q` focuses the capture box in the page (the inbox's or a
+  project's, which file where the page does), else the header's
+  quick-add. Todoist's `q` opens a quick-add dialog; Nudge's box is
+  already on the page.
+- `/` follows the navigation's Search link (an enhanced
+  navigation), where the box is focused on arrival; on the search
+  page it focuses and selects the query. `Ctrl K` does the same, as
+  Todoist shows `Ctrl K` beside its search.
+- No shortcut acts while typing in a field (input, textarea,
+  select, editable text), during an IME composition, with Alt,
+  Meta or Ctrl held (but `Ctrl K`), while a dialog is open (the
+  item dialog, a project dialog, the list of shortcuts), while the
+  header's menu is open, or while a date menu is open.
+- `?` opens a small dialog listing the shortcuts, also reachable as
+  "Keyboard shortcuts" in the header's menu, so they can be found
+  without knowing `?`. It is plain HTML in the layout, opened by
+  the script, so it works on every signed-in page.
+- Not added: Todoist's `G` then letter navigation, priority keys and
+  the like; they wait for a use.
+
+**Alternatives considered:** A selection of its own, apart from the
+focus (a second cursor that Tab and the dialog's return would have
+to keep in step); keys handled by each list's component (a circuit
+round trip per key, and nothing on static pages); wrapping at the
+ends of the list.
+
+**Consequences:** Not tried on the deployed app. Static lists
+(Waiting for, Someday, Missed) move, open and complete with the
+keys too (a completion there posts the page, as its button does),
+but only the in-place lists are covered by browser tests. Todoist's
+actual keys are still to be checked; where they differ, the keys
+change in a later PR. `NavMenuTests` tabs through the header's menu,
+which now has one more button, and was changed to match.

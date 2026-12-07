@@ -127,6 +127,17 @@ defer, Organize) have no Todoist twin and are decided on their merits.
   (no harmless query could show it), how results are ordered, and
   how many are shown.
 
+## Keyboard shortcuts (not observed)
+
+Todoist's shortcuts were not looked at: on 2026-12-07 no browser
+signed in to Todoist was at hand, and its help site was out of the
+cloud session's reach. From general knowledge, to be checked: `q`
+quick add, `/` search (`Ctrl K` is observed beside Search, above),
+Up and Down (or `j` and `k`) to move between tasks, `e` complete,
+`t` schedule, Enter open, `?` the list of shortcuts, `G` then a
+letter to go to a view (observed in the account menu and search,
+above).
+
 ## Not observed
 
 Completing, undoing and moving tasks were not tried, to leave the
