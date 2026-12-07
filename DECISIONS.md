@@ -2359,3 +2359,57 @@ yet split into tasks.
 (a second way to set fields that the dialog already sets, with
 its own tests); one task per #28 item (items 8 and 9 each hold
 two separable changes, and one PR per item would be large).
+
+## 2026-12-07 Live counts in the navigation
+
+**Context:** First task of #28's batch 3 (item 8). The Today link
+had a count (#32), read as the page loaded: a page that updates in
+place never redraws the static layout, so the count went stale
+after a completion there. Todoist counts Inbox and Today and keeps
+both live; #28 asked for a count on Missed too, highlighted when
+not zero.
+
+**Decision:**
+- The navigation is a component of its own, `ViewsNav`, with counts
+  beside Today (overdue plus today, as before), Inbox (the inbox
+  page's rows) and Missed (the Missed page's reminders). A count of
+  zero is not shown. Missed is in the danger colour, its count too,
+  while it is not zero.
+- On a page with a part that updates in place (Inbox, Next actions,
+  Today, an item's page; marked `[UpdatesInPlace]`), the layout
+  renders the navigation as Interactive Server, so it joins the
+  circuit the page opens anyway. Every other page renders it static,
+  counted as it loads: no page opens a circuit for the counts alone.
+  The counts read for the first response are carried into the
+  circuit (`[PersistentState]`), so they do not blink out.
+- `WebWrites` raises a circuit-scoped `WriteSignal` after each write
+  it carries out; the live navigation reads its counts again then.
+  This covers every in-place write (lists, the item dialog, the item
+  page, Undo) without the lists knowing about the navigation.
+- Blazor keeps the live navigation from one such page to the next
+  (enhanced navigation), so it takes the next page's counts as sent
+  (`[PersistentState(AllowUpdates = true)]`). That is what brings in
+  a write made by a posted form, such as the header's quick-add on
+  Today, which raises no signal in the circuit: the navigation event
+  comes as the form is sent, before the write, so counting again on
+  it read the old numbers. A read still running when newer counts
+  arrive this way is not shown.
+- The not-found page at a missing item's address keeps the
+  navigation static, as it opens no circuit.
+- While live, it also reads them once a minute: a reminder that
+  comes due, the day turning at midnight, and a change made in
+  another tab or through the API then show within a minute. Reads
+  run off the circuit's thread, in a scope of their own, and a
+  failed read is logged and leaves the counts as they were.
+
+**Alternatives considered:** Rendering the navigation interactive on
+every page (a circuit, and its reconnect banner on a deploy, for
+pages that are otherwise plain); having each list push its counts
+to the navigation (every list, and the dialog, would need to know
+what the counts are); a server-wide change feed so every open page
+updates at once (more moving parts than a single user needs; the
+minute's read covers it).
+
+**Consequences:** Not tested: the minute's read (no test waits a
+minute, and the interval has no test hook), and how it feels on a
+phone. Lighter navigation (the next task) builds on `ViewsNav`.

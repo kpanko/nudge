@@ -1,32 +1,19 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @inject NavigationManager Navigation
-@inject IServiceScopeFactory Scopes
 
 <header class="top">
     <a class="brand" href="/">Nudge</a>
     @if (SignedIn)
     {
-        <nav class="views">
-            <NavLink href="/today">
-                Today
-                @if (_dueCount > 0)
-                {
-                    <span class="count"
-                          title="Overdue and due today">@_dueCount</span>
-                }
-            </NavLink>
-            <NavLink href="/inbox" class="@InboxClass">Inbox</NavLink>
-            <NavLink href="/next">Next</NavLink>
-            <NavLink href="/projects" Match="NavLinkMatch.Prefix">
-                Projects
-            </NavLink>
-            <NavLink href="/waiting">Waiting</NavLink>
-            <NavLink href="/someday">Someday</NavLink>
-            <NavLink href="/review">Review</NavLink>
-            <NavLink href="/missed">Missed</NavLink>
-            <NavLink href="/changes">Changes</NavLink>
-        </nav>
+        @if (PageUpdatesInPlace)
+        {
+            <ViewsNav @rendermode="InteractiveServer" />
+        }
+        else
+        {
+            <ViewsNav />
+        }
         @if (ShowQuickAdd)
         {
             <QuickAdd />
@@ -86,24 +73,19 @@
     /// not-found page is showing at this page's address.</summary>
     private bool PageGone { get; set; }
 
-    /// <summary>Overdue and due today, for the Today link. Counted
-    /// when the page is loaded: a page that updates in place does not
-    /// redraw the layout, so the count stays until the next load.
-    /// </summary>
-    private int _dueCount;
+    /// <summary>The page opens a circuit anyway, so the navigation
+    /// joins it and keeps its counts current. Not when the not-found
+    /// page shows in its place, which opens none.</summary>
+    private bool PageUpdatesInPlace =>
+        !PageGone
+        && HttpContext?.GetEndpoint()?.Metadata
+            .GetMetadata<Microsoft.AspNetCore.Components.Endpoints
+                .ComponentTypeMetadata>()?.Type
+            .IsDefined(typeof(UpdatesInPlaceAttribute), false) == true;
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         Navigation.OnNotFound += OnNotFound;
-        if (SignedIn)
-        {
-            // In a scope of its own, so that the layout and the page
-            // never share the request's database context.
-            await using var scope = Scopes.CreateAsyncScope();
-            _dueCount = await scope.ServiceProvider
-                .GetRequiredService<UiQueries>()
-                .AgendaCountAsync();
-        }
     }
 
     private void OnNotFound(
@@ -118,9 +100,4 @@
     {
         Navigation.OnNotFound -= OnNotFound;
     }
-
-    /// <summary>The site root shows the inbox too, so its link is
-    /// marked there as well.</summary>
-    private string? InboxClass =>
-        HttpContext?.Request.Path.Value == "/" ? "active" : null;
 }

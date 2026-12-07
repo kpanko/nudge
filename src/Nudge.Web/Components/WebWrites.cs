@@ -50,6 +50,7 @@ public sealed class WebWrites(
     AuthenticationStateProvider authentication,
     IConfiguration configuration,
     Nudge.Web.Auth.OwnerSignIn signIn,
+    WriteSignal signal,
     ILogger<WebWrites> logger)
 {
     /// <summary>What a form's key is: 32 hexadecimal digits, as a
@@ -615,6 +616,7 @@ public sealed class WebWrites(
                     origin.Fingerprint),
                 work,
                 origin.Aborted);
+            signal.Raise();
             return new WebWriteResult(done.ChangeId, null);
         }
         catch (ApiProblem problem)

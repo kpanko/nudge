@@ -53,6 +53,17 @@ public sealed record Agenda(
     public bool IsEmpty => Count == 0 && NextSevenDays.Count == 0;
 }
 
+/// <summary>The counts the navigation shows beside its views.
+/// </summary>
+/// <param name="Inbox">Open items in the inbox.</param>
+/// <param name="Today">Overdue and due today, as
+/// <see cref="Agenda.Count"/>.</param>
+/// <param name="Missed">Reminders on the Missed page.</param>
+public sealed record ViewCounts(
+    int Inbox,
+    int Today,
+    int Missed);
+
 /// <summary>
 /// What the web UI's pages show, read without tracking so that
 /// nothing read here is part of a write. Open items are those not
@@ -233,6 +244,25 @@ public sealed class UiQueries(
             .Select(r => new MissedReminder(r.item, r.reminder, r.at!.Value))
             .OrderBy(r => r.FiredAt)
             .ToList();
+    }
+
+    /// <summary>
+    /// The navigation's counts: the inbox page's rows, the Today
+    /// link's count (<see cref="AgendaCountAsync"/>), and the Missed
+    /// page's rows, by the same rule as <see cref="MissedAsync"/>.
+    /// </summary>
+    public async Task<ViewCounts> CountsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var open = await OpenItemsAsync(cancellationToken);
+        var now = Now();
+        return new ViewCounts(
+            open.Count(item => item.State == ItemState.Inbox),
+            await AgendaCountAsync(cancellationToken),
+            open.Sum(
+                item => item.Reminders.Count(
+                    reminder => reminder.FireTime(item, zone.Zone)
+                        is { } at && at <= now)));
     }
 
     /// <summary>
