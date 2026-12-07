@@ -1,9 +1,17 @@
 # Status
 
 **Last updated:** 2026-12-07
-**Current milestone:** M3.5 Interactive web UI (M2 on hold)
+**Current milestone:** M4 Todoist import; M3.5 awaits the owner's
+acceptance after daily use (M2 on hold)
 
 ## In Progress
+- M4, Todoist import, started on 2026-12-07. Issues #45 (recurrence
+  translator), #46 (state import from the live account), #47
+  (history from the export), #48 (completions since the export),
+  built in that order, one PR each. Design: DECISIONS.md,
+  2026-12-07 "Todoist importer design". Running the imports on the
+  deployed app is the owner's step (Todoist token, uploading the
+  zip); the commands do a dry run unless given `--apply`.
 - UX polish from issue #28: done; #28 closed on 2026-12-07 with a
   summary comment. Fuller Organize (item 4) was dropped as covered;
   batch 3 became six M3.5 tasks (DECISIONS.md 2026-12-07), all
@@ -686,6 +694,15 @@ pending migrations to the production database at `/data/nudge.db`.
    nothing reads it until then.
 
 ## Blockers / Open Questions
+- M4 choices made without the owner (DECISIONS.md, 2026-12-07
+  "Todoist importer design"), to confirm: server commands over
+  `fly ssh console` rather than an endpoint; labels become
+  contexts; sections become sub-projects and subtasks are
+  flattened; everything goes on Next actions unless a flag names
+  projects or labels for Waiting for or Someday; comments go into
+  Notes; an item gone from Todoist is completed or deleted only if
+  unchanged in Nudge; repeats completed within 60 seconds count
+  once, and old completions may have no occurrence date.
 - PR #19 review findings (2026-11-29), and how PR #23 (merged)
   answers them: (a) the highlight and the
   saved item disagreed on a line ending in spaces: fixed, one

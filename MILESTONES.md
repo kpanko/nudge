@@ -137,7 +137,7 @@ the owner's phone before building the real app.
 
 ---
 
-## M4: Todoist import — `planned`
+## M4: Todoist import — `in-progress`
 **Goal:** Real data in Nudge, running beside Todoist.
 
 **Acceptance criteria:**
@@ -150,12 +150,17 @@ the owner's phone before building the real app.
       imported item where it still exists
 
 **Tasks:**
+- [ ] Recurrence strings translated to Nudge rules (#45)
 - [ ] One-way importer and a report of what was skipped: current
-      state from the live account through the Todoist API
+      state from the live account through the Todoist API (#46)
 - [ ] One-time history import from the export zip: completed items
       and the activity log's completions into `Completion` rows,
       matched by Todoist id; tests use invented files of the same
-      shape (DECISIONS.md, 2026-12-07)
+      shape (#47)
+- [ ] Completions made in Todoist since the export (#48)
+
+(DECISIONS.md, 2026-12-07, "Todoist import: live account for state,
+export for history" and "Todoist importer design".)
 
 ---
 

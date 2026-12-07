@@ -2757,3 +2757,63 @@ it).
 not duplicate. The export's open items can be compared with the
 live ones as a check. The owner must keep the zip until the
 history import has run.
+
+## 2026-12-07 Todoist importer design
+
+**Context:** M4's plan (entry above) splits the import into current
+state from the live account and history from the export. An
+inspection of the export's structure and of the Todoist API v1
+shaped the details. The owner does not answer per-PR design
+questions, so these are settled here and listed in STATUS.md to
+confirm.
+
+**Decision:**
+- Two server-side commands beside `token`, run over
+  `fly ssh console`: `import todoist [--apply]` (live account,
+  through `POST /api/v1/sync` with a personal token from
+  `TODOIST_API_TOKEN` or a no-echo prompt, never a Fly secret) and
+  `import todoist-history <zip> [--apply]` (the zip uploaded to
+  `/tmp` and deleted afterwards). Dry run is the default. One run is
+  one `Change` with source `import:todoist`, so it can be undone.
+- Todoist ids live in a `TodoistLink` table (kind, Todoist id,
+  Nudge id, the values the import last wrote), not in columns, so
+  undoing an import removes its links too and a rerun recreates.
+- A rerun applies Todoist's value to a field only if Nudge still
+  holds what the import last wrote; otherwise Nudge's edit wins and
+  is reported. An item gone from Todoist is completed or deleted
+  only if unchanged in Nudge; otherwise reported.
+- Mapping: sections become sub-projects; subtasks are flattened into
+  their project with a "Subtask of" line in Notes; labels become
+  contexts (matched by name, case ignored); Todoist priority 4, 3,
+  2, 1 (p1 to p4) become High, Medium, Low, None; the Todoist inbox
+  becomes the Inbox; everything else goes on Next actions unless a
+  flag names projects or labels for Waiting for or Someday;
+  descriptions and comments go into Notes; deadlines go into Notes
+  and durations are dropped, both reported.
+- Recurrence strings are translated by a new `TodoistRecurrence`;
+  `every!` and `after` mean after-completion. An item whose string
+  cannot be translated is imported with its due date, no rule, and
+  the string in Notes and in the report.
+- History: the export's `item/completed` activity events are the
+  source; events undone by an `uncompleted` event are dropped,
+  repeats of one item within 60 seconds are collapsed, and an item's
+  `date_completed` is used only when no event lies within a day of
+  it. Old events often lack the occurrence date, which stays null.
+  Completions of items no longer in Todoist create finished items
+  named from the event. A new `Item.RecordPastCompletion` adds the
+  row without changing the item.
+- The report (titles included) goes to standard output only, for
+  the owner to save outside the repository; logs get counts only.
+- Completions made in Todoist after the export (16 Nov 2026) are
+  pulled from the live account in a later PR, so there is no gap.
+
+**Alternatives considered:** A local tool calling the REST API
+(hundreds of changes, and no endpoint can record past completions
+or hold a Todoist id); an import endpoint (the 1 MiB body limit);
+Todoist ids as columns on each table (an undone import would leave
+deleted rows holding the ids).
+
+**Consequences:** Four PRs: the recurrence translator; the state
+import; past completions from the export; completions since the
+export. Running the imports against the deployed app is the
+owner's step (token, upload).
