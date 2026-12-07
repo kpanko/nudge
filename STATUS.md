@@ -12,15 +12,19 @@ acceptance after daily use (M2 on hold)
   2026-12-07 "Todoist importer design". Running the imports on the
   deployed app is the owner's step (Todoist token, uploading the
   zip); the commands do a dry run unless given `--apply`.
-  - #45: PR #49 open (head 814b572), the `TodoistRecurrence`
-    translator; nothing calls it yet. Locally Core 228 and Web 1250
-    passed (browser tests not run). All 41 distinct repeating due
-    strings in the owner's export translate (checked locally, never
-    committed). An independent review's findings are fixed;
-    CodeRabbit was requested on 2026-12-07. CI had not started when
-    the PR was opened (closing and reopening started it on #43).
-    Merge with a merge commit once CI passes; then #46 starts from
-    main. https://github.com/kpanko/nudge/pull/49
+  - #45: PR #49 merged on 2026-12-07 (7978ea3), the
+    `TodoistRecurrence` translator. CodeRabbit was rate-limited and
+    did not review; merged on CI and an independent review. All 41
+    distinct repeating due strings in the owner's export translate.
+  - #46: PR #50 open (head df161c7), `import todoist [--apply]`
+    with a `TodoistLinks` table and migration. Locally Core 228 and
+    Web 1284 passed (browser tests not run). An independent review's
+    two bugs and four likely bugs are fixed, each with a test.
+    CodeRabbit requested on 2026-12-07. Not yet run against the real
+    Todoist API (field names from its OpenAPI document). Merge with
+    a merge commit once CI passes; after the deploy, the owner runs
+    a dry run over `fly ssh console` (steps in the PR) and reads the
+    report before `--apply`. https://github.com/kpanko/nudge/pull/50
 - UX polish from issue #28: done; #28 closed on 2026-12-07 with a
   summary comment. Fuller Organize (item 4) was dropped as covered;
   batch 3 became six M3.5 tasks (DECISIONS.md 2026-12-07), all
@@ -712,6 +716,11 @@ pending migrations to the production database at `/data/nudge.db`.
   Notes; an item gone from Todoist is completed or deleted only if
   unchanged in Nudge; repeats completed within 60 seconds count
   once, and old completions may have no occurrence date.
+- #46 choices (DECISIONS.md, 2026-12-07 "State import details"):
+  a same-named Nudge project or context is taken over and keeps its
+  name; `--waiting-for`/`--someday` must be repeated on every run; a
+  task neither open nor completed in the past year counts as
+  deleted.
 - PR #19 review findings (2026-11-29), and how PR #23 (merged)
   answers them: (a) the highlight and the
   saved item disagreed on a line ending in spaces: fixed, one
