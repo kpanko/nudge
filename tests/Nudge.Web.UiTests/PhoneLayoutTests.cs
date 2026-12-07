@@ -120,8 +120,11 @@ public sealed class PhoneLayoutTests
         foreach (var (path, active) in Views)
         {
             await page.GotoAsync(path);
-            // Only Today's link may carry a count after its name.
-            var count = active == "Today" ? @"(\d+\s*)?" : "";
+            // Only Today's, Inbox's and Missed's links may carry a
+            // count after their name.
+            var count = active is "Today" or "Inbox" or "Missed"
+                ? @"(\d+\s*)?"
+                : "";
             await Expect(page.Locator("nav.views a.active"))
                 .ToHaveTextAsync(new Regex($@"^\s*{active}\s*{count}$"));
             await ExpectFitsAsync(page, path);

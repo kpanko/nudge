@@ -12,7 +12,9 @@ namespace Nudge.Web.UiTests;
 /// The navigation's counts follow the writes made on a page that
 /// updates in place, with no page load: a capture, a completion and
 /// its Undo on the inbox, a move off the inbox in the item dialog,
-/// and a completion on Today. Invented data, the clock held still.
+/// a completion on Today, and the header's quick-add (a posted form,
+/// after which Blazor keeps the live navigation as it was). Invented
+/// data, the clock held still.
 /// </summary>
 public sealed class NavCountTests
 {
@@ -159,5 +161,37 @@ public sealed class NavCountTests
         await Expect(Row(page, Ferns)).ToHaveCountAsync(1);
         await Expect(today).ToHaveTextAsync("1");
         Assert.True(await page.EvaluateAsync<bool>(Marked), "a page loaded");
+    }
+
+    // The quick-add posts a form and comes back to Today by enhanced
+    // navigation, which keeps the live navigation (and would keep its
+    // old counts) rather than take the new page's.
+    [PlaywrightFact]
+    public async Task QuickAdd_OnToday_CountsTheInbox()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        await SeedAsync(host, QuickDates.Today(clock.Now, Zone));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "/today");
+        await using var _ = context;
+        var inbox = CountOf(page, "/inbox");
+        await Expect(inbox).ToHaveTextAsync("1");
+
+        var field = page.GetByLabel("Capture to inbox");
+        await field.FillAsync("Invented thought");
+        await field.PressAsync("Enter");
+        await Expect(page.Locator(".notice")).ToContainTextAsync("Create item");
+        await Expect(inbox).ToHaveTextAsync("2");
+
+        await page.Locator(".notice")
+            .GetByRole(
+                AriaRole.Button,
+                new LocatorGetByRoleOptions { Name = "Undo", Exact = true })
+            .ClickAsync();
+        await Expect(page.Locator(".notice")).ToContainTextAsync("Undid");
+        await Expect(inbox).ToHaveTextAsync("1");
     }
 }

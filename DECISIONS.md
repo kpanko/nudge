@@ -2386,6 +2386,16 @@ not zero.
   it carries out; the live navigation reads its counts again then.
   This covers every in-place write (lists, the item dialog, the item
   page, Undo) without the lists knowing about the navigation.
+- Blazor keeps the live navigation from one such page to the next
+  (enhanced navigation), so it takes the next page's counts as sent
+  (`[PersistentState(AllowUpdates = true)]`). That is what brings in
+  a write made by a posted form, such as the header's quick-add on
+  Today, which raises no signal in the circuit: the navigation event
+  comes as the form is sent, before the write, so counting again on
+  it read the old numbers. A read still running when newer counts
+  arrive this way is not shown.
+- The not-found page at a missing item's address keeps the
+  navigation static, as it opens no circuit.
 - While live, it also reads them once a minute: a reminder that
   comes due, the day turning at midnight, and a change made in
   another tab or through the API then show within a minute. Reads

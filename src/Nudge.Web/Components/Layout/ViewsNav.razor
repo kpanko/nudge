@@ -6,7 +6,10 @@
    page's circuit: it then counts again after each write made on the
    page (the lists, the item dialog, Undo; see WriteSignal) and once
    a minute, for a reminder that comes due, the turn of the day, or a
-   change made elsewhere.
+   change made elsewhere. Blazor keeps it from one such page to the
+   next, by enhanced navigation; it then takes the next page's counts
+   as sent (AllowUpdates), which also brings in the write of a posted
+   form, such as the header's quick-add.
 *@
 @implements IDisposable
 @inject IServiceScopeFactory Scopes
@@ -44,9 +47,10 @@
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
 
     /// <summary>The counts, carried from the page as first sent to
-    /// the circuit, so that they do not blink out while it starts.
+    /// the circuit, so that they do not blink out while it starts, and
+    /// from each page an enhanced navigation brings after it.
     /// </summary>
-    [PersistentState]
+    [PersistentState(AllowUpdates = true)]
     public ViewCounts? Counts { get; set; }
 
     private readonly CancellationTokenSource _stop = new();
@@ -55,14 +59,32 @@
     /// after it is not shown.</summary>
     private int _read;
 
+    /// <summary>Also called when a navigation has brought the next
+    /// page's counts: a read begun before then is older, and is not
+    /// shown.</summary>
+    protected override void OnParametersSet()
+    {
+        _read++;
+    }
+
     protected override async Task OnInitializedAsync()
     {
-        Counts ??= await ReadAsync();
-        if (RendererInfo.IsInteractive)
+        if (!RendererInfo.IsInteractive)
         {
-            Signal.Written += OnWritten;
-            Navigation.LocationChanged += OnLocationChanged;
-            _ = TickAsync();
+            Counts ??= await ReadAsync();
+            return;
+        }
+
+        // Before any wait, so that Dispose, whenever it comes, finds
+        // them to take off.
+        Signal.Written += OnWritten;
+        Navigation.LocationChanged += OnLocationChanged;
+        _ = TickAsync(_stop.Token);
+        if (Counts is null)
+        {
+            // Not carried from the first response: read here, where a
+            // failure cannot end the circuit.
+            await RefreshAsync();
         }
     }
 
@@ -121,12 +143,12 @@
         }
     }
 
-    private async Task TickAsync()
+    private async Task TickAsync(CancellationToken stop)
     {
         using var timer = new PeriodicTimer(Interval, Clock);
         try
         {
-            while (await timer.WaitForNextTickAsync(_stop.Token))
+            while (await timer.WaitForNextTickAsync(stop))
             {
                 await RefreshAsync();
             }
@@ -140,7 +162,9 @@
         object? sender,
         LocationChangedEventArgs e)
     {
-        // The site root's Inbox mark.
+        // The site root's Inbox mark. Not a reason to count again:
+        // for a posted form it comes before the write is made; the
+        // next page's counts come with it (see Counts).
         StateHasChanged();
     }
 
@@ -148,8 +172,9 @@
     {
         Signal.Written -= OnWritten;
         Navigation.LocationChanged -= OnLocationChanged;
+        // Cancelled, not disposed: a read or the timer still running
+        // looks at it once more.
         _stop.Cancel();
-        _stop.Dispose();
     }
 
     private static RenderFragment CountOf(

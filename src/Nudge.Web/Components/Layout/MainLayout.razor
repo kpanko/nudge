@@ -74,9 +74,11 @@
     private bool PageGone { get; set; }
 
     /// <summary>The page opens a circuit anyway, so the navigation
-    /// joins it and keeps its counts current.</summary>
+    /// joins it and keeps its counts current. Not when the not-found
+    /// page shows in its place, which opens none.</summary>
     private bool PageUpdatesInPlace =>
-        HttpContext?.GetEndpoint()?.Metadata
+        !PageGone
+        && HttpContext?.GetEndpoint()?.Metadata
             .GetMetadata<Microsoft.AspNetCore.Components.Endpoints
                 .ComponentTypeMetadata>()?.Type
             .IsDefined(typeof(UpdatesInPlaceAttribute), false) == true;

@@ -127,6 +127,24 @@ public sealed class NavCountTests : IAsyncLifetime
         Assert.Single(page.Document.QuerySelectorAll("nav.views"));
     }
 
+    // The not-found page shows at a missing item's address; it opens
+    // no circuit, so neither does the navigation.
+    [Fact]
+    public async Task Nav_StaysStatic_WhereAnItemIsMissing()
+    {
+        var reply = await _host.GetAsync($"/items/{Guid.NewGuid()}");
+        var html = await reply.Content.ReadAsStringAsync();
+
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, reply.StatusCode);
+        var document = new AngleSharp.Html.Parser.HtmlParser()
+            .ParseDocument(html);
+        Assert.Single(document.QuerySelectorAll("nav.views"));
+        Assert.DoesNotContain(
+            "Blazor:",
+            document.QuerySelector("header.top")!.InnerHtml,
+            StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task SiteRoot_MarksInbox()
     {
