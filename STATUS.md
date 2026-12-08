@@ -25,11 +25,24 @@ acceptance after daily use (M2 on hold)
     Next, the owner's step: a dry run over `fly ssh console` (steps
     in the PR), read the report, then `--apply`.
     https://github.com/kpanko/nudge/pull/50
-  - #47 (history from the export) needs #46's links: it can start
-    from main now. The export is the owner's
-    `Todoist data.zip` in their Downloads folder (never committed);
-    its layout is described in DECISIONS.md, 2026-12-07 "Todoist
-    importer design". #48 follows.
+  - #47 (history from the export): PR #51 opened on 2026-12-07,
+    branch `claude/m4-history-import`, not merged. Command
+    `import todoist-history ZIP [--apply]`; refuses until the state
+    import has been applied. Choices in DECISIONS.md, 2026-12-07
+    "History import details (#47)" (finished items for gone tasks,
+    lost all-digit ids grouped by title, one-minute same-completion
+    rule). An independent review found two defects: UTC due days
+    (fixed) and a possible double completion when the state import
+    later finds a history-imported task gone (cannot happen with
+    this export; #48 must check). Locally Core 230 and Web 1323
+    passed (browser tests not run). A dry run on the real export on
+    a scratch database (no links) read 7,919 events and would record
+    7,848 completions on 1,432 finished items, in about 12 s.
+    CodeRabbit asked once; CI and its review not yet read.
+    https://github.com/kpanko/nudge/pull/51
+    Owner's step after merge and deploy, and after the state
+    import's `--apply`: upload the zip to `/tmp`, dry run, then
+    `--apply`, then delete the zip. #48 follows.
 - UX polish from issue #28: done; #28 closed on 2026-12-07 with a
   summary comment. Fuller Organize (item 4) was dropped as covered;
   batch 3 became six M3.5 tasks (DECISIONS.md 2026-12-07), all
@@ -682,9 +695,10 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-- M4: the owner's dry run of `import todoist` on the deployed app
-  (first contact with the real API); #47 (history from the export)
-  can be built meanwhile, then #48 (completions since the export).
+- M4: read CI and CodeRabbit on PR #51 (#47), answer, merge, check
+  the deploy; the owner's dry run of `import todoist` on the
+  deployed app (first contact with the real API), then the history
+  import; then #48 (completions since the export).
 00. #28 is closed. Still untried: the shortcuts, the
    item dialog, the counts, the new navigation, the project pages
    and search on the deployed app and on a phone.
