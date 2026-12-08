@@ -2961,7 +2961,7 @@ import and then found gone by the state import would be recorded
 twice. This export predates every state import, so it cannot happen
 with it; completions since the export (#48) must check.
 
-## 2026-12-08 Completions since the export (#48)
+## 2026-12-07 Completions since the export (#48)
 
 **Context:** The export (16 Nov 2026) holds completions up to the day
 it was made; the owner keeps using Todoist until cutover. The design
