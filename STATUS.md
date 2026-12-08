@@ -7,7 +7,10 @@ acceptance after daily use (M2 on hold)
 ## In Progress
 - Reminders in the web UI, asked for by the owner on 2026-12-08
   (they reached the owner nowhere until the phone app). Built on
-  branch `ccr-a2a74464-swod71`, not yet merged; no PR opened yet.
+  branch `ccr-a2a74464-swod71`; PR #53 opened on 2026-12-08, CI
+  passed, not yet merged. Next: CodeRabbit review if wanted, merge
+  with a merge commit, tick the M3.5 task, check `/healthz`.
+  https://github.com/kpanko/nudge/pull/53
   Choices confirmed with the owner: an alert in any open page plus
   a browser notification if allowed (no Web Push), with Complete,
   Snooze and Dismiss. One change from what the owner picked: Snooze
