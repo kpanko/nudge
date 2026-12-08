@@ -2994,7 +2994,16 @@ page is open: no Web Push, no service worker.
   It needs the owner, an antiforgery token (rendered with the
   alerts) and a key.
 - Dismiss and Snooze (10 minutes, 1 hour, tomorrow 09:00) are kept
-  in the browser's `localStorage` only, and write nothing. The
+  in the browser's `localStorage` only, and write nothing. A snoozed
+  firing comes back when the snooze ends and is shown for 24 hours
+  from then, even past its first day. What is kept for a firing is
+  dropped two days after it was last written once the firing is no
+  longer due, not at once, so a look begun in one tab before another
+  tab dismissed a new firing cannot take the dismissal away.
+- A reminder whose fire time cannot be represented (an offset past
+  the last date of the calendar) does not fire, on the Missed page,
+  in the navigation's count and in the alerts, rather than failing
+  them (found by CodeRabbit on PR #53). The
   owner first chose a Snooze that adds a reminder to the item; that
   was changed because a fixed-instant reminder in the past counts as
   missed for as long as the item is open, so on a repeating item

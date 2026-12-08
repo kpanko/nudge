@@ -25,6 +25,13 @@ acceptance after daily use (M2 on hold)
   - Tests: Web 1342 passed (18 new in `ReminderAlertTests`);
     browser tests (5 new in `ReminderAlertTests`) passed with
     `NUDGE_PLAYWRIGHT=1`. Verify run: PASS 28, FAIL 0.
+  - CodeRabbit (triggered on 2026-12-08): 8 findings, all fixed in
+    one commit, with tests where a browser can show them (a reminder
+    past the last date broke the due list, the Missed page and the
+    counts; snooze window; search query kept; occurrence moved on;
+    Complete deadline; refresh during a look; stale prune; retry
+    rate). One nitpick (load less per poll) declined: same query as
+    the counts. After it: Core 230, Web 1343, browser 104 passed.
   - Not verified, for the owner: allow notifications on the
     deployed site and check one arrives from a tab in the
     background; real Google sign-in unchanged.

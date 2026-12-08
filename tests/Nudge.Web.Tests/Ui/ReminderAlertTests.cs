@@ -141,6 +141,29 @@ public sealed class ReminderAlertTests : IAsyncLifetime
         Assert.Equal("2026-11-14T05:00:00Z", due["next"]!.GetValue<string>());
     }
 
+    // A reminder whose fire time is past the last date there is does
+    // not fire, and does not keep the others from being listed.
+    [Fact]
+    public async Task Due_SkipsAReminderPastTheLastDate()
+    {
+        var fired = await FiredAsync();
+        await ItemAsync(
+            """
+            {"title":"At the end of time","list":"nextAction",
+             "due":{"date":"9999-12-31"},
+             "reminders":[{"offsetMinutes":1440}]}
+            """);
+
+        var due = await DueAsync();
+
+        var only = Assert.Single(due["due"]!.AsArray())!;
+        Assert.Equal(fired.ToString(), only["itemId"]!.GetValue<string>());
+        Assert.Null(due["next"]);
+        Assert.Equal(
+            ["Call the plumber"],
+            (await UiPage.OpenAsync(_host, "/missed")).Texts("li.item > a"));
+    }
+
     [Fact]
     public async Task Due_IsEmpty_WithNoNext_WhenNothingIsSet()
     {

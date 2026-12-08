@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Nudge.Core;
+using Nudge.Web.Components;
 using Nudge.Web.Data;
 using Nudge.Web.Tests;
 using static Microsoft.Playwright.Assertions;
@@ -158,6 +159,25 @@ public sealed class ReminderAlertTests
         await page.ReloadAsync();
         await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
         await Expect(Alerts(page)).ToHaveCountAsync(1);
+
+        // Back for a day from the end of the snooze, then left to the
+        // Missed page, like any other.
+        await page.EvaluateAsync(
+            """
+            store => {
+                const state = JSON.parse(localStorage.getItem(store));
+                for (const key of Object.keys(state)) {
+                    if (state[key].until) {
+                        state[key].until = Date.now() - 25 * 3600 * 1000;
+                    }
+                }
+                localStorage.setItem(store, JSON.stringify(state));
+            }
+            """,
+            Store);
+        await page.ReloadAsync();
+        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await Expect(Alerts(page)).ToHaveCountAsync(0);
     }
 
     // Allowed already: nothing offers to turn them on.
@@ -261,13 +281,18 @@ public sealed class ReminderAlertTests
         using var playwright = await Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync(
             new BrowserTypeLaunchOptions { Headless = true });
-        var (context, page) = await OpenAsync(browser, host, "/waiting");
+        // A search, whose words stay in the address it comes back to.
+        var (context, page) = await OpenAsync(
+            browser,
+            host,
+            "/search?q=plumber");
         await using var _ = context;
 
         await Named(AlertFor(page, Call), "Complete").ClickAsync();
 
         await page.WaitForURLAsync(
-            new System.Text.RegularExpressions.Regex(@"/waiting\?change=\d+$"));
+            new System.Text.RegularExpressions.Regex(
+                @"/search\?q=plumber&change=\d+$"));
         var notice = page.Locator("main > .notice");
         await Expect(notice).ToContainTextAsync(Call);
         await Expect(Alerts(page)).ToHaveCountAsync(0);
@@ -277,5 +302,72 @@ public sealed class ReminderAlertTests
 
         await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
         Assert.False(await IsCompletedAsync(host, ids[Call]));
+    }
+
+    // The item's occurrence moved on while the alert was up (done in
+    // a list, here through the API): the alert's Complete takes the
+    // occurrence the last look brought, not the one it was drawn with.
+    [PlaywrightFact]
+    public async Task Complete_AfterTheOccurrenceMovedOn_CompletesTheNext()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(
+            NudgeWebFactory.TimeZone);
+        var today = QuickDates.Today(clock.Now, zone);
+        Guid id;
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider
+                .GetRequiredService<NudgeDbContext>();
+            db.Source = "seed";
+            db.Description = "Invented data for the reminder alert test";
+            var daily = new Item(Call) { State = ItemState.NextAction };
+            daily.Repeat(
+                RecurrenceRule.Parse("FREQ=DAILY"),
+                RecurrenceMode.FixedSchedule,
+                today);
+            daily.AddReminder(Reminder.AtInstant(clock.Now.AddMinutes(-5)));
+            db.Items.Add(daily);
+            await db.SaveChangesAsync();
+            id = daily.Id;
+        }
+
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "/projects");
+        await using var _ = context;
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider
+                .GetRequiredService<NudgeDbContext>();
+            db.Source = "seed";
+            db.Description = "Done elsewhere";
+            var item = await db.Items.SingleAsync(i => i.Id == id);
+            item.Complete(clock.Now, zone);
+            await db.SaveChangesAsync();
+        }
+
+        await page.RunAndWaitForResponseAsync(
+            () => page.EvaluateAsync(
+                "() => document.dispatchEvent("
+                + "new Event('visibilitychange'))"),
+            response => response.Url.Contains("/reminders/due"));
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+        await Named(AlertFor(page, Call), "Complete").ClickAsync();
+
+        await page.WaitForURLAsync(
+            new System.Text.RegularExpressions.Regex(@"\?change=\d+$"));
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider
+                .GetRequiredService<NudgeDbContext>();
+            var item = await db.Items.AsNoTracking()
+                .SingleAsync(i => i.Id == id);
+            Assert.Equal(today.AddDays(2), item.DueDate);
+        }
     }
 }

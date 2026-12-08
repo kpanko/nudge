@@ -8,7 +8,8 @@
 // asks again then, and every minute anyway, hidden or not. One that
 // came due in the last day is shown; older ones stay on the Missed
 // page only, so that opening the site after a while away does not
-// bring a wall of alerts.
+// bring a wall of alerts. A snoozed one comes back when the snooze
+// ends, and is shown for a day from then.
 //
 // Dismiss and Snooze are kept in this browser (localStorage), by the
 // firing's key: the server keeps no acknowledgement until the phone
@@ -29,11 +30,19 @@
     const hour = 60 * minute;
     const every = minute;
     const deadline = 10 * 1000;
+    // Completing waits longer than a look: it writes.
+    const writeDeadline = 20 * 1000;
     const recent = 24 * hour;
+    // How long what is kept for a firing outlives its last write once
+    // the firing is no longer due. Not dropped at once: a look begun
+    // before another tab dismissed a firing that had just come due
+    // does not list it, and must not take the dismissal away.
+    const keepFor = 2 * 24 * hour;
     const storeName = "nudge.reminders";
 
     // The firings this browser has dismissed, snoozed or notified,
-    // by key: { dismissed, until, notified }.
+    // by key: { dismissed, until, notified, at }, where at is when the
+    // entry was last written.
     function load() {
         try {
             const state = JSON.parse(localStorage.getItem(storeName));
@@ -53,7 +62,7 @@
 
     function change(key, update) {
         const state = load();
-        state[key] = update(state[key] ?? {});
+        state[key] = { ...update(state[key] ?? {}), at: Date.now() };
         save(state);
     }
 
@@ -62,8 +71,10 @@
     let timer = null;
     let busy = false;
     let shown = "";
-    // The idempotency key each alert's Complete is sent with, so that
-    // sending it twice completes once.
+    let again = false;
+    // The idempotency key each alert's Complete is sent with, by the
+    // firing and the occurrence it is for, so that sending it twice
+    // completes once, and the next occurrence gets a key of its own.
     const writeKeys = new Map();
 
     const root = () => document.getElementById("reminder-alerts");
@@ -76,7 +87,7 @@
                 return false;
             }
             if (kept.until) {
-                return now >= kept.until;
+                return now >= kept.until && now - kept.until < recent;
             }
             return now - Date.parse(reminder.firedAt) < recent;
         });
@@ -94,6 +105,7 @@
             state[reminder.key] = {
                 ...(state[reminder.key] ?? {}),
                 notified: true,
+                at: Date.now(),
             };
         }
         save(state);
@@ -170,43 +182,57 @@
         const token = element?.querySelector(
             "input[name='__RequestVerificationToken']")?.value;
         const error = alert.querySelector(".error");
-        if (!writeKeys.has(reminder.key)) {
-            writeKeys.set(
-                reminder.key,
-                crypto.randomUUID().replaceAll("-", ""));
+        const write = `${reminder.key} ${reminder.occurrence}`;
+        if (!writeKeys.has(write)) {
+            writeKeys.set(write, crypto.randomUUID().replaceAll("-", ""));
         }
         const body = new URLSearchParams({
             __RequestVerificationToken: token ?? "",
-            key: writeKeys.get(reminder.key),
+            key: writeKeys.get(write),
             item: reminder.itemId,
             occurrence: reminder.occurrence,
         });
         for (const control of alert.querySelectorAll("button")) {
             control.disabled = true;
         }
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), writeDeadline);
         try {
             const response = await fetch(element.dataset.complete, {
                 method: "POST",
                 body,
                 redirect: "manual",
                 cache: "no-store",
+                signal: controller.signal,
             });
             const reply = response.headers.get("content-type")
                 ?.includes("json")
                 ? await response.json()
                 : null;
             if (response.ok && reply) {
-                location.assign(
-                    location.pathname
-                    + (reply.changeId ? `?change=${reply.changeId}` : ""));
+                // This page again, its query kept (a search's words),
+                // with the change for the notice to offer to undo.
+                const target = new URL(location.href);
+                target.hash = "";
+                if (reply.changeId) {
+                    target.searchParams.set("change", reply.changeId);
+                } else {
+                    target.searchParams.delete("change");
+                }
+                location.assign(target);
                 return;
             }
             error.textContent = reply?.error
                 ?? "The item could not be completed. Reload the page"
                     + " and try again.";
         } catch {
-            error.textContent =
-                "The item could not be completed: no connection.";
+            // Sent again with the same key, it is carried out once.
+            error.textContent = controller.signal.aborted
+                ? "No answer from the server: the item may or may not"
+                    + " have been completed. Try again."
+                : "The item could not be completed: no connection.";
+        } finally {
+            clearTimeout(timeout);
         }
         error.hidden = false;
         for (const control of alert.querySelectorAll("button")) {
@@ -290,7 +316,7 @@
             && notificationsAvailable()
             && Notification.permission === "default";
         const signature = JSON.stringify([
-            showing.map(r => [r.key, r.title, r.when]),
+            showing.map(r => [r.key, r.title, r.when, r.occurrence]),
             offer,
         ]);
         // Built again only when what it shows changes, so that a look
@@ -307,13 +333,15 @@
     }
 
     // Drops what is kept for firings no longer due (the item was
-    // completed or rescheduled), so the store does not grow.
+    // completed or rescheduled) and not written for a while, so the
+    // store does not grow.
     function prune() {
         const keys = new Set(due.map(r => r.key));
+        const now = Date.now();
         const state = load();
         let dropped = false;
-        for (const key of Object.keys(state)) {
-            if (!keys.has(key)) {
+        for (const [key, kept] of Object.entries(state)) {
+            if (!keys.has(key) && !(now - (kept?.at ?? 0) < keepFor)) {
                 delete state[key];
                 dropped = true;
             }
@@ -329,8 +357,11 @@
         clearTimeout(timer);
         const now = Date.now();
         let at = now + every;
-        if (next && Date.parse(next) < at) {
-            at = Date.parse(next) + 1000;
+        // Not one already passed: a look that keeps failing would
+        // otherwise come round every second.
+        const coming = next ? Date.parse(next) + 1000 : NaN;
+        if (coming > now && coming < at) {
+            at = coming;
         }
         for (const kept of Object.values(load())) {
             if (kept.until && kept.until > now && kept.until < at) {
@@ -342,8 +373,14 @@
 
     async function refresh() {
         const element = root();
-        if (!element || busy) {
+        if (!element) {
             schedule();
+            return;
+        }
+        if (busy) {
+            // Asked while a look is under way (an Undo just made): look
+            // again once it is done, as its answer may be from before.
+            again = true;
             return;
         }
         const controller = new AbortController();
@@ -368,7 +405,12 @@
             busy = false;
         }
         render(false);
-        schedule();
+        if (again) {
+            again = false;
+            refresh();
+        } else {
+            schedule();
+        }
     }
 
     document.addEventListener("visibilitychange", () => {
