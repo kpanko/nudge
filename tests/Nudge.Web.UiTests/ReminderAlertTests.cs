@@ -1,0 +1,281 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Playwright;
+using Nudge.Core;
+using Nudge.Web.Data;
+using Nudge.Web.Tests;
+using static Microsoft.Playwright.Assertions;
+
+namespace Nudge.Web.UiTests;
+
+/// <summary>
+/// The reminder alerts (reminders.js) in a real browser: a reminder
+/// that came due shows at the top of any page, one that comes due
+/// while the page is open shows without a reload, Dismiss and Snooze
+/// hold across page loads, and Complete completes the item with
+/// Undo. Invented data; the app's clock starts at the real time.
+/// </summary>
+public sealed class ReminderAlertTests
+{
+    private const string Call = "Invented call";
+
+    private const string Letter = "Invented letter";
+
+    private const string Old = "Invented old reminder";
+
+    private const string Later = "Invented later reminder";
+
+    private const string Store = "nudge.reminders";
+
+    private static ILocator Alerts(IPage page)
+    {
+        return page.Locator("#reminder-alerts .reminder-alert");
+    }
+
+    private static ILocator AlertFor(
+        IPage page,
+        string title)
+    {
+        return page.Locator(
+            "#reminder-alerts .reminder-alert",
+            new PageLocatorOptions { HasText = title });
+    }
+
+    private static ILocator Named(
+        ILocator scope,
+        string name)
+    {
+        return scope.GetByRole(
+            AriaRole.Button,
+            new LocatorGetByRoleOptions { Name = name, Exact = true });
+    }
+
+    /// <summary>Open next actions, each with one reminder at a fixed
+    /// instant.</summary>
+    private static async Task<Dictionary<string, Guid>> SeedAsync(
+        BrowserHost host,
+        params (string Title, DateTimeOffset At)[] items)
+    {
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<NudgeDbContext>();
+        db.Source = "seed";
+        db.Description = "Invented data for the reminder alert test";
+        var ids = new Dictionary<string, Guid>();
+        foreach (var (title, at) in items)
+        {
+            var item = new Item(title) { State = ItemState.NextAction };
+            item.AddReminder(Reminder.AtInstant(at));
+            db.Items.Add(item);
+            ids[title] = item.Id;
+        }
+
+        await db.SaveChangesAsync();
+        return ids;
+    }
+
+    private static async Task<bool> IsCompletedAsync(
+        BrowserHost host,
+        Guid id)
+    {
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<NudgeDbContext>();
+        var item = await db.Items.AsNoTracking().SingleAsync(i => i.Id == id);
+        return item.IsCompleted;
+    }
+
+    private static async Task<(IBrowserContext, IPage)> OpenAsync(
+        IBrowser browser,
+        BrowserHost host,
+        string path)
+    {
+        var context = await browser.NewContextAsync(
+            new BrowserNewContextOptions
+            {
+                BaseURL = host.BaseAddress,
+                IgnoreHTTPSErrors = true,
+            });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(path);
+        return (context, page);
+    }
+
+    [PlaywrightFact]
+    public async Task Alerts_ShowRecentOnes_AndDismissAndSnoozeHold()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        await SeedAsync(
+            host,
+            (Call, clock.Now.AddMinutes(-5)),
+            (Letter, clock.Now.AddMinutes(-1)),
+            // On the Missed page, but too old to alert.
+            (Old, clock.Now.AddDays(-3)),
+            (Later, clock.Now.AddDays(1)));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "/projects");
+        await using var _ = context;
+
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+        await Expect(AlertFor(page, Letter)).ToBeVisibleAsync();
+        await Expect(Alerts(page)).ToHaveCountAsync(2);
+        await Expect(AlertFor(page, Call).Locator("a"))
+            .ToHaveAttributeAsync("href", new System.Text.RegularExpressions
+                .Regex("^/items/"));
+
+        await Named(AlertFor(page, Letter), "Dismiss").ClickAsync();
+        await Expect(AlertFor(page, Letter)).ToHaveCountAsync(0);
+
+        await AlertFor(page, Call).Locator("summary").ClickAsync();
+        await Named(AlertFor(page, Call), "10 minutes").ClickAsync();
+        await Expect(Alerts(page)).ToHaveCountAsync(0);
+        await Expect(page.Locator("#reminder-alerts")).ToBeHiddenAsync();
+
+        // Kept in the browser: another page, and a reload, show
+        // neither; the Missed page still lists all three.
+        await page.GotoAsync("/missed");
+        await Expect(page.Locator("main li.item")).ToHaveCountAsync(3);
+        await page.ReloadAsync();
+        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await Expect(Alerts(page)).ToHaveCountAsync(0);
+
+        // The snooze over (moved into the past here), the call comes
+        // back; the dismissed letter does not.
+        await page.EvaluateAsync(
+            """
+            store => {
+                const state = JSON.parse(localStorage.getItem(store));
+                for (const key of Object.keys(state)) {
+                    if (state[key].until) {
+                        state[key].until = Date.now() - 1000;
+                    }
+                }
+                localStorage.setItem(store, JSON.stringify(state));
+            }
+            """,
+            Store);
+        await page.ReloadAsync();
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+        await Expect(Alerts(page)).ToHaveCountAsync(1);
+    }
+
+    // Allowed already: nothing offers to turn them on.
+    [PlaywrightFact]
+    public async Task NotificationsAllowed_AreNotOfferedAgain()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        await SeedAsync(host, (Call, clock.Now.AddMinutes(-5)));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        await using var context = await browser.NewContextAsync(
+            new BrowserNewContextOptions
+            {
+                BaseURL = host.BaseAddress,
+                IgnoreHTTPSErrors = true,
+                Permissions = ["notifications"],
+            });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/projects");
+
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+        await Expect(page.Locator("#reminder-alerts .offer"))
+            .ToHaveCountAsync(0);
+    }
+
+    /// <summary>Makes the browser one that has not been asked about
+    /// notifications, and says yes when asked. (Headless Chromium
+    /// answers "denied" without asking.)</summary>
+    private const string NotAskedYet =
+        """
+        (() => {
+            let state = "default";
+            Object.defineProperty(Notification, "permission", {
+                get: () => state,
+                configurable: true,
+            });
+            Notification.requestPermission = async () => {
+                state = "granted";
+                return state;
+            };
+        })();
+        """;
+
+    [PlaywrightFact]
+    public async Task NotificationsNotAskedYet_AreOffered_AndTurnedOn()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        await SeedAsync(host, (Call, clock.Now.AddMinutes(-5)));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "about:blank");
+        await using var _ = context;
+        await context.AddInitScriptAsync(NotAskedYet);
+        await page.GotoAsync("/projects");
+
+        var offer = page.Locator("#reminder-alerts .offer");
+        await Expect(offer).ToContainTextAsync("desktop notifications");
+
+        await Named(offer, "Turn on").ClickAsync();
+
+        await Expect(offer).ToHaveCountAsync(0);
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+    }
+
+    [PlaywrightFact]
+    public async Task Alert_ComesDueWhileThePageIsOpen()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        await SeedAsync(host, (Call, clock.Now.AddSeconds(3)));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "/today");
+        await using var _ = context;
+        await BrowserHost.WaitUntilLiveAsync(page);
+        await page.EvaluateAsync("() => { window.nudgeNoLoad = true; }");
+        await Expect(Alerts(page)).ToHaveCountAsync(0);
+
+        // The page asks again when the server said the next one is
+        // due; by then the server's clock has passed it.
+        clock.Now = clock.Now.AddSeconds(10);
+
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync(
+            new LocatorAssertionsToBeVisibleOptions { Timeout = 15_000 });
+        Assert.True(
+            await page.EvaluateAsync<bool>("() => window.nudgeNoLoad === true"),
+            "the page loaded again");
+    }
+
+    [PlaywrightFact]
+    public async Task Complete_CompletesTheItem_AndUndoBringsTheAlertBack()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        var ids = await SeedAsync(host, (Call, clock.Now.AddMinutes(-5)));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "/waiting");
+        await using var _ = context;
+
+        await Named(AlertFor(page, Call), "Complete").ClickAsync();
+
+        await page.WaitForURLAsync(
+            new System.Text.RegularExpressions.Regex(@"/waiting\?change=\d+$"));
+        var notice = page.Locator("main > .notice");
+        await Expect(notice).ToContainTextAsync(Call);
+        await Expect(Alerts(page)).ToHaveCountAsync(0);
+        Assert.True(await IsCompletedAsync(host, ids[Call]));
+
+        await Named(notice, "Undo").ClickAsync();
+
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+        Assert.False(await IsCompletedAsync(host, ids[Call]));
+    }
+}

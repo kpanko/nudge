@@ -2960,3 +2960,60 @@ Todoist, so a task completed in Todoist, brought in by a history
 import and then found gone by the state import would be recorded
 twice. This export predates every state import, so it cannot happen
 with it; completions since the export (#48) must check.
+
+---
+
+## 2026-12-08 Reminders alert in the web UI
+
+**Context:** Until the phone app (M5), a reminder reached the owner
+nowhere: the web UI only listed it on the Missed page, which has to
+be opened. The owner asked for reminders to appear in the web site.
+VISION.md said the phone is the only channel; the owner agreed to
+change that line.
+
+**Decision:** While a page of the web UI is open, a reminder that
+comes due shows at the top of the page (every page, static or in
+place), and as a browser notification when the owner has allowed
+them and the page is not in front. Nothing reaches the owner when no
+page is open: no Web Push, no service worker.
+- `wwwroot/reminders.js` asks `GET /reminders/due` (owner only) for
+  the Missed page's list and the instant the next reminder comes
+  due, then asks again at that instant, every minute anyway (hidden
+  tab or not), when the page is shown again, and after each enhanced
+  page load (Undo, a posted form).
+- Only firings from the last 24 hours alert, by the browser's clock;
+  older ones stay on the Missed page, so a day away does not bring a
+  wall of alerts.
+- A firing is keyed by the reminder and the instant it fires, so
+  the same reminder due again (next occurrence, new due date) is a
+  new alert.
+- Complete is a real write: `POST /reminders/complete`, the same
+  write as a list's round button through `WebWrites` (change log,
+  `web` source, idempotency key, the occurrence checked for a
+  repeating item), then the page reloads with `?change=N` for Undo.
+  It needs the owner, an antiforgery token (rendered with the
+  alerts) and a key.
+- Dismiss and Snooze (10 minutes, 1 hour, tomorrow 09:00) are kept
+  in the browser's `localStorage` only, and write nothing. The
+  owner first chose a Snooze that adds a reminder to the item; that
+  was changed because a fixed-instant reminder in the past counts as
+  missed for as long as the item is open, so on a repeating item
+  each snooze would stay on the Missed page for good.
+- Desktop notifications are offered in the alerts ("Turn on") while
+  the browser has not been asked; a browser asks only once. One per
+  firing, tagged so that several tabs show one. Not in the account
+  menu: whether it would show depends on the browser's state.
+
+**Alternatives considered:** Web Push through a service worker, so a
+reminder arrives with no page open (push keys, stored subscriptions
+and a server scheduler; it overlaps M5's backup push). An
+interactive Blazor component in the layout (a circuit on every page,
+which static pages avoid on purpose). Snooze as a new reminder on
+the item (see above).
+
+**Consequences:** Dismiss and Snooze do not follow the owner to
+another browser, and do not take a reminder off the Missed page; M5's
+acknowledgements should replace them. A completion made in another
+tab, or in a list on a page that updates in place, leaves its alert
+up to a minute. A browser that allows notifications only from a
+service worker (Chrome on Android) shows the alert in the page only.

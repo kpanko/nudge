@@ -37,6 +37,13 @@ public sealed record MissedReminder(
     Reminder Reminder,
     DateTimeOffset FiredAt);
 
+/// <summary>The reminders that have come due on open items, as
+/// <see cref="UiQueries.MissedAsync"/> lists them, and when the next
+/// one does.</summary>
+public sealed record ReminderAlerts(
+    IReadOnlyList<MissedReminder> Due,
+    DateTimeOffset? Next);
+
 /// <summary>What the weekly review goes through.</summary>
 public sealed record Review(
     int InboxCount,
@@ -251,6 +258,36 @@ public sealed class UiQueries(
             .Select(r => new MissedReminder(r.item, r.reminder, r.at!.Value))
             .OrderBy(r => r.FiredAt)
             .ToList();
+    }
+
+    /// <summary>
+    /// What the web page's reminder alerts need: every reminder on the
+    /// Missed page (<see cref="MissedAsync"/>), and the instant the
+    /// next one comes due, if any, so the page can ask again then.
+    /// </summary>
+    public async Task<ReminderAlerts> AlertsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var now = Now();
+        var fireTimes = (await OpenItemsAsync(cancellationToken))
+            .SelectMany(
+                item => item.Reminders.Select(
+                    reminder => (
+                        item,
+                        reminder,
+                        at: reminder.FireTime(item, zone.Zone))))
+            .Where(r => r.at is not null)
+            .ToList();
+        var due = fireTimes
+            .Where(r => r.at <= now)
+            .Select(r => new MissedReminder(r.item, r.reminder, r.at!.Value))
+            .OrderBy(r => r.FiredAt)
+            .ToList();
+        var next = fireTimes
+            .Where(r => r.at > now)
+            .Select(r => r.at)
+            .Min();
+        return new ReminderAlerts(due, next);
     }
 
     /// <summary>
