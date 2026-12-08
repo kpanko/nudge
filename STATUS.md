@@ -749,6 +749,13 @@ pending migrations to the production database at `/data/nudge.db`.
   Notes; an item gone from Todoist is completed or deleted only if
   unchanged in Nudge; repeats completed within 60 seconds count
   once, and old completions may have no occurrence date.
+- #47 choices (DECISIONS.md, 2026-12-07 "History import details
+  (#47)"): tasks gone from Todoist become finished items on Next
+  actions (description kept, labels and priority not); old events
+  under one all-digit id are grouped by title, so two tasks of the
+  same title share an item; two completions within a minute are one
+  unless of different occurrences; it refuses to run before the
+  state import.
 - #46 choices (DECISIONS.md, 2026-12-07 "State import details"):
   a same-named Nudge project or context is taken over and keeps its
   name; `--waiting-for`/`--someday` must be repeated on every run; a
