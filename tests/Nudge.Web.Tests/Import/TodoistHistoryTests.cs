@@ -503,6 +503,64 @@ public sealed class TodoistHistoryTests : IDisposable
     }
 
     [Fact]
+    public async Task ADueTimeInUtc_FallsOnTheOwnersDay()
+    {
+        // 02:00 UTC on 3 November is the evening of 2 November in
+        // Chicago.
+        ExportTask(
+            Taxes,
+            "File taxes",
+            completed: true,
+            dateCompleted: "2026-11-03T03:00:00Z",
+            due: "2026-11-03T02:00:00Z");
+
+        await ImportAsync();
+
+        Assert.Equal(
+            new DateOnly(2026, 11, 2),
+            Assert.Single(CompletionsOf("File taxes")).DueDate);
+        Assert.Equal(new DateOnly(2026, 11, 2), ItemCalled("File taxes").DueDate);
+    }
+
+    [Fact]
+    public async Task AnOldEventsDueDate_IsUsedOnlyForATaskKnownNotToRepeat()
+    {
+        // Not in the export's tasks: it may have repeated, and its
+        // due date then may be the next occurrence's.
+        Completed("g1o2n3e4t5a6s7k8", "2019-04-12T16:00:00.000000Z",
+            "Mow lawn", new { due_date = "2019-04-20T04:59:59.000000Z" });
+
+        await ImportAsync();
+
+        Assert.Null(Assert.Single(CompletionsOf("Mow lawn")).DueDate);
+    }
+
+    [Fact]
+    public async Task MissingFields_DoNotStopTheImport()
+    {
+        _activities.Add(
+            """
+            {"event_date": "2018-03-01T12:00:00.000000Z",
+             "event_type": "completed", "object_type": "item",
+             "object_id": null, "extra_data": null}
+            """);
+        _tasks.Add(
+            """
+            {"id": "n1u2l3l4d5u6e7x8", "content": "Oil hinges",
+             "is_completed": true, "date_completed": null,
+             "due": {"date": null, "is_recurring": false}}
+            """);
+        Completed("n1u2l3l4d5u6e7x8", "2026-05-01T20:00:00.000000Z",
+            "Oil hinges");
+
+        var (_, import) = await ImportAsync();
+
+        Assert.Single(CompletionsOf("(untitled)"));
+        Assert.Single(CompletionsOf("Oil hinges"));
+        Assert.Equal(2, import.Counts.Recorded);
+    }
+
+    [Fact]
     public void EventIds_LargerThanAnyInteger_AreRead()
     {
         Completed(Plants, "2026-11-06T15:00:00.000000Z");

@@ -257,7 +257,7 @@ public sealed class TodoistHistory(
             .ToList();
         foreach (var (activity, _) in events.Where(e => e.At is null))
         {
-            Say("skipped", "event", activity.ObjectId,
+            Say("skipped", "event", activity.ObjectId ?? "",
                 Title(activity.Content ?? ""),
                 $"its date could not be read: {activity.EventDate}");
         }
@@ -289,7 +289,7 @@ public sealed class TodoistHistory(
                     continue;
                 }
 
-                var completion = DoneFrom(activity, at!.Value);
+                var completion = DoneFrom(activity, at!.Value, tasks);
                 if (last is not null
                     && Same((last.At, last.Occurrence), completion))
                 {
@@ -341,7 +341,7 @@ public sealed class TodoistHistory(
                 continue;
             }
 
-            var due = task.Due is { } d ? DayOf(d.Date) : null;
+            var due = Day(task.Due?.Date);
             var completion = new Done(
                 at,
                 task.Due?.IsRecurring == true ? due : null,
@@ -363,7 +363,8 @@ public sealed class TodoistHistory(
 
         return (done, new TodoistHistoryCounts
         {
-            Events = events.Count(e => e.Activity.EventType == "completed"),
+            Events = events.Count(e => e.At is not null
+                && e.Activity.EventType == "completed"),
             Undone = undone,
             Collapsed = collapsed,
             FromTasks = fromTasks,
@@ -372,18 +373,22 @@ public sealed class TodoistHistory(
 
     private Done DoneFrom(
         TodoistActivity activity,
-        DateTimeOffset at)
+        DateTimeOffset at,
+        Dictionary<string, TodoistExportItem> tasks)
     {
         // The completed occurrence's own due date, on recent events.
         // Older ones may hold the task's due date instead, which for
-        // a repeating task may be the next occurrence's: used only
-        // for one that did not repeat.
-        DateOnly? due = activity.CompletedDueDateLocal is { } local
-            ? DayOf(local)
-            : !activity.IsRecurring && activity.DueDate is { } utc
-                && Instant(utc) is { } instant
-                ? DateOnly.FromDateTime(
-                    TimeZoneInfo.ConvertTime(instant, options.Zone).DateTime)
+        // a repeating task may be the next occurrence's; and they do
+        // not say whether it repeated. So it is used only for a task
+        // the export shows with a due date that does not repeat.
+        var once = !activity.IsRecurring
+            && activity.ObjectId is { } id
+            && tasks.TryGetValue(id, out var task)
+            && task.Due is { IsRecurring: false };
+        var due = activity.CompletedDueDateLocal is { } local
+            ? Day(local)
+            : once
+                ? Day(activity.DueDate)
                 : null;
         return new Done(
             at,
@@ -457,10 +462,9 @@ public sealed class TodoistHistory(
     /// <summary>The task's id, or for a lost id the title it had.
     /// </summary>
     private static string Key(TodoistActivity activity) =>
-        IsLost(activity.ObjectId)
-            ? ByTitle + Title(activity.Content ?? "")
-                .ToLowerInvariant()
-            : activity.ObjectId;
+        activity.ObjectId is { } id && !IsLost(id)
+            ? id
+            : ByTitle + Title(activity.Content ?? "").ToLowerInvariant();
 
     /// <summary>Todoist's ids are letters and digits; an id of
     /// digits alone is one from before, which no link holds.
@@ -488,9 +492,27 @@ public sealed class TodoistHistory(
             : null;
 
     /// <summary>The day of <c>2026-11-02</c> or
-    /// <c>2026-11-02T09:00:00</c> as written, with no time zone
-    /// applied.</summary>
-    private static DateOnly? DayOf(string text) =>
+    /// <c>2026-11-02T09:00:00</c> as written; of an instant in UTC
+    /// (<c>2026-11-03T02:00:00Z</c>), the owner's day then.</summary>
+    private DateOnly? Day(string? text)
+    {
+        if (text is null)
+        {
+            return null;
+        }
+
+        if (text.EndsWith('Z'))
+        {
+            return Instant(text) is { } instant
+                ? DateOnly.FromDateTime(
+                    TimeZoneInfo.ConvertTime(instant, options.Zone).DateTime)
+                : null;
+        }
+
+        return DayAsWritten(text);
+    }
+
+    private static DateOnly? DayAsWritten(string text) =>
         text.Length >= 10
         && DateOnly.TryParseExact(
             text[..10],

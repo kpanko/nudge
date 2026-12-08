@@ -27,6 +27,7 @@ public sealed record TodoistExport
         using var archive = new ZipArchive(zip, ZipArchiveMode.Read);
         var activities = new List<TodoistActivity>();
         var items = new List<TodoistExportItem>();
+        var logFound = false;
         foreach (var entry in archive.Entries
                      .OrderBy(e => e.FullName, StringComparer.Ordinal))
         {
@@ -39,6 +40,7 @@ public sealed record TodoistExport
             if (name.StartsWith("activities_", StringComparison.Ordinal))
             {
                 activities.AddRange(ReadList<TodoistActivity>(entry));
+                logFound = true;
             }
             else if (name.StartsWith("items_", StringComparison.Ordinal))
             {
@@ -46,7 +48,7 @@ public sealed record TodoistExport
             }
         }
 
-        if (activities.Count == 0)
+        if (!logFound)
         {
             throw new InvalidDataException(
                 "The zip holds no activity log (activities_*.json): is"
@@ -78,9 +80,12 @@ public sealed record TodoistActivity
     {
         get
         {
-            var text = Id.ValueKind == JsonValueKind.String
-                ? Id.GetString() ?? ""
-                : Id.GetRawText();
+            var text = Id.ValueKind switch
+            {
+                JsonValueKind.String => Id.GetString() ?? "",
+                JsonValueKind.Number => Id.GetRawText(),
+                _ => "",
+            };
             return (text.Length, text);
         }
     }
@@ -98,7 +103,7 @@ public sealed record TodoistActivity
     /// many tasks, an id Todoist could not carry over to its new
     /// ids.</summary>
     [JsonPropertyName("object_id")]
-    public string ObjectId { get; init; } = "";
+    public string? ObjectId { get; init; }
 
     /// <summary>When it happened, in UTC.</summary>
     [JsonPropertyName("event_date")]
@@ -181,7 +186,7 @@ public sealed record TodoistExportDue
 {
     /// <summary><c>2026-11-02</c>, or with a time.</summary>
     [JsonPropertyName("date")]
-    public string Date { get; init; } = "";
+    public string? Date { get; init; }
 
     [JsonPropertyName("is_recurring")]
     public bool IsRecurring { get; init; }
