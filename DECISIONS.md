@@ -3000,8 +3000,18 @@ kind of record the export's history import already reads.
   had, so none is recorded twice.
 - The log is read a week at a time. Todoist says a date range
   changes its paging without saying how, so a full page (200) with
-  no next page is read again in halves, down to an hour; past that
+  no next page is read again in halves, down to a second; past that
   the log counts as unreadable.
+- Two completions within a minute are of different occurrences
+  only if no date of one (occurrence or due date) is a date of the
+  other: an occurrence postponed in Todoist is placed on the rule's
+  day here and on its due day in the log (from CodeRabbit's review).
+  This applies to the export import too.
+- A finished item made from the log knows only the title and
+  project. When the export import later reaches the same task, it
+  fills in the description if the notes are still empty, and the
+  section's project if the item is still in the task's project or
+  in none (from CodeRabbit's review).
 - In the log, an id of digits alone is a real id; only the export
   has lost ones.
 - If the log cannot be read, the rest of the import goes on and the

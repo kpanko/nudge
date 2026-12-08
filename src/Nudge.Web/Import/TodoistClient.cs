@@ -238,8 +238,9 @@ public sealed class TodoistClient : ITodoistSource
     /// kinds of event at once, a week at a time and page by page.
     /// Todoist says a date range changes how it pages, without saying
     /// how, so a full page with no next page is not taken as the end:
-    /// that window is read again in halves. Only events in the range
-    /// are kept, whatever order Todoist gives them in.
+    /// that window is read again in halves, down to a second. Only
+    /// events in the range are kept, whatever order Todoist gives
+    /// them in.
     /// </summary>
     public async Task<IReadOnlyList<TodoistActivity>?> CompletionEventsAsync(
         DateTimeOffset since,
@@ -268,9 +269,6 @@ public sealed class TodoistClient : ITodoistSource
 
     /// <summary>The most events Todoist gives in one page.</summary>
     private const int EventPage = 200;
-
-    /// <summary>A window no smaller than this is not split.</summary>
-    private static readonly TimeSpan SmallestWindow = TimeSpan.FromHours(1);
 
     /// <summary>The completion events of one window; null if they
     /// could not all be read.</summary>
@@ -332,13 +330,14 @@ public sealed class TodoistClient : ITodoistSource
                 : page.NextCursor;
             if (cursor is null && results.Count >= EventPage)
             {
-                // Perhaps cut short: read the window again in halves.
-                if (until - since <= SmallestWindow)
+                // Perhaps cut short: read the window again in halves,
+                // down to a second.
+                var middle = Whole(since + (until - since) / 2);
+                if (middle <= since)
                 {
                     return null;
                 }
 
-                var middle = Whole(since + (until - since) / 2);
                 var first = await EventsAsync(
                     since,
                     middle,

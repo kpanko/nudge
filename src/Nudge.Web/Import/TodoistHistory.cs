@@ -205,20 +205,27 @@ public sealed class TodoistHistory(
         var stored = await db.Completions
             .AsNoTracking()
             .Where(c => ids.Contains(c.ItemId))
-            .Select(c => new { c.ItemId, c.CompletedAt, c.OccurrenceDate })
+            .Select(c => new
+            {
+                c.ItemId,
+                c.CompletedAt,
+                c.OccurrenceDate,
+                c.DueDate,
+            })
             .ToListAsync(cancellationToken);
         var had = stored
-            .Select(c => (c.ItemId, c.CompletedAt, c.OccurrenceDate))
+            .Select(c => (c.ItemId, c.CompletedAt, c.OccurrenceDate, c.DueDate))
             .Concat(db.ChangeTracker.Entries<Completion>()
                 .Where(entry => entry.State == EntityState.Added
                     && ids.Contains(entry.Entity.ItemId))
                 .Select(entry => (
                     entry.Entity.ItemId,
                     entry.Entity.CompletedAt,
-                    entry.Entity.OccurrenceDate)))
+                    entry.Entity.OccurrenceDate,
+                    entry.Entity.DueDate)))
             .ToLookup(
                 c => c.ItemId,
-                c => (c.CompletedAt, c.OccurrenceDate));
+                c => (c.CompletedAt, c.OccurrenceDate, c.DueDate));
         await db.Projects.IgnoreQueryFilters().LoadAsync(cancellationToken);
         var projects = db.Projects.Local
             .ToDictionary(project => project.Id);
@@ -249,6 +256,10 @@ public sealed class TodoistHistory(
                 var finished = options.OpenRepeating is { } repeating
                     && link.Kind == TodoistKinds.Item
                     && !repeating.Contains(key);
+                var brought = link.Kind == TodoistKinds.History
+                    && task is not null
+                        ? FromExport(item, task, links, projects, list)
+                        : [];
                 var times = had[item.Id]
                     .Concat(before.TryGetValue(key, out var earlier)
                         ? had[earlier]
@@ -274,7 +285,10 @@ public sealed class TodoistHistory(
                         completion.At,
                         completion.Occurrence,
                         completion.Due);
-                    times.Add((completion.At, completion.Occurrence));
+                    times.Add((
+                        completion.At,
+                        completion.Occurrence,
+                        completion.Due));
                     added++;
                 }
 
@@ -290,12 +304,20 @@ public sealed class TodoistHistory(
                     continue;
                 }
 
-                Say(added > 0 ? "recorded" : "unchanged", link.Kind, key,
+                Say(added > 0 ? "recorded"
+                        : brought.Count > 0 ? "updated"
+                        : "unchanged",
+                    link.Kind,
+                    key,
                     item.Title,
-                    added == list.Count
+                    (added == list.Count
                         ? Count(added)
                         : $"{Count(added)}; {list.Count - added} already"
-                            + " there");
+                            + " there")
+                    + (brought.Count > 0
+                        ? $"; {string.Join(" and ", brought)} from the"
+                            + " export"
+                        : ""));
                 continue;
             }
 
@@ -380,7 +402,7 @@ public sealed class TodoistHistory(
 
                 var completion = DoneFrom(activity, at!.Value, tasks);
                 if (last is not null
-                    && Same((last.At, last.Occurrence), completion))
+                    && Same((last.At, last.Occurrence, last.Due), completion))
                 {
                     collapsed++;
                     continue;
@@ -522,6 +544,45 @@ public sealed class TodoistHistory(
         return item;
     }
 
+    /// <summary>
+    /// Fills in a finished item made from the activity log, which
+    /// knows only the title and project, with what the export says of
+    /// its task: the description, if the notes are still empty, and
+    /// the section, if the item is still in the section's project.
+    /// </summary>
+    /// <returns>What was filled in.</returns>
+    private static List<string> FromExport(
+        Item item,
+        TodoistExportItem task,
+        Dictionary<(string Kind, string Id), TodoistLink> links,
+        Dictionary<Guid, Project> projects,
+        List<Done> list)
+    {
+        var brought = new List<string>();
+        if (item.Notes.Length == 0
+            && !string.IsNullOrWhiteSpace(task.Description))
+        {
+            item.Notes = task.Description.Trim();
+            brought.Add("notes");
+        }
+
+        var wanted = ProjectFor(links, projects, task, list[^1].ProjectId);
+        var plain = ProjectFor(
+            links,
+            projects,
+            null,
+            task.ProjectId ?? list[^1].ProjectId);
+        if (wanted is not null
+            && item.Project != wanted
+            && (item.Project is null || item.Project == plain))
+        {
+            item.Project = wanted;
+            brought.Add("project");
+        }
+
+        return brought;
+    }
+
     /// <summary>The Nudge project for a task's section or project,
     /// if the state import linked one and it is not deleted.</summary>
     private static Project? ProjectFor(
@@ -565,12 +626,32 @@ public sealed class TodoistHistory(
     /// <summary>Whether a completion is one already had: within a
     /// minute of it, and not of another occurrence.</summary>
     private static bool Same(
-        (DateTimeOffset At, DateOnly? Occurrence) had,
+        (DateTimeOffset At, DateOnly? Occurrence, DateOnly? Due) had,
         Done completion) =>
         (had.At - completion.At).Duration() < SameCompletion
-        && !(had.Occurrence is { } a
-            && completion.Occurrence is { } b
-            && a != b);
+        && !Apart(had.Occurrence, had.Due, completion);
+
+    /// <summary>
+    /// Whether two completions are of different occurrences: both
+    /// say which, and no date of one is a date of the other. An
+    /// occurrence postponed in Todoist may be placed on the rule's
+    /// day here (its occurrence) and on the day it was due there, so
+    /// either date may match.
+    /// </summary>
+    private static bool Apart(
+        DateOnly? occurrence,
+        DateOnly? due,
+        Done completion)
+    {
+        if (occurrence is null || completion.Occurrence is null)
+        {
+            return false;
+        }
+
+        DateOnly?[] mine = [occurrence, due];
+        DateOnly?[] theirs = [completion.Occurrence, completion.Due];
+        return !mine.Any(day => day is not null && theirs.Contains(day));
+    }
 
     private static DateTimeOffset? Instant(string? text) =>
         DateTimeOffset.TryParse(

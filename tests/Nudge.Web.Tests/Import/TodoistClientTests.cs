@@ -429,6 +429,36 @@ public sealed class TodoistClientTests
     }
 
     [Fact]
+    public async Task CompletionEvents_ADenseHour_IsSplitFurther()
+    {
+        var handler = new Handler(request =>
+        {
+            var (from, to) = Range(request);
+            return to - from > TimeSpan.FromMinutes(20)
+                ? Json(FullPage(from))
+                : Json($$"""
+                    { "results": [
+                        {{LogEvent("completed", "t1",
+                            from.ToString(
+                                "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                                System.Globalization.CultureInfo
+                                    .InvariantCulture))}}
+                      ], "next_cursor": null }
+                    """);
+        });
+        var client = new TodoistClient(new HttpClient(handler), "secret");
+
+        var events = await client.CompletionEventsAsync(
+            LogSince,
+            LogSince.AddHours(1),
+            default);
+
+        // 60, then 30 and 30, then four windows of 15 minutes.
+        Assert.Equal(4, events!.Count);
+        Assert.Equal(7, handler.Seen.Count);
+    }
+
+    [Fact]
     public async Task CompletionEvents_AlwaysFull_AreNull()
     {
         var handler = new Handler(

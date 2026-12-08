@@ -120,7 +120,8 @@ public sealed class TodoistHistoryTests : IDisposable
         string? dateCompleted = null,
         string? due = null,
         bool recurring = false,
-        string? description = "")
+        string? description = "",
+        string? section = null)
     {
         _tasks.Add(JsonSerializer.Serialize(new Dictionary<string, object?>
         {
@@ -128,7 +129,7 @@ public sealed class TodoistHistoryTests : IDisposable
             ["content"] = content,
             ["description"] = description,
             ["project_id"] = Garden,
-            ["section_id"] = null,
+            ["section_id"] = section,
             ["is_completed"] = completed,
             ["is_deleted"] = false,
             ["date_completed"] = dateCompleted,
@@ -324,6 +325,128 @@ public sealed class TodoistHistoryTests : IDisposable
 
         Assert.Equal(3, CompletionsOf("Water plants").Count);
         Assert.Equal(1, import.Counts.Collapsed);
+    }
+
+    [Fact]
+    public async Task APostponedOccurrence_DoneInBothApps_CountsOnce()
+    {
+        // Done here: the Friday occurrence, postponed to Sunday.
+        await using (var db = _database.NewContext())
+        {
+            db.Source = "web";
+            var plants = db.Items.Single(i => i.Title == "Water plants");
+            plants.RecordPastCompletion(
+                Utc("2026-11-22T15:00:00Z"),
+                new DateOnly(2026, 11, 20),
+                new DateOnly(2026, 11, 22));
+            await db.SaveChangesAsync();
+        }
+
+        // ...and in Todoist, which knows it by the day it was due.
+        Completed(Plants, "2026-11-22T15:00:30.000000Z", extra: new
+        {
+            is_recurring = true,
+            completed_due_date_local = "2026-11-22T00:00:00",
+        });
+
+        var (_, import) = await ImportAsync();
+
+        Assert.Single(CompletionsOf("Water plants"));
+        Assert.Equal(1, import.Counts.AlreadyThere);
+    }
+
+    /// <summary>A finished item as the activity log makes it: title
+    /// and project only.</summary>
+    private void FinishedFromTheLog(string taskId, string title, string at)
+    {
+        using var db = _database.NewContext();
+        db.Source = ImportCommand.Source;
+        var garden = db.Projects.Single(p => p.Name == "Garden");
+        var spring = new Project("Spring");
+        var item = new Item(title)
+        {
+            State = ItemState.NextAction,
+            Project = garden,
+        };
+        item.Complete(Utc(at), Chicago);
+        db.Projects.Add(spring);
+        db.Items.Add(item);
+        db.TodoistLinks.Add(new TodoistLink(
+            TodoistKinds.Section,
+            Section,
+            spring.Id,
+            "{}"));
+        db.TodoistLinks.Add(new TodoistLink(
+            TodoistKinds.History,
+            taskId,
+            item.Id,
+            "{}"));
+        db.SaveChanges();
+    }
+
+    private const string Section = "s1e2c3t4i5o6n7x8";
+
+    [Fact]
+    public async Task AFinishedItemFromTheLog_GetsTheExportsNotesAndSection()
+    {
+        FinishedFromTheLog(Taxes, "File taxes", "2026-11-20T16:00:00Z");
+        Completed(Taxes, "2026-11-20T16:00:00.000000Z", "File taxes");
+        ExportTask(
+            Taxes,
+            "File taxes",
+            completed: false,
+            description: "Forms in the blue folder",
+            section: Section);
+
+        var (_, import) = await ImportAsync();
+
+        var item = ItemCalled("File taxes");
+        Assert.Equal("Forms in the blue folder", item.Notes);
+        await using var db = _database.NewContext();
+        Assert.Equal(
+            "Spring",
+            db.Items.Include(i => i.Project)
+                .Single(i => i.Title == "File taxes")
+                .Project?.Name);
+        Assert.Single(CompletionsOf("File taxes"));
+        Assert.Contains(
+            import.Report,
+            line => line.Kind == "updated"
+                && line.Detail.EndsWith(
+                    "notes and project from the export",
+                    StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AFinishedItemFromTheLog_KeepsTheOwnersNotesAndProject()
+    {
+        FinishedFromTheLog(Taxes, "File taxes", "2026-11-20T16:00:00Z");
+        await using (var db = _database.NewContext())
+        {
+            db.Source = "web";
+            var item = db.Items.Single(i => i.Title == "File taxes");
+            item.Notes = "Mine";
+            var elsewhere = new Project("Elsewhere");
+            db.Projects.Add(elsewhere);
+            item.Project = elsewhere;
+            await db.SaveChangesAsync();
+        }
+
+        Completed(Taxes, "2026-11-20T16:00:00.000000Z", "File taxes");
+        ExportTask(
+            Taxes,
+            "File taxes",
+            completed: false,
+            description: "Forms in the blue folder",
+            section: Section);
+
+        await ImportAsync();
+
+        await using var check = _database.NewContext();
+        var kept = check.Items.Include(i => i.Project)
+            .Single(i => i.Title == "File taxes");
+        Assert.Equal("Mine", kept.Notes);
+        Assert.Equal("Elsewhere", kept.Project?.Name);
     }
 
     [Fact]
