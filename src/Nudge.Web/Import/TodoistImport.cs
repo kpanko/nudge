@@ -15,6 +15,12 @@ public static class TodoistKinds
     public const string Section = "section";
     public const string Label = "label";
     public const string Item = "item";
+
+    /// <summary>A finished item made by the history import for a
+    /// task no longer in Todoist (or, for a lost id, for a title):
+    /// kept apart from <see cref="Item"/> so the state import never
+    /// asks Todoist about it.</summary>
+    public const string History = "history";
 }
 
 /// <summary>How the import places things.</summary>

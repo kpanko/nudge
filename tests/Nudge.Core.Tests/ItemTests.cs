@@ -523,4 +523,41 @@ public class ItemTests
         item.RemoveContext(phone);
         Assert.Empty(item.Contexts);
     }
+
+    [Fact]
+    public void RecordPastCompletion_LeavesTheItemAsItIs()
+    {
+        var item = Repeating(
+            "FREQ=WEEKLY;BYDAY=FR",
+            RecurrenceMode.FixedSchedule,
+            Day(2026, 11, 13));
+
+        var completion = item.RecordPastCompletion(
+            November(6, 9),
+            Day(2026, 11, 6),
+            Day(2026, 11, 7));
+
+        Assert.Equal(item.Id, completion.ItemId);
+        Assert.Equal(November(6, 9), completion.CompletedAt);
+        Assert.Equal(Day(2026, 11, 6), completion.OccurrenceDate);
+        Assert.Equal(Day(2026, 11, 7), completion.DueDate);
+        Assert.False(item.IsCompleted);
+        Assert.Equal(Day(2026, 11, 13), item.DueDate);
+        Assert.Equal(Day(2026, 11, 13), item.OccurrenceDate);
+    }
+
+    [Fact]
+    public void RecordPastCompletion_OnAFinishedItem_IsAllowed()
+    {
+        var item = new Item("File taxes");
+        item.Complete(November(12, 8), NewYork);
+
+        var completion = item.RecordPastCompletion(
+            November(2, 8),
+            null,
+            null);
+
+        Assert.Equal(November(2, 8), completion.CompletedAt);
+        Assert.Equal(November(12, 8), item.CompletedAt);
+    }
 }

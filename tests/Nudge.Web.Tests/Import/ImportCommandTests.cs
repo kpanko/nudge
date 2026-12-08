@@ -308,6 +308,134 @@ public sealed class ImportCommandTests : IDisposable
         }
     }
 
+    /// <summary>An invented export: one task gone from Todoist,
+    /// completed twice.</summary>
+    private string ExportZip()
+    {
+        var path = _path + ".zip";
+        using (var zip = System.IO.Compression.ZipFile.Open(
+                   path,
+                   System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using var writer = new StreamWriter(
+                zip.CreateEntry("archive/activities_0000.json").Open());
+            writer.Write(
+                """
+                [
+                  {"id": 2, "object_type": "item", "event_type": "completed",
+                   "object_id": "g1o2n3e4t5a6s7k8",
+                   "event_date": "2026-05-01T12:00:00.000000Z",
+                   "parent_project_id": null,
+                   "extra_data": {"content": "Sharpen tools"}},
+                  {"id": 1, "object_type": "item", "event_type": "completed",
+                   "object_id": "g1o2n3e4t5a6s7k8",
+                   "event_date": "2026-04-01T12:00:00.000000Z",
+                   "parent_project_id": null,
+                   "extra_data": {"content": "Sharpen tools"}}
+                ]
+                """);
+        }
+
+        return path;
+    }
+
+    [Fact]
+    public async Task History_BeforeTheStateImport_Refuses()
+    {
+        var zip = ExportZip();
+
+        var (exit, _, error) = await RunAsync(
+            null,
+            null,
+            "todoist-history",
+            zip,
+            "--apply");
+
+        Assert.Equal(ImportCommand.Refused, exit);
+        Assert.Contains("import todoist --apply", error);
+        Assert.Equal(0, Count("Items"));
+        File.Delete(zip);
+    }
+
+    [Fact]
+    public async Task History_DryRun_ThenApply_ThenAgain()
+    {
+        var zip = ExportZip();
+        var (imported, _, _) = await RunAsync(Token, null, "todoist", "--apply");
+        Assert.Equal(0, imported);
+        var items = Count("Items");
+        var completions = Count("Completions");
+
+        var (dry, output, error) = await RunAsync(
+            null,
+            null,
+            "todoist-history",
+            zip);
+
+        Assert.True(dry == 0, error);
+        Assert.Contains("Dry run", error);
+        Assert.Contains(
+            "created	history	g1o2n3e4t5a6s7k8	Sharpen tools	",
+            output);
+        Assert.Equal(items, Count("Items"));
+        Assert.Equal(completions, Count("Completions"));
+
+        var (applied, _, said) = await RunAsync(
+            null,
+            null,
+            "todoist-history",
+            "--apply",
+            zip);
+
+        Assert.True(applied == 0, said);
+        Assert.Contains("Imported as change", said);
+        Assert.Equal(items + 1, Count("Items"));
+        Assert.Equal(completions + 2, Count("Completions"));
+
+        var (again, _, last) = await RunAsync(
+            null,
+            null,
+            "todoist-history",
+            zip,
+            "--apply");
+
+        Assert.Equal(0, again);
+        Assert.Contains("Nothing to change", last);
+        Assert.Equal(completions + 2, Count("Completions"));
+        File.Delete(zip);
+    }
+
+    [Theory]
+    [InlineData("todoist-history")]
+    [InlineData("todoist-history", "--apply")]
+    [InlineData("todoist-history", "a.zip", "b.zip")]
+    [InlineData("todoist-history", "a.zip", "--apply", "--apply")]
+    [InlineData("todoist-history", "--someday", "a.zip")]
+    public async Task History_OtherArguments_ShowTheUsage(params string[] args)
+    {
+        var (exit, _, error) = await RunAsync(null, null, args);
+
+        Assert.Equal(ImportCommand.UsageError, exit);
+        Assert.Contains("import todoist-history ZIP", error);
+    }
+
+    [Fact]
+    public async Task History_FromAFileThatIsNotAnExport_Refuses()
+    {
+        var path = _path + ".txt";
+        await File.WriteAllTextAsync(path, "not a zip");
+
+        var (exit, _, error) = await RunAsync(
+            null,
+            null,
+            "todoist-history",
+            path);
+
+        Assert.Equal(ImportCommand.Refused, exit);
+        Assert.Contains("Could not read the export", error);
+        File.Delete(path);
+    }
+
     private sealed class FailingTodoist : ITodoistSource
     {
         public Task<TodoistSnapshot> SnapshotAsync(

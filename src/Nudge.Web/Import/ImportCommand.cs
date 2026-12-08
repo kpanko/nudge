@@ -26,6 +26,9 @@ public static class ImportCommand
 
     public const int Refused = 1;
 
+    /// <summary>The form that reads an export's history.</summary>
+    public const string History = "todoist-history";
+
     private const string Usage =
         """
         Usage:
@@ -42,6 +45,14 @@ public static class ImportCommand
         Give the same --waiting-for and --someday names every time: an
         item no longer named is moved back to Next actions, unless it
         was moved by hand in Nudge.
+          import todoist-history ZIP [--apply]
+
+        Reads the completions in a Todoist export (the zip Todoist
+        emails) into the completion history, on the items the first
+        form imported; a task no longer in Todoist gets a finished
+        item. Run the first form with --apply before this one. Running
+        it again adds nothing. Delete the zip afterwards.
+
         The report (titles included) goes to standard output; save it
         somewhere private. Everything else goes to standard error.
         """;
@@ -90,6 +101,18 @@ public static class ImportCommand
         Func<string?> readToken,
         CancellationToken cancellationToken = default)
     {
+        if (args is [History, .. var history])
+        {
+            return await RunHistoryAsync(
+                history,
+                configuration,
+                environment,
+                output,
+                error,
+                clock,
+                cancellationToken);
+        }
+
         if (Parse(args) is not { } request)
         {
             await error.WriteLineAsync(Usage);
@@ -249,6 +272,158 @@ public static class ImportCommand
                 ? $"Imported as change {change}. Undo it with"
                     + $" POST /api/changes/{change}/undo."
                 : "Nothing to change: Nudge already matches Todoist.");
+        return 0;
+    }
+
+    /// <summary>
+    /// <c>import todoist-history ZIP [--apply]</c>: the export's
+    /// completions, as one change, after the state import.
+    /// </summary>
+    private static async Task<int> RunHistoryAsync(
+        string[] args,
+        IConfiguration configuration,
+        IHostEnvironment environment,
+        TextWriter output,
+        TextWriter error,
+        TimeProvider clock,
+        CancellationToken cancellationToken)
+    {
+        var apply = args.Count(arg => arg == "--apply") == 1;
+        var rest = args.Where(arg => arg != "--apply").ToList();
+        if (args.Length != rest.Count + (apply ? 1 : 0)
+            || rest is not [var path]
+            || path.StartsWith("--", StringComparison.Ordinal))
+        {
+            await error.WriteLineAsync(Usage);
+            return UsageError;
+        }
+
+        OwnerTimeZone zone;
+        try
+        {
+            zone = OwnerTimeZone.From(configuration, environment);
+        }
+        catch (InvalidOperationException e)
+        {
+            await error.WriteLineAsync(e.Message);
+            return Refused;
+        }
+
+        var connection = new SqliteConnectionStringBuilder(
+            DatabaseSetup.ConnectionString(configuration))
+        {
+            Mode = SqliteOpenMode.ReadWrite,
+        };
+        var file = Path.GetFullPath(connection.DataSource);
+        await error.WriteLineAsync($"Database: {file}");
+        if (!File.Exists(file))
+        {
+            await error.WriteLineAsync(
+                $"There is no database at {file}. Set"
+                + " ConnectionStrings__Nudge to the app's database."
+                + " Nothing was created.");
+            return Refused;
+        }
+
+        TodoistExport export;
+        try
+        {
+            await using var stream = File.OpenRead(path);
+            export = TodoistExport.Read(stream);
+        }
+        catch (Exception e) when (
+            e is IOException or UnauthorizedAccessException
+                or InvalidDataException or System.Text.Json.JsonException)
+        {
+            await error.WriteLineAsync(
+                "Could not read the export: " + e.Message);
+            return Refused;
+        }
+
+        var options = new DbContextOptionsBuilder<NudgeDbContext>()
+            .UseSqlite(connection.ConnectionString)
+            .Options;
+        await using var db = new NudgeDbContext(options, clock)
+        {
+            Source = Source,
+            Description = "Import of Todoist history",
+        };
+        if ((await db.Database.GetPendingMigrationsAsync(cancellationToken))
+            .Any())
+        {
+            await error.WriteLineAsync(
+                "The database is not up to date. Start the app, or"
+                + " wait for it to finish starting, and try again."
+                + " Nothing was changed.");
+            return Refused;
+        }
+
+        if (!await TodoistHistory.StateImportedAsync(db, cancellationToken))
+        {
+            await error.WriteLineAsync(
+                "Nothing has been imported from Todoist yet. Run"
+                + " 'import todoist --apply' first, so that the"
+                + " completions of open tasks have items to go on."
+                + " Nothing was changed.");
+            return Refused;
+        }
+
+        var import = new TodoistHistory(
+            db,
+            new TodoistHistoryOptions(zone.Zone));
+        long? changeId = null;
+        await using (var transaction = await db.Database
+                         .BeginTransactionAsync(cancellationToken))
+        {
+            await import.RunAsync(export, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            if (apply)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                changeId = db.LastChange?.Id;
+            }
+            else
+            {
+                await transaction.RollbackAsync(cancellationToken);
+            }
+        }
+
+        await output.WriteLineAsync("result\twhat\ttodoist id\tname\tdetail");
+        foreach (var line in import.Report)
+        {
+            await output.WriteLineAsync(string.Join(
+                '\t',
+                Clean(line.Kind),
+                Clean(line.What),
+                Clean(line.TodoistId),
+                Clean(line.Name),
+                Clean(line.Detail)));
+        }
+
+        var counts = import.Counts;
+        await error.WriteLineAsync(
+            $"Completion events: {counts.Events}; taken back:"
+            + $" {counts.Undone}; repeats within a minute:"
+            + $" {counts.Collapsed}; from completed tasks with no event:"
+            + $" {counts.FromTasks}.");
+        await error.WriteLineAsync(
+            $"Completions recorded: {counts.Recorded}; already there:"
+            + $" {counts.AlreadyThere}; finished items made:"
+            + $" {counts.ItemsCreated}; report lines skipped:"
+            + $" {import.Report.Count(l => l.Kind == "skipped")}.");
+        if (!apply)
+        {
+            await error.WriteLineAsync(
+                "Dry run: nothing was kept. Run again with --apply to"
+                + " import.");
+            return 0;
+        }
+
+        await error.WriteLineAsync(
+            changeId is { } change
+                ? $"Imported as change {change}. Undo it with"
+                    + $" POST /api/changes/{change}/undo. Delete the zip."
+                : "Nothing to change: the history is already in Nudge.");
         return 0;
     }
 

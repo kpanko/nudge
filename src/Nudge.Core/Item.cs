@@ -289,6 +289,32 @@ public sealed class Item
     }
 
     /// <summary>
+    /// Records a completion made before the item came to Nudge, such
+    /// as one read from another app's history. Nothing about the
+    /// item changes: it does not move on, and it is not finished.
+    /// The record is saved with the item, like one made by
+    /// <see cref="Complete"/>.
+    /// </summary>
+    /// <param name="at">When it was completed.</param>
+    /// <param name="occurrenceDate">The day the rule placed that
+    /// occurrence on, if it repeated and that is known.</param>
+    /// <param name="dueDate">The day it was due, if known.</param>
+    /// <returns>The record of this completion.</returns>
+    public Completion RecordPastCompletion(
+        DateTimeOffset at,
+        DateOnly? occurrenceDate,
+        DateOnly? dueDate)
+    {
+        var completion = new Completion(
+            Id,
+            occurrenceDate,
+            dueDate,
+            at);
+        _completions.Add(completion);
+        return completion;
+    }
+
+    /// <summary>
     /// Deletes the item by marking it. Nothing else about it
     /// changes, so taking the deletion back leaves it exactly as it
     /// was.

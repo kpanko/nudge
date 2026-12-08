@@ -2900,3 +2900,63 @@ date).
 
 **Consequences:** Imports made before this change were never run on
 real data, so labels need no move from name links to id links.
+
+## 2026-12-07 History import details (#47)
+
+**Context:** Building `import todoist-history` against the shape of
+the owner's export (structure only, no content read) settled points
+the design left open.
+
+**Decision:**
+- It refuses to run until `import todoist --apply` has linked at
+  least one task: without those links the completions of open tasks
+  would land on finished copies.
+- A task no longer linked (gone from Todoist, or open in the export
+  but not in Nudge, which the report marks) becomes one finished,
+  non-repeating item on Next actions, in the task's linked project
+  if any, with its description as Notes; labels and priority are
+  not brought in. Its last completion finishes it, so that one has
+  no occurrence date; the others keep theirs. Its link has a kind of
+  its own (`history`), so the state import never asks Todoist about
+  it.
+- About 1,400 old events (2015 to 2019) carry one all-digit number
+  in place of the task id for some 55 tasks. Any all-digit id is
+  taken as lost: those events are grouped by title (case ignored)
+  and never matched to a link.
+- A completion within a minute of one the item already has, and not
+  of a different occurrence, is the same one. This makes a rerun add
+  nothing, and keeps a task the state import completed (at
+  Todoist's time) from being recorded twice. The same rule collapses
+  repeats in the log, so two occurrences done seconds apart both
+  count.
+- An `uncompleted` event takes back the latest completion before it
+  that still stands.
+- The due date comes from `completed_due_date_local` on recent
+  events. An older event's `due_date` (an instant at the end of the
+  day) may be the next occurrence's for a task that repeated, and
+  old events do not say whether it did, so it is used only for a
+  task the export's tasks show with a due date that does not
+  repeat. A due date given as an instant in UTC falls on the owner's
+  day. The occurrence date is the due date when the event says the
+  task repeated.
+- Event ids are numbers of up to 37 digits, so they are kept as text
+  and only order events of the same instant.
+- The zip is not deleted by the command; the owner deletes it.
+
+**Alternatives considered:** A link per imported completion (about
+8,000 rows, for what the time rule already gives); matching lost ids
+to tasks by title in the items file (titles repeat across tasks);
+running without the state import (open tasks would be doubled).
+
+**Consequences:** A dry run on the real export (on a scratch
+database, with no tasks linked) read 7,919 completion events: 48
+taken back, 73 repeats, plus 50 from completed tasks with no event,
+7,848 in all, on 1,432 finished items. Once the state import has
+run, the open tasks' completions go on their items instead. Two
+different tasks of the same title under a lost id share one item.
+Known gap, left for #48: the state import does not look for a
+completion already recorded before completing a task gone from
+Todoist, so a task completed in Todoist, brought in by a history
+import and then found gone by the state import would be recorded
+twice. This export predates every state import, so it cannot happen
+with it; completions since the export (#48) must check.
