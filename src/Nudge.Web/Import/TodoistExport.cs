@@ -152,6 +152,8 @@ public sealed record TodoistActivity
 /// <summary>One task of the export, open or completed.</summary>
 public sealed record TodoistExportItem
 {
+    /// <summary>Null if the export has none, despite the type.
+    /// </summary>
     [JsonPropertyName("id")]
     public string Id { get; init; } = "";
 

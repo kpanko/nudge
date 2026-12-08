@@ -327,6 +327,30 @@ public sealed class TodoistHistoryTests : IDisposable
     }
 
     [Fact]
+    public async Task AfterATakeBack_ARepeatOfWhatStands_StillCountsOnce()
+    {
+        object Day(int day) => new
+        {
+            is_recurring = true,
+            completed_due_date_local = $"2026-11-{day:00}T00:00:00",
+        };
+
+        Completed(Plants, "2026-11-20T15:00:00.000000Z", extra: Day(13));
+        Completed(Plants, "2026-11-20T15:00:05.000000Z", extra: Day(20));
+        Event("uncompleted", Plants, "2026-11-20T15:00:10.000000Z",
+            "Water plants");
+        Completed(Plants, "2026-11-20T15:00:15.000000Z", extra: Day(13));
+
+        var (_, import) = await ImportAsync();
+
+        Assert.Equal(
+            [new DateOnly(2026, 11, 13)],
+            CompletionsOf("Water plants").Select(c => c.OccurrenceDate));
+        Assert.Equal(1, import.Counts.Undone);
+        Assert.Equal(1, import.Counts.Collapsed);
+    }
+
+    [Fact]
     public async Task ACompletedTaskWithNoEventNearItsDate_GetsOneCompletion()
     {
         ExportTask(
@@ -544,6 +568,7 @@ public sealed class TodoistHistoryTests : IDisposable
              "event_type": "completed", "object_type": "item",
              "object_id": null, "extra_data": null}
             """);
+        _tasks.Add("""{"id": null, "content": "No id"}""");
         _tasks.Add(
             """
             {"id": "n1u2l3l4d5u6e7x8", "content": "Oil hinges",

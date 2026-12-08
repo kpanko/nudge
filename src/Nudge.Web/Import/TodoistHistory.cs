@@ -127,7 +127,8 @@ public sealed class TodoistHistory(
 
         _ran = true;
         var tasks = new Dictionary<string, TodoistExportItem>();
-        foreach (var task in export.Items.Where(t => t.Id.Length > 0))
+        foreach (var task in export.Items.Where(
+                     t => !string.IsNullOrEmpty(t.Id)))
         {
             tasks[task.Id] = task;
         }
@@ -285,7 +286,8 @@ public sealed class TodoistHistory(
                         undone++;
                     }
 
-                    last = null;
+                    // A repeat is compared with what still stands.
+                    last = kept.Count > 0 ? kept[^1] : null;
                     continue;
                 }
 
