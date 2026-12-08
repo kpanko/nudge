@@ -12,19 +12,21 @@ acceptance after daily use (M2 on hold)
   2026-12-07 "Todoist importer design". Running the imports on the
   deployed app is the owner's step (Todoist token, uploading the
   zip); the commands do a dry run unless given `--apply`.
-  - #46: PR #50 open (head df161c7), `import todoist [--apply]`
-    with a `TodoistLinks` table and migration. Locally Core 228 and
-    Web 1284 passed (browser tests not run). An independent review's
-    two bugs and four likely bugs are fixed, each with a test.
-    CodeRabbit requested on 2026-12-07. Not yet run against the real
-    Todoist API (field names from its OpenAPI document). At session
-    end (2026-12-07) CI had passed and CodeRabbit's review was still
-    running. Next: answer or fix its comments, then merge with a
-    merge commit (the deploy follows); the owner then runs a dry run
-    over `fly ssh console` (steps in the PR) and reads the report
-    before `--apply`. https://github.com/kpanko/nudge/pull/50
-  - #47 (history from the export) needs #46's links: start it from
-    main once #50 is merged. The export is the owner's
+  - #46: PR #50 merged on 2026-12-07 with a merge commit (0d88b06);
+    #46 closed and ticked. Deployed: `/healthz` answered 0.1.173,
+    commit 0d88b06, so the `TodoistLinks` migration ran. CodeRabbit's
+    14 comments: 13 fixed in 6890fe2, each with a test, threads
+    answered and resolved; one declined (an interval rule Todoist
+    moved runs from the new date, as Todoist's help says), its
+    thread answered and left open. An independent review of 6890fe2
+    found a label bug and a likely one, fixed in 29ae2f6 with tests.
+    At 29ae2f6 locally Core 228 and Web 1299 passed (browser tests
+    not run); CI passed. Not yet run against the real Todoist API.
+    Next, the owner's step: a dry run over `fly ssh console` (steps
+    in the PR), read the report, then `--apply`.
+    https://github.com/kpanko/nudge/pull/50
+  - #47 (history from the export) needs #46's links: it can start
+    from main now. The export is the owner's
     `Todoist data.zip` in their Downloads folder (never committed);
     its layout is described in DECISIONS.md, 2026-12-07 "Todoist
     importer design". #48 follows.
@@ -680,10 +682,9 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-- M4: handle CodeRabbit on PR #50 and merge it; the owner's dry run
-  of `import todoist` on the deployed app (first contact with the
-  real API); then #47 (history from the export) and #48
-  (completions since the export).
+- M4: the owner's dry run of `import todoist` on the deployed app
+  (first contact with the real API); #47 (history from the export)
+  can be built meanwhile, then #48 (completions since the export).
 00. #28 is closed. Still untried: the shortcuts, the
    item dialog, the counts, the new navigation, the project pages
    and search on the deployed app and on a phone.
@@ -732,8 +733,14 @@ pending migrations to the production database at `/data/nudge.db`.
 - #46 choices (DECISIONS.md, 2026-12-07 "State import details"):
   a same-named Nudge project or context is taken over and keeps its
   name; `--waiting-for`/`--someday` must be repeated on every run; a
-  task neither open nor completed in the past year counts as
-  deleted.
+  task neither open nor completed in the past 366 days counts as
+  deleted. From CodeRabbit's review (DECISIONS.md, "State import:
+  answers to CodeRabbit's review"): labels are linked by Todoist id,
+  so a rename renames the context; a label named by a flag moves an
+  inbox task too; a due date cleared in Nudge wins over a repeat
+  rule Todoist added; a defer date set in Nudge protects a gone
+  task; a moved interval rule runs from its new date, as in
+  Todoist.
 - PR #19 review findings (2026-11-29), and how PR #23 (merged)
   answers them: (a) the highlight and the
   saved item disagreed on a line ending in spaces: fixed, one
