@@ -2960,3 +2960,69 @@ Todoist, so a task completed in Todoist, brought in by a history
 import and then found gone by the state import would be recorded
 twice. This export predates every state import, so it cannot happen
 with it; completions since the export (#48) must check.
+
+## 2026-12-08 Completions since the export (#48)
+
+**Context:** The export (16 Nov 2026) holds completions up to the day
+it was made; the owner keeps using Todoist until cutover. The design
+left "completions since the export" to its own PR. The Todoist API
+offers two sources: the completed-tasks list (it does not say whether
+each occurrence of a repeating task is listed) and the activity log
+(`GET /api/v1/activities`), which logs every completion, the same
+kind of record the export's history import already reads.
+
+**Decision:**
+- Every `import todoist` run also reads the activity log's
+  `item:completed` and `item:uncompleted` events from 15 Nov 2026 (a
+  day before the export, so nothing falls between) to now, and
+  brings them in with the history import's rules: taken-back
+  completions dropped, repeats within a minute counted once, a
+  completion within a minute of one the item already has not
+  recorded again, a task with no link given a finished item. A
+  completion both the export and the log hold is recorded once.
+- The log is read before the open tasks, and brought in after the
+  state import, in the same change, seeing what the state import has
+  added but not saved. So a task the state import completes (at
+  Todoist's completion time) already has that completion, and the
+  log's copy of it is not recorded again.
+- On an item linked to a task that is not open and repeating in
+  Todoist now, nothing new from the log is recorded (only counted
+  and reported): that task was finished in Todoist, and completing
+  its item records the completion, whether the state import does it
+  or, when it leaves the item alone (changed here, Todoist could not
+  say), the owner. This closes the gap noted in the #47 entry. The
+  cost: occurrences completed since the last run (on the first run,
+  since 15 Nov 2026) are not recorded for a repeating task that has
+  since ended its series, lost its repeat, been deleted, or had its
+  project archived in Todoist.
+- A task with a finished item from an earlier run and an item now
+  (reopened in Todoist) counts the finished item's completions as
+  had, so none is recorded twice.
+- The log is read a week at a time. Todoist says a date range
+  changes its paging without saying how, so a full page (200) with
+  no next page is read again in halves, down to an hour; past that
+  the log counts as unreadable.
+- In the log, an id of digits alone is a real id; only the export
+  has lost ones.
+- If the log cannot be read, the rest of the import goes on and the
+  run says so; the next run reads the whole range again.
+- A completion taken back in Todoist after a run brought it in stays
+  in Nudge: completions are only ever added.
+- The report lines of this part start with `completions`, and
+  standard error gives its counts.
+
+**Alternatives considered:** A separate command (one more step for
+the owner to remember on every run until cutover); the
+completed-tasks list (may list a repeating task once, not each
+occurrence); a second change in the same run (two undos for one
+run); recording the log's completions on items still open here
+(counted twice once the item is completed).
+
+**Consequences:** Not yet run against the real API: the endpoint's
+query form (`object_event_types` as a JSON array) and whether its
+`extra_data` holds `is_recurring` and `completed_due_date_local` are
+from the docs and the export, not tested. Without them, occurrence
+and due dates of new completions are left empty, as for old export
+events. The owner's dry run shows the counts first. The log is read
+from 15 Nov 2026 on every run, so each run reads a little more until
+cutover; the time rule keeps reruns from adding anything.

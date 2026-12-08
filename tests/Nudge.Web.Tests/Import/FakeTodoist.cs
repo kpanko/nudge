@@ -31,6 +31,26 @@ internal sealed class FakeTodoist(string json) : ITodoistSource
         return Task.FromResult(found);
     }
 
+    /// <summary>The activity log's completion events; null stands
+    /// for a log that could not be read.</summary>
+    public List<TodoistActivity>? Events { get; set; } = [];
+
+    /// <summary>The ranges the log was asked for.</summary>
+    public List<(DateTimeOffset Since, DateTimeOffset Until)> EventsAsked
+    {
+        get;
+    } = [];
+
+    public Task<IReadOnlyList<TodoistActivity>?> CompletionEventsAsync(
+        DateTimeOffset since,
+        DateTimeOffset until,
+        CancellationToken cancellationToken)
+    {
+        EventsAsked.Add((since, until));
+        return Task.FromResult<IReadOnlyList<TodoistActivity>?>(
+            Events?.ToList());
+    }
+
     /// <summary>
     /// An invented account: an inbox, projects three deep, an
     /// archived project, a section, two labels (one in a different

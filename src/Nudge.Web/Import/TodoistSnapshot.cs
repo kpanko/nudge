@@ -287,4 +287,15 @@ public interface ITodoistSource
         IReadOnlyCollection<string> taskIds,
         DateTimeOffset now,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The activity log's task completions, and the events that took
+    /// one back, from <paramref name="since"/> up to
+    /// <paramref name="until"/>; null if they could not all be read.
+    /// Never throws for a failed request.
+    /// </summary>
+    Task<IReadOnlyList<TodoistActivity>?> CompletionEventsAsync(
+        DateTimeOffset since,
+        DateTimeOffset until,
+        CancellationToken cancellationToken);
 }

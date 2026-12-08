@@ -8,7 +8,15 @@ namespace Nudge.Web.Import;
 /// <summary>How the history import places things.</summary>
 /// <param name="Zone">The owner's time zone, for due dates given as
 /// an instant and for what day a completion fell on.</param>
-public sealed record TodoistHistoryOptions(TimeZoneInfo Zone);
+/// <param name="OpenRepeating">Set when the completions come from the
+/// live account's activity log rather than an export: the ids of the
+/// tasks open and repeating in Todoist now. A completion of any
+/// other linked task is then not recorded: that task was finished in
+/// Todoist, and completing its item (by the state import, or the
+/// owner) records it. And no id is taken as lost.</param>
+public sealed record TodoistHistoryOptions(
+    TimeZoneInfo Zone,
+    IReadOnlySet<string>? OpenRepeating = null);
 
 /// <summary>What the history import found and did, in numbers; the
 /// only part of it that may go to a log.</summary>
@@ -34,6 +42,12 @@ public sealed record TodoistHistoryCounts
 
     /// <summary>Completions added.</summary>
     public int Recorded { get; init; }
+
+    /// <summary>From the live account only: completions not recorded
+    /// because their task is no longer open and repeating in Todoist,
+    /// so completing its item records the one that finished it.
+    /// </summary>
+    public int OfFinishedTasks { get; init; }
 
     /// <summary>Finished items made for tasks no longer in Todoist.
     /// </summary>
@@ -66,6 +80,13 @@ public sealed record TodoistHistoryCounts
 /// taken to be that one, so a second run, or a completion the state
 /// import made for a task completed in Todoist, is not recorded
 /// twice.
+/// </para>
+/// <para>
+/// The same runs on the live account's activity log, for completions
+/// made since the export (<see cref="TodoistHistoryOptions.OpenRepeating"/>),
+/// in the same context as a state import not yet saved: what that
+/// import has added (links, items, completions, projects) counts as
+/// if it were saved.
 /// </para>
 /// <para>
 /// It only changes the context; the caller sets
@@ -135,40 +156,74 @@ public sealed class TodoistHistory(
 
         var (done, counts) = Completions(export, tasks);
 
-        var links = (await db.TodoistLinks.ToListAsync(cancellationToken))
+        // Read into the context, so that what a state import in the
+        // same context added and has not saved is found too, and what
+        // it removed is not.
+        db.ChangeTracker.DetectChanges();
+        await db.TodoistLinks.LoadAsync(cancellationToken);
+        var links = db.TodoistLinks.Local
             .ToDictionary(link => (link.Kind, link.TodoistId));
         var targets = new Dictionary<string, TodoistLink>();
+
+        // A task with a finished item from before and an item now
+        // (reopened in Todoist): what the finished one holds counts.
+        var before = new Dictionary<string, Guid>();
         foreach (var key in done.Keys)
         {
+            links.TryGetValue((TodoistKinds.History, key), out var history);
             if (!key.StartsWith(ByTitle, StringComparison.Ordinal)
                 && links.TryGetValue((TodoistKinds.Item, key), out var link))
             {
                 targets[key] = link;
+                if (history is not null)
+                {
+                    before[key] = history.TargetId;
+                }
             }
-            else if (links.TryGetValue((TodoistKinds.History, key), out link))
+            else if (history is not null)
             {
-                targets[key] = link;
+                targets[key] = history;
             }
         }
 
-        var ids = targets.Values.Select(link => link.TargetId).ToList();
-        var items = await db.Items
-            .IgnoreQueryFilters()
+        var ids = targets.Values
+            .Select(link => link.TargetId)
+            .Concat(before.Values)
+            .ToHashSet();
+        var items = db.Items.Local
             .Where(item => ids.Contains(item.Id))
-            .ToDictionaryAsync(item => item.Id, cancellationToken);
-        var had = (await db.Completions
-                .AsNoTracking()
-                .Where(c => ids.Contains(c.ItemId))
-                .Select(c => new { c.ItemId, c.CompletedAt, c.OccurrenceDate })
-                .ToListAsync(cancellationToken))
+            .ToDictionary(item => item.Id);
+        var unread = ids.Where(id => !items.ContainsKey(id)).ToList();
+        foreach (var item in await db.Items
+                     .IgnoreQueryFilters()
+                     .Where(item => unread.Contains(item.Id))
+                     .ToListAsync(cancellationToken))
+        {
+            items[item.Id] = item;
+        }
+
+        var stored = await db.Completions
+            .AsNoTracking()
+            .Where(c => ids.Contains(c.ItemId))
+            .Select(c => new { c.ItemId, c.CompletedAt, c.OccurrenceDate })
+            .ToListAsync(cancellationToken);
+        var had = stored
+            .Select(c => (c.ItemId, c.CompletedAt, c.OccurrenceDate))
+            .Concat(db.ChangeTracker.Entries<Completion>()
+                .Where(entry => entry.State == EntityState.Added
+                    && ids.Contains(entry.Entity.ItemId))
+                .Select(entry => (
+                    entry.Entity.ItemId,
+                    entry.Entity.CompletedAt,
+                    entry.Entity.OccurrenceDate)))
             .ToLookup(
                 c => c.ItemId,
                 c => (c.CompletedAt, c.OccurrenceDate));
-        var projects = await db.Projects
-            .IgnoreQueryFilters()
-            .ToDictionaryAsync(project => project.Id, cancellationToken);
+        await db.Projects.IgnoreQueryFilters().LoadAsync(cancellationToken);
+        var projects = db.Projects.Local
+            .ToDictionary(project => project.Id);
 
-        int alreadyThere = 0, recorded = 0, created = 0;
+        int alreadyThere = 0, recorded = 0, created = 0, left = 0;
         foreach (var (key, list) in done.OrderBy(
                      pair => pair.Key,
                      StringComparer.Ordinal))
@@ -185,13 +240,33 @@ public sealed class TodoistHistory(
                     continue;
                 }
 
-                var times = had[item.Id].ToList();
+                // From the live account, a task no longer open and
+                // repeating in Todoist has been finished there: the
+                // state import records that completion when it
+                // completes the item, and the owner's own completion
+                // stands for it if it does not. So nothing more is
+                // recorded on its item, or it would count twice.
+                var finished = options.OpenRepeating is { } repeating
+                    && link.Kind == TodoistKinds.Item
+                    && !repeating.Contains(key);
+                var times = had[item.Id]
+                    .Concat(before.TryGetValue(key, out var earlier)
+                        ? had[earlier]
+                        : [])
+                    .ToList();
                 var added = 0;
+                var kept = 0;
                 foreach (var completion in list)
                 {
                     if (times.Any(t => Same(t, completion)))
                     {
                         alreadyThere++;
+                        continue;
+                    }
+
+                    if (finished)
+                    {
+                        kept++;
                         continue;
                     }
 
@@ -204,6 +279,17 @@ public sealed class TodoistHistory(
                 }
 
                 recorded += added;
+                left += kept;
+                if (kept > 0)
+                {
+                    Say("skipped", link.Kind, key, item.Title,
+                        "not open and repeating in Todoist now; "
+                        + $"{Count(kept)} not recorded, as completing"
+                        + " the item records it"
+                        + (item.IsCompleted ? "" : " (still open here)"));
+                    continue;
+                }
+
                 Say(added > 0 ? "recorded" : "unchanged", link.Kind, key,
                     item.Title,
                     added == list.Count
@@ -238,6 +324,7 @@ public sealed class TodoistHistory(
             AlreadyThere = alreadyThere,
             Recorded = recorded,
             ItemsCreated = created,
+            OfFinishedTasks = left,
         };
     }
 
@@ -463,16 +550,17 @@ public sealed class TodoistHistory(
 
     /// <summary>The task's id, or for a lost id the title it had.
     /// </summary>
-    private static string Key(TodoistActivity activity) =>
+    private string Key(TodoistActivity activity) =>
         activity.ObjectId is { } id && !IsLost(id)
             ? id
             : ByTitle + Title(activity.Content ?? "").ToLowerInvariant();
 
-    /// <summary>Todoist's ids are letters and digits; an id of
-    /// digits alone is one from before, which no link holds.
-    /// </summary>
-    private static bool IsLost(string id) =>
-        id.Length == 0 || id.All(char.IsAsciiDigit);
+    /// <summary>Todoist's ids are letters and digits; in an export,
+    /// an id of digits alone is one from before, which no link holds.
+    /// The live account gives only ids of now.</summary>
+    private bool IsLost(string id) =>
+        id.Length == 0
+        || (options.OpenRepeating is null && id.All(char.IsAsciiDigit));
 
     /// <summary>Whether a completion is one already had: within a
     /// minute of it, and not of another occurrence.</summary>
