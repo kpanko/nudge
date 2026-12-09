@@ -413,4 +413,58 @@ public sealed class ReminderAlertTests
         await Expect(complete).ToBeEnabledAsync();
         Assert.False(await IsCompletedAsync(host, ids[Call]));
     }
+
+    // Another tab writes back the store from a copy it read before
+    // this tab's dismissal: the lock keeps the dismissal waiting until
+    // that write is done, so neither change is lost.
+    [PlaywrightFact]
+    public async Task Dismiss_WhileAnotherTabChangesTheStore_IsKept()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        await SeedAsync(
+            host,
+            (Call, clock.Now.AddMinutes(-5)),
+            (Letter, clock.Now.AddMinutes(-1)));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "/projects");
+        await using var _ = context;
+        await Expect(Alerts(page)).ToHaveCountAsync(2);
+        var other = await context.NewPageAsync();
+        await other.GotoAsync("/missed");
+        await other.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await other.EvaluateAsync(
+            """
+            store => new Promise(held => {
+                const release = new Promise(r => window.releaseLock = r);
+                navigator.locks.request(store, async () => {
+                    const state =
+                        JSON.parse(localStorage.getItem(store)) ?? {};
+                    held();
+                    await release;
+                    state["invented-other"] = {
+                        dismissed: true,
+                        at: Date.now(),
+                    };
+                    localStorage.setItem(store, JSON.stringify(state));
+                });
+            })
+            """,
+            Store);
+
+        await Named(AlertFor(page, Letter), "Dismiss").ClickAsync();
+        await other.EvaluateAsync("() => window.releaseLock()");
+
+        await Expect(AlertFor(page, Letter)).ToHaveCountAsync(0);
+        await page.ReloadAsync();
+        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+        await Expect(AlertFor(page, Letter)).ToHaveCountAsync(0);
+        Assert.True(await page.EvaluateAsync<bool>(
+            "store => 'invented-other' in JSON.parse(localStorage"
+                + ".getItem(store))",
+            Store));
+    }
 }

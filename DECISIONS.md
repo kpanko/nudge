@@ -3000,6 +3000,10 @@ page is open: no Web Push, no service worker.
   dropped two days after it was last written once the firing is no
   longer due, not at once, so a look begun in one tab before another
   tab dismissed a new firing cannot take the dismissal away.
+  Every change made from what was read (dismiss, snooze, notified,
+  prune) holds a Web Lock named after the store, so one tab cannot
+  write back a copy read before another tab's change. Pages without
+  locks (plain http) change it unguarded.
 - A reminder whose fire time cannot be represented (an offset past
   the last date of the calendar) does not fire, on the Missed page,
   in the navigation's count and in the alerts, rather than failing

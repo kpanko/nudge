@@ -60,10 +60,30 @@
         }
     }
 
+    // Tabs share the store, and storage itself does not keep one
+    // tab's read and write together. Each change made from what was
+    // read holds a lock, so that no tab writes back a copy taken
+    // before another tab's change (a dismissal lost to a prune). On
+    // a page without locks (not https) it is changed at once.
+    async function locked(edit) {
+        if (!navigator.locks) {
+            edit();
+            return;
+        }
+        try {
+            await navigator.locks.request(storeName, () => edit());
+        } catch {
+            // The lock was refused: changed unguarded, as before.
+            edit();
+        }
+    }
+
     function change(key, update) {
-        const state = load();
-        state[key] = { ...update(state[key] ?? {}), at: Date.now() };
-        save(state);
+        return locked(() => {
+            const state = load();
+            state[key] = { ...update(state[key] ?? {}), at: Date.now() };
+            save(state);
+        });
     }
 
     let due = [];
@@ -101,22 +121,25 @@
 
     const notificationsAvailable = () => "Notification" in window;
 
-    function notify(reminders) {
-        const state = load();
-        const fresh = reminders.filter(r => !state[r.key]?.notified);
-        if (fresh.length === 0) {
-            return;
-        }
-        for (const reminder of fresh) {
-            state[reminder.key] = {
-                ...(state[reminder.key] ?? {}),
-                notified: true,
-                at: Date.now(),
-            };
-        }
-        save(state);
+    async function notify(reminders) {
+        let fresh = [];
+        await locked(() => {
+            const state = load();
+            fresh = reminders.filter(r => !state[r.key]?.notified);
+            for (const reminder of fresh) {
+                state[reminder.key] = {
+                    ...(state[reminder.key] ?? {}),
+                    notified: true,
+                    at: Date.now(),
+                };
+            }
+            if (fresh.length > 0) {
+                save(state);
+            }
+        });
 
-        if (!notificationsAvailable()
+        if (fresh.length === 0
+            || !notificationsAvailable()
             || Notification.permission !== "granted"
             || (!document.hidden && document.hasFocus())) {
             return;
@@ -167,8 +190,8 @@
         ["Tomorrow 09:00", tomorrowMorning],
     ];
 
-    function snooze(reminder, until) {
-        change(reminder.key, kept => ({
+    async function snooze(reminder, until) {
+        await change(reminder.key, kept => ({
             ...kept,
             until,
             // Notified again when it comes back.
@@ -178,8 +201,8 @@
         schedule();
     }
 
-    function dismiss(reminder) {
-        change(reminder.key, kept => ({ ...kept, dismissed: true }));
+    async function dismiss(reminder) {
+        await change(reminder.key, kept => ({ ...kept, dismissed: true }));
         render(true);
     }
 
@@ -360,18 +383,21 @@
     // store does not grow.
     function prune() {
         const keys = new Set(due.map(r => r.key));
-        const now = Date.now();
-        const state = load();
-        let dropped = false;
-        for (const [key, kept] of Object.entries(state)) {
-            if (!keys.has(key) && !(now - (kept?.at ?? 0) < keepFor)) {
-                delete state[key];
-                dropped = true;
+        return locked(() => {
+            const now = Date.now();
+            const state = load();
+            let dropped = false;
+            for (const [key, kept] of Object.entries(state)) {
+                if (!keys.has(key)
+                    && !(now - (kept?.at ?? 0) < keepFor)) {
+                    delete state[key];
+                    dropped = true;
+                }
             }
-        }
-        if (dropped) {
-            save(state);
-        }
+            if (dropped) {
+                save(state);
+            }
+        });
     }
 
     // The next look: when the next reminder comes due, when a snooze
@@ -419,7 +445,7 @@
                 const reply = await response.json();
                 due = reply.due ?? [];
                 next = reply.next ?? null;
-                prune();
+                await prune();
             }
         } catch {
             // Offline, restarting, or timed out: ask again later.
