@@ -46,20 +46,28 @@ acceptance after daily use (M2 on hold)
     https://github.com/kpanko/nudge/pull/51
     Owner's step, after the state import's `--apply`: upload the zip
     to `/tmp`, dry run, then `--apply`, then delete the zip.
-  - #48 (completions since the export): PR #52 opened on 2026-12-07
-    on branch `claude/m4-completions-since`; it ticks the last M4
-    task. Every `import todoist` run now also reads the activity log
-    (from 15 Nov 2026) and brings its completions in, in the same
-    change, after the state import. Choices in DECISIONS.md,
-    2026-12-07 "Completions since the export (#48)". Two independent
-    reviews found six defects, all fixed with tests. Locally Core 230
-    and Web 1342 passed (browser tests not run). CodeRabbit review
-    requested on 2026-12-07; CI not yet reported. Next: answer
-    CodeRabbit (or merge without it after about an hour), merge with
-    a merge commit once CI passes, check `/healthz` for the new
-    commit. Not run against the real Todoist API: the owner's dry
-    run is the first contact (check the "Completions since 15 Nov
-    2026: events N" line; `events 0` means the query form is wrong).
+  - #48 (completions since the export): PR #52 merged on 2026-12-08
+    with a merge commit (7538c56); #48 closed and ticked, so every M4
+    task is ticked. M4 stays `in-progress`: its acceptance criteria
+    need the real imports. Deployed: `/healthz` answered 0.1.188,
+    commit 7538c56 (no migration). Every `import todoist` run now
+    also reads the activity log (from 15 Nov 2026) and brings its
+    completions in, in the same change, after the state import.
+    Choices in DECISIONS.md, 2026-12-07 "Completions since the
+    export (#48)". Two independent reviews found six defects and
+    CodeRabbit three more (a dense hour of the log, a postponed
+    occurrence done in both apps, export notes for finished items
+    made from the log); all fixed with tests, threads answered and
+    resolved. Before merging, main (with PR #53) was merged into the
+    branch (abc9b51); the one conflict, in DECISIONS.md, kept both
+    entries. Locally at abc9b51 Core 230 and Web 1365 passed
+    (browser tests not run). CI on the merge commit first failed in
+    an unrelated browser test (`ItemDialogTests.ModifiedClick_
+    OpensTheItemsPage`, a 30 s wait for a new page; same tree passed
+    on the PR) and passed on a rerun. Not run against the real
+    Todoist API: the owner's dry run is the first contact (check the
+    "Completions since 15 Nov 2026: events N" line; `events 0` means
+    the query form is wrong).
     https://github.com/kpanko/nudge/pull/52
 - UX polish from issue #28: done; #28 closed on 2026-12-07 with a
   summary comment. Fuller Organize (item 4) was dropped as covered;
@@ -736,8 +744,7 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-- M4: merge PR #52 (#48, completions since the export) once CI and
-  CodeRabbit are answered. Then every M4 task is ticked; the
+- M4: every task is ticked (PR #52 merged and deployed); the
   acceptance criteria need the real imports. The owner's step: a
   dry run of `import todoist` on the deployed app (first contact
   with the real API), `--apply`, then the history import (#47) the
