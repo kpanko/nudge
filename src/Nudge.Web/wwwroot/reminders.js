@@ -76,6 +76,12 @@
     // firing and the occurrence it is for, so that sending it twice
     // completes once, and the next occurrence gets a key of its own.
     const writeKeys = new Map();
+    // Each firing whose Complete is under way ({ busy: true }) or
+    // was refused or went unanswered ({ error }). Kept apart from the
+    // alerts themselves, which are built again whenever what is shown
+    // changes (another alert dismissed meanwhile, say), so that the
+    // alert shown for the firing then still says so.
+    const sending = new Map();
 
     const root = () => document.getElementById("reminder-alerts");
 
@@ -177,11 +183,27 @@
         render(true);
     }
 
-    async function complete(reminder, alert) {
+    // Shows on the alert drawn for this firing now, if there is one,
+    // whether its Complete is under way and why it failed.
+    function showSending(key) {
+        const alert = [...(root()?.querySelectorAll(".reminder-alert") ?? [])]
+            .find(a => a.dataset.key === key);
+        if (!alert) {
+            return;
+        }
+        const state = sending.get(key) ?? {};
+        for (const control of alert.querySelectorAll("button")) {
+            control.disabled = state.busy === true;
+        }
+        const error = alert.querySelector(".error");
+        error.textContent = state.error ?? "";
+        error.hidden = !state.error;
+    }
+
+    async function complete(reminder) {
         const element = root();
         const token = element?.querySelector(
             "input[name='__RequestVerificationToken']")?.value;
-        const error = alert.querySelector(".error");
         const write = `${reminder.key} ${reminder.occurrence}`;
         if (!writeKeys.has(write)) {
             writeKeys.set(write, crypto.randomUUID().replaceAll("-", ""));
@@ -192,9 +214,9 @@
             item: reminder.itemId,
             occurrence: reminder.occurrence,
         });
-        for (const control of alert.querySelectorAll("button")) {
-            control.disabled = true;
-        }
+        sending.set(reminder.key, { busy: true });
+        showSending(reminder.key);
+        let error;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), writeDeadline);
         try {
@@ -222,22 +244,20 @@
                 location.assign(target);
                 return;
             }
-            error.textContent = reply?.error
+            error = reply?.error
                 ?? "The item could not be completed. Reload the page"
                     + " and try again.";
         } catch {
             // Sent again with the same key, it is carried out once.
-            error.textContent = controller.signal.aborted
+            error = controller.signal.aborted
                 ? "No answer from the server: the item may or may not"
                     + " have been completed. Try again."
                 : "The item could not be completed: no connection.";
         } finally {
             clearTimeout(timeout);
         }
-        error.hidden = false;
-        for (const control of alert.querySelectorAll("button")) {
-            control.disabled = false;
-        }
+        sending.set(reminder.key, { error });
+        showSending(reminder.key);
     }
 
     function alertFor(reminder) {
@@ -263,7 +283,7 @@
         actions.append(button(
             "Complete",
             "complete",
-            () => complete(reminder, alert)));
+            () => complete(reminder)));
 
         const later = document.createElement("details");
         later.className = "snooze";
@@ -324,6 +344,9 @@
         if (force || signature !== shown) {
             shown = signature;
             list.replaceChildren(...showing.map(alertFor));
+            for (const reminder of showing) {
+                showSending(reminder.key);
+            }
             if (offer) {
                 list.append(offerNotifications());
             }

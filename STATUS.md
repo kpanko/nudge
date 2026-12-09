@@ -32,6 +32,10 @@ acceptance after daily use (M2 on hold)
     Complete deadline; refresh during a look; stale prune; retry
     rate). One nitpick (load less per poll) declined: same query as
     the counts. After it: Core 230, Web 1343, browser 104 passed.
+    CodeRabbit then reopened the Complete deadline: an alert drawn
+    again while Complete was under way lost its busy state and its
+    error. Fixed with a browser test; Core 230, Web 1343, browser
+    105 passed.
   - Not verified, for the owner: allow notifications on the
     deployed site and check one arrives from a tab in the
     background; real Google sign-in unchanged.

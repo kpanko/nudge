@@ -370,4 +370,47 @@ public sealed class ReminderAlertTests
             Assert.Equal(today.AddDays(2), item.DueDate);
         }
     }
+
+    // Another alert dismissed while Complete is under way draws the
+    // alerts again: the one being completed stays disabled, and the
+    // failure shows on it, not on the one drawn before.
+    [PlaywrightFact]
+    public async Task Complete_Failing_AfterTheAlertsWereDrawnAgain_SaysSo()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        var ids = await SeedAsync(
+            host,
+            (Call, clock.Now.AddMinutes(-5)),
+            (Letter, clock.Now.AddMinutes(-1)));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "/projects");
+        await using var _ = context;
+        await Expect(Alerts(page)).ToHaveCountAsync(2);
+        var release = new TaskCompletionSource();
+        var held = new TaskCompletionSource();
+        await page.RouteAsync(
+            "**/reminders/complete",
+            async route =>
+            {
+                held.TrySetResult();
+                await release.Task;
+                await route.AbortAsync();
+            });
+
+        await Named(AlertFor(page, Call), "Complete").ClickAsync();
+        await held.Task;
+        await Named(AlertFor(page, Letter), "Dismiss").ClickAsync();
+        await Expect(AlertFor(page, Letter)).ToHaveCountAsync(0);
+        var complete = Named(AlertFor(page, Call), "Complete");
+        await Expect(complete).ToBeDisabledAsync();
+        release.SetResult();
+
+        await Expect(AlertFor(page, Call).Locator(".error"))
+            .ToContainTextAsync("could not be completed");
+        await Expect(complete).ToBeEnabledAsync();
+        Assert.False(await IsCompletedAsync(host, ids[Call]));
+    }
 }
