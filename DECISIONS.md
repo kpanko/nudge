@@ -3108,3 +3108,75 @@ acknowledgements should replace them. A completion made in another
 tab, or in a list on a page that updates in place, leaves its alert
 up to a minute. A browser that allows notifications only from a
 service worker (Chrome on Android) shows the alert in the page only.
+
+## 2026-12-08 MCP server design
+
+**Context:** M6 needs an MCP server whose tools "match the names
+planning-agent already calls". A survey of planning-agent found it
+does not use MCP at all: it imports a vendored copy of todoist-mcp's
+functions and calls the Todoist API in process, through nine tools
+(`get_task`, `find_tasks`, `find_tasks_by_date`, `get_projects`,
+`add_task`, `update_task`, `complete_task`, `delete_task`,
+`reschedule_tasks`) whose results are plain text the model reads.
+Its context snapshot and nightly replan call Todoist directly. No
+SDK, transport or host had been chosen. Made without the owner, as
+the working mode since 2026-12-05 allows; to confirm.
+
+**Decision:**
+- Inside Nudge.Web at `/mcp`, with the official C# SDK
+  (`ModelContextProtocol.AspNetCore`), Streamable HTTP, stateless
+  (no sessions to lose on a restart). C# keeps to the 2026-11-12
+  decision; planning-agent runs on Fly, so stdio would not reach it.
+- Only API tokens are accepted (the API's scheme), never the owner's
+  web sign-in cookie, so a page elsewhere cannot drive it. Changes
+  are recorded as `api:<token name>`, as for the REST API.
+- Every write goes through `WriteRunner.ExecuteAsync` with the same
+  work, method, path and body as the matching REST call, as the web
+  UI's `WebWrites` does: one write path, one set of checks. Each
+  write sends a fresh key (`mcp-` and a GUID), as the 2026-11-15
+  decision asks; a tool call the client retries is a new request.
+- The nine tools keep planning-agent's names, parameters and text
+  format (`[id] title | due: DATE (recurring) | p1 [contexts]`),
+  with Nudge's ids; a list other than Next actions is added to the
+  line. Errors come back as an MCP error result whose text starts
+  `Error:`.
+- Mappings: Todoist priority 4/3/2/1 (p1 to p4) is Nudge high,
+  medium, low, none. Labels are contexts by name, ignoring case; an
+  unknown name is refused with the known ones listed, rather than
+  creating a context from a model's typo. `project_id` is a Nudge
+  project id, or `inbox` for the inbox list; `get_projects` lists
+  `[inbox] Inbox` first and nested projects as `Parent / Child`.
+  `add_task` puts an item with a project on Next actions and one
+  without in the inbox. `update_task`'s `labels` replace the item's
+  contexts, one write per context added or removed, after every name
+  is checked.
+- `due_string` takes a date (`YYYY-MM-DD`, optionally with `HH:MM`),
+  the web UI's date words, or a repeat in Todoist's words through
+  the import's translator; anything else is refused.
+- `reschedule_tasks` keeps the item's time when none is given and
+  keeps the repeat rule (the REST reschedule already does); it
+  refuses a high-priority item with `PriorityProtectedError`, as
+  planning-agent's p1 rule does; the prompts name that error. The
+  same day without a time is left alone, as Todoist's code does.
+- `find_tasks` searches open items. `query` takes a subset of
+  Todoist's filter language: `today`, `tomorrow`, `overdue`,
+  `no date`, `recurring`, `p1` to `p4`, `@context`, `#project`,
+  `##project` (with sub-projects), `#inbox`, `due before: D`,
+  `due after: D`, `due: D` / `due on: D`, `search: text`, joined
+  with `&`, `|`, `,` (as or), `!` and parentheses. Anything else is
+  refused with the supported list. All given parameters must match.
+
+**Alternatives considered:** A separate Python server like
+todoist-mcp (a third thing to deploy, against the C# decision). The
+MCP layer calling the REST API over loopback HTTP (the same
+contract, but a base address to configure and a second hop, while
+`WriteRunner` already serves a non-HTTP caller). Creating contexts
+for unknown labels, as Todoist does (a typo becomes a context).
+Keys derived from the MCP request id (ids repeat across
+connections).
+
+**Consequences:** planning-agent still needs code changes to use it
+(#55): an MCP toolset, and its snapshot and nightly replan moved off
+Todoist. Todoist sections, comments, sub-tasks, favourites, durations
+and deadlines have no tools. The import does not yet map the
+`no_reschedule` label (#56).
