@@ -233,6 +233,140 @@ public sealed class TodoistClient : ITodoistSource
         }
     }
 
+    /// <summary>
+    /// Reads the activity log (<c>GET /api/v1/activities</c>), both
+    /// kinds of event at once, a week at a time and page by page.
+    /// Todoist says a date range changes how it pages, without saying
+    /// how, so a full page with no next page is not taken as the end:
+    /// that window is read again in halves, down to a second. Only
+    /// events in the range are kept, whatever order Todoist gives
+    /// them in.
+    /// </summary>
+    public async Task<IReadOnlyList<TodoistActivity>?> CompletionEventsAsync(
+        DateTimeOffset since,
+        DateTimeOffset until,
+        CancellationToken cancellationToken)
+    {
+        // Todoist is sent whole seconds; so the range is cut there too,
+        // or an event at the edge of a window could fall between two.
+        since = Whole(since);
+        until = Whole(until) < until ? Whole(until).AddSeconds(1) : until;
+        var events = new List<TodoistActivity>();
+        for (var from = since; from < until; from = from.AddDays(7))
+        {
+            var to = from.AddDays(7) < until ? from.AddDays(7) : until;
+            var found = await EventsAsync(from, to, cancellationToken);
+            if (found is null)
+            {
+                return null;
+            }
+
+            events.AddRange(found);
+        }
+
+        return events;
+    }
+
+    /// <summary>The most events Todoist gives in one page.</summary>
+    private const int EventPage = 200;
+
+    /// <summary>The completion events of one window; null if they
+    /// could not all be read.</summary>
+    private async Task<List<TodoistActivity>?> EventsAsync(
+        DateTimeOffset since,
+        DateTimeOffset until,
+        CancellationToken cancellationToken)
+    {
+        var events = new List<TodoistActivity>();
+        var cursors = new HashSet<string>();
+        string? cursor = null;
+        do
+        {
+            var query =
+                $"api/v1/activities?limit={EventPage}"
+                + "&object_event_types="
+                + Uri.EscapeDataString(CompletionEvents)
+                + "&date_from=" + Uri.EscapeDataString(Stamp(since))
+                + "&date_to=" + Uri.EscapeDataString(Stamp(until))
+                + (cursor is null
+                    ? ""
+                    : "&cursor=" + Uri.EscapeDataString(cursor));
+            ActivityPage? page;
+            try
+            {
+                using var response = await _http.GetAsync(
+                    query,
+                    cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return null;
+                }
+
+                page = System.Text.Json.JsonSerializer
+                    .Deserialize<ActivityPage>(
+                        await response.Content.ReadAsStringAsync(
+                            cancellationToken));
+            }
+            catch (Exception e) when (
+                e is HttpRequestException or TaskCanceledException
+                    or System.Text.Json.JsonException)
+            {
+                return null;
+            }
+
+            if (page?.Results is not { } results)
+            {
+                return null;
+            }
+
+            events.AddRange(results.Where(a =>
+                a.ObjectType == "item"
+                && a.EventType is "completed" or "uncompleted"
+                && Parse(a.EventDate) is { } at
+                && at >= since
+                && at < until));
+            cursor = string.IsNullOrEmpty(page.NextCursor)
+                ? null
+                : page.NextCursor;
+            if (cursor is null && results.Count >= EventPage)
+            {
+                // Perhaps cut short: read the window again in halves,
+                // down to a second.
+                var middle = Whole(since + (until - since) / 2);
+                if (middle <= since)
+                {
+                    return null;
+                }
+
+                var first = await EventsAsync(
+                    since,
+                    middle,
+                    cancellationToken);
+                var second = first is null
+                    ? null
+                    : await EventsAsync(middle, until, cancellationToken);
+                return second is null ? null : [.. first!, .. second];
+            }
+
+            // A cursor seen before would go round for ever.
+            if (cursor is not null && !cursors.Add(cursor))
+            {
+                return null;
+            }
+        }
+        while (cursor is not null);
+
+        return events;
+    }
+
+    /// <summary>The filter, as Todoist's example writes it: a JSON
+    /// array of <c>type:event</c>.</summary>
+    private const string CompletionEvents =
+        "[\"item:completed\",\"item:uncompleted\"]";
+
+    private static DateTimeOffset Whole(DateTimeOffset at) =>
+        new(at.Ticks - (at.Ticks % TimeSpan.TicksPerSecond), at.Offset);
+
     private static string Stamp(DateTimeOffset at) =>
         at.UtcDateTime.ToString(
             "yyyy-MM-dd'T'HH:mm:ss'Z'",
@@ -251,6 +385,15 @@ public sealed class TodoistClient : ITodoistSource
     {
         [System.Text.Json.Serialization.JsonPropertyName("items")]
         public List<TodoistTask> Items { get; init; } = [];
+
+        [System.Text.Json.Serialization.JsonPropertyName("next_cursor")]
+        public string? NextCursor { get; init; }
+    }
+
+    private sealed record ActivityPage
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("results")]
+        public List<TodoistActivity>? Results { get; init; }
 
         [System.Text.Json.Serialization.JsonPropertyName("next_cursor")]
         public string? NextCursor { get; init; }

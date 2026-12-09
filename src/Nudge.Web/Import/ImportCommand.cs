@@ -29,6 +29,15 @@ public static class ImportCommand
     /// <summary>The form that reads an export's history.</summary>
     public const string History = "todoist-history";
 
+    /// <summary>
+    /// From when <c>import todoist</c> reads completions from the
+    /// account's activity log: a day before the owner's export was
+    /// made (16 Nov 2026), so nothing falls between the two. A
+    /// completion both hold is the same one, recorded once.
+    /// </summary>
+    public static readonly DateTimeOffset CompletionsSince =
+        new(2026, 11, 15, 0, 0, 0, TimeSpan.Zero);
+
     private const string Usage =
         """
         Usage:
@@ -36,7 +45,8 @@ public static class ImportCommand
 
         Reads the Todoist account whose API token is in TODOIST_API_TOKEN
         (or is typed when asked) and imports its projects, sections,
-        labels and open tasks. Without --apply nothing is kept.
+        labels and open tasks, and the completions in its activity log
+        since 15 Nov 2026. Without --apply nothing is kept.
           --waiting-for NAME  Open tasks in the Todoist project or
                               section NAME, or with the label NAME
                               (in the inbox too), go on Waiting for.
@@ -162,6 +172,14 @@ public static class ImportCommand
         }
 
         var source = sourceFor(token);
+
+        // Read before the open tasks: a completion made in between is
+        // then of a task the snapshot already shows finished, which
+        // the state import completes; the next run finds it there.
+        var events = await source.CompletionEventsAsync(
+            CompletionsSince,
+            clock.GetUtcNow().AddMinutes(1),
+            cancellationToken);
         TodoistSnapshot snapshot;
         try
         {
@@ -213,6 +231,22 @@ public static class ImportCommand
                 request.WaitingFor,
                 request.Someday));
 
+        // After the state import, in the same change: a task it
+        // completes then has the completion it made.
+        var recent = new TodoistHistory(
+            db,
+            new TodoistHistoryOptions(
+                zone.Zone,
+                snapshot.Items
+                    .Where(task => task is
+                    {
+                        Checked: false,
+                        IsDeleted: false,
+                        Due.IsRecurring: true,
+                    })
+                    .Select(task => task.Id)
+                    .ToHashSet()));
+
         // Taken before anything is read, as every write in the app
         // does: SQLite's write lock, so nothing changes underneath.
         long? changeId = null;
@@ -220,6 +254,13 @@ public static class ImportCommand
                          .BeginTransactionAsync(cancellationToken))
         {
             await import.RunAsync(snapshot, gone, fates, cancellationToken);
+            if (events is not null)
+            {
+                await recent.RunAsync(
+                    new TodoistExport { Activities = [.. events] },
+                    cancellationToken);
+            }
+
             await db.SaveChangesAsync(cancellationToken);
 
             // Released before anything is written out: a reader of the
@@ -239,13 +280,14 @@ public static class ImportCommand
         await output.WriteLineAsync("result\twhat\ttodoist id\tname\tdetail");
         foreach (var line in import.Report)
         {
-            await output.WriteLineAsync(string.Join(
-                '\t',
-                Clean(line.Kind),
-                Clean(line.What),
-                Clean(line.TodoistId),
-                Clean(line.Name),
-                Clean(line.Detail)));
+            await WriteAsync(output, line);
+        }
+
+        foreach (var line in recent.Report)
+        {
+            await WriteAsync(
+                output,
+                line with { Kind = "completions " + line.Kind });
         }
 
         var counts = import.Report
@@ -257,6 +299,29 @@ public static class ImportCommand
         foreach (var count in counts)
         {
             await error.WriteLineAsync(count);
+        }
+
+        if (events is null)
+        {
+            await error.WriteLineAsync(
+                "Could not read the completions in Todoist's activity"
+                + " log; none were brought in. The rest of the import"
+                + " is not affected. Run it again later for them.");
+        }
+        else
+        {
+            var done = recent.Counts;
+            await error.WriteLineAsync(
+                "Completions since "
+                + CompletionsSince.ToString(
+                    "d MMM yyyy",
+                    System.Globalization.CultureInfo.InvariantCulture)
+                + ":"
+                + $" events {done.Events}; taken back {done.Undone};"
+                + $" repeats within a minute {done.Collapsed}; recorded"
+                + $" {done.Recorded}; already there {done.AlreadyThere};"
+                + $" of finished tasks {done.OfFinishedTasks}; finished"
+                + $" items made {done.ItemsCreated}.");
         }
 
         if (!request.Apply)
@@ -391,13 +456,7 @@ public static class ImportCommand
         await output.WriteLineAsync("result\twhat\ttodoist id\tname\tdetail");
         foreach (var line in import.Report)
         {
-            await output.WriteLineAsync(string.Join(
-                '\t',
-                Clean(line.Kind),
-                Clean(line.What),
-                Clean(line.TodoistId),
-                Clean(line.Name),
-                Clean(line.Detail)));
+            await WriteAsync(output, line);
         }
 
         var counts = import.Counts;
@@ -457,6 +516,17 @@ public static class ImportCommand
 
         return new Request(apply, waiting, someday);
     }
+
+    private static Task WriteAsync(
+        TextWriter output,
+        TodoistReportLine line) =>
+        output.WriteLineAsync(string.Join(
+            '\t',
+            Clean(line.Kind),
+            Clean(line.What),
+            Clean(line.TodoistId),
+            Clean(line.Name),
+            Clean(line.Detail)));
 
     /// <summary>One line, one field: tabs and line breaks in titles
     /// or comments would break the report's columns.</summary>

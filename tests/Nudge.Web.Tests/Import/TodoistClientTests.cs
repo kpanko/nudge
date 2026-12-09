@@ -242,4 +242,281 @@ public sealed class TodoistClientTests
         Assert.Empty(fates);
         Assert.Empty(handler.Seen);
     }
+
+    private static readonly DateTimeOffset LogSince =
+        new(2031, 2, 1, 0, 0, 0, TimeSpan.Zero);
+
+    private static readonly DateTimeOffset LogUntil =
+        new(2031, 2, 5, 0, 0, 0, TimeSpan.Zero);
+
+    private static string LogEvent(
+        string type,
+        string taskId,
+        string at,
+        string objectType = "item") =>
+        $$"""
+        { "id": 12345, "object_type": "{{objectType}}",
+          "object_id": "{{taskId}}", "event_type": "{{type}}",
+          "event_date": "{{at}}", "parent_project_id": "200",
+          "parent_item_id": null, "initiator_id": null,
+          "extra_data_id": null,
+          "extra_data": { "content": "Task {{taskId}}",
+                          "is_recurring": true,
+                          "completed_due_date_local":
+                            "2031-02-02T00:00:00" } }
+        """;
+
+    [Fact]
+    public async Task CompletionEvents_FollowTheCursor_AndKeepOnlyCompletions()
+    {
+        var handler = new Handler(request =>
+            request.RequestUri!.Query.Contains("cursor=next")
+                ? Json($$"""
+                    { "results": [
+                        {{LogEvent(
+                            "uncompleted",
+                            "t1",
+                            "2031-02-02T10:05:00Z")}}
+                      ], "next_cursor": null }
+                    """)
+                : Json($$"""
+                    { "results": [
+                        {{LogEvent("completed", "t1", "2031-02-02T10:00:00Z")}},
+                        {{LogEvent("added", "t2", "2031-02-02T11:00:00Z")}},
+                        {{LogEvent("completed", "p1", "2031-02-02T11:00:00Z",
+                            "project")}},
+                        {{LogEvent("completed", "t3", "2031-01-31T23:59:00Z")}},
+                        {{LogEvent("completed", "t4", "2031-02-05T00:00:00Z")}}
+                      ], "next_cursor": "next" }
+                    """));
+        var client = new TodoistClient(new HttpClient(handler), "secret");
+
+        var events = await client.CompletionEventsAsync(
+            LogSince,
+            LogUntil,
+            default);
+
+        Assert.NotNull(events);
+        Assert.Equal(
+            ["completed", "uncompleted"],
+            events.Select(e => e.EventType));
+        Assert.All(events, e => Assert.Equal("t1", e.ObjectId));
+        Assert.True(events[0].IsRecurring);
+        Assert.Equal(
+            "2031-02-02T00:00:00",
+            events[0].CompletedDueDateLocal);
+        Assert.Equal(2, handler.Seen.Count);
+        var query = Uri.UnescapeDataString(
+            handler.Seen[0].Request.RequestUri!.Query);
+        Assert.StartsWith(
+            "https://api.todoist.com/api/v1/activities?",
+            handler.Seen[0].Request.RequestUri!.ToString());
+        Assert.Contains(
+            "object_event_types=[\"item:completed\",\"item:uncompleted\"]",
+            query);
+        Assert.Contains("date_from=2031-02-01T00:00:00Z", query);
+        Assert.Contains("date_to=2031-02-05T00:00:00Z", query);
+        Assert.DoesNotContain("cursor=", query);
+        Assert.Contains(
+            "cursor=next",
+            handler.Seen[1].Request.RequestUri!.Query);
+    }
+
+    private static (DateTimeOffset From, DateTimeOffset To) Range(
+        HttpRequestMessage request)
+    {
+        var query = Uri.UnescapeDataString(request.RequestUri!.Query);
+        string Value(string name) =>
+            query.Split('&', '?')
+                .Single(p => p.StartsWith(name + "=", StringComparison.Ordinal))
+                [(name.Length + 1)..];
+        return (
+            DateTimeOffset.Parse(
+                Value("date_from"),
+                System.Globalization.CultureInfo.InvariantCulture),
+            DateTimeOffset.Parse(
+                Value("date_to"),
+                System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task CompletionEvents_AreReadAWeekAtATime()
+    {
+        var handler = new Handler(_ => Json(
+            """{ "results": [], "next_cursor": null }"""));
+        var client = new TodoistClient(new HttpClient(handler), "secret");
+
+        var events = await client.CompletionEventsAsync(
+            LogSince,
+            LogSince.AddDays(15),
+            default);
+
+        Assert.Empty(events!);
+        Assert.Equal(
+            [
+                (LogSince, LogSince.AddDays(7)),
+                (LogSince.AddDays(7), LogSince.AddDays(14)),
+                (LogSince.AddDays(14), LogSince.AddDays(15)),
+            ],
+            handler.Seen.Select(seen => Range(seen.Request)));
+    }
+
+    [Fact]
+    public async Task CompletionEvents_AskForWholeSeconds()
+    {
+        var handler = new Handler(_ => Json(
+            """{ "results": [], "next_cursor": null }"""));
+        var client = new TodoistClient(new HttpClient(handler), "secret");
+
+        await client.CompletionEventsAsync(
+            LogSince.AddMilliseconds(300),
+            LogUntil.AddMilliseconds(500),
+            default);
+
+        Assert.Equal(
+            (LogSince, LogUntil.AddSeconds(1)),
+            Range(Assert.Single(handler.Seen).Request));
+    }
+
+    /// <summary>200 events that are not completions.</summary>
+    private static string FullPage(DateTimeOffset at) =>
+        "{ \"results\": ["
+        + string.Join(
+            ",",
+            Enumerable.Repeat(
+                LogEvent(
+                    "added",
+                    "t9",
+                    at.ToString(
+                        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                        System.Globalization.CultureInfo.InvariantCulture)),
+                200))
+        + "], \"next_cursor\": null }";
+
+    [Fact]
+    public async Task CompletionEvents_AFullLastPage_IsReadAgainInHalves()
+    {
+        var handler = new Handler(request =>
+        {
+            var (from, to) = Range(request);
+            return to - from > TimeSpan.FromDays(2)
+                ? Json(FullPage(from))
+                : Json($$"""
+                    { "results": [
+                        {{LogEvent("completed", "t1",
+                            from.AddHours(1).ToString(
+                                "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                                System.Globalization.CultureInfo
+                                    .InvariantCulture))}}
+                      ], "next_cursor": null }
+                    """);
+        });
+        var client = new TodoistClient(new HttpClient(handler), "secret");
+
+        var events = await client.CompletionEventsAsync(
+            LogSince,
+            LogUntil,
+            default);
+
+        Assert.Equal(2, events!.Count);
+        Assert.Equal(
+            [
+                (LogSince, LogUntil),
+                (LogSince, LogSince.AddDays(2)),
+                (LogSince.AddDays(2), LogUntil),
+            ],
+            handler.Seen.Select(seen => Range(seen.Request)));
+    }
+
+    [Fact]
+    public async Task CompletionEvents_ADenseHour_IsSplitFurther()
+    {
+        var handler = new Handler(request =>
+        {
+            var (from, to) = Range(request);
+            return to - from > TimeSpan.FromMinutes(20)
+                ? Json(FullPage(from))
+                : Json($$"""
+                    { "results": [
+                        {{LogEvent("completed", "t1",
+                            from.ToString(
+                                "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                                System.Globalization.CultureInfo
+                                    .InvariantCulture))}}
+                      ], "next_cursor": null }
+                    """);
+        });
+        var client = new TodoistClient(new HttpClient(handler), "secret");
+
+        var events = await client.CompletionEventsAsync(
+            LogSince,
+            LogSince.AddHours(1),
+            default);
+
+        // 60, then 30 and 30, then four windows of 15 minutes.
+        Assert.Equal(4, events!.Count);
+        Assert.Equal(7, handler.Seen.Count);
+    }
+
+    [Fact]
+    public async Task CompletionEvents_AlwaysFull_AreNull()
+    {
+        var handler = new Handler(
+            request => Json(FullPage(Range(request).From)));
+        var client = new TodoistClient(new HttpClient(handler), "secret");
+
+        Assert.Null(await client.CompletionEventsAsync(
+            LogSince,
+            LogUntil,
+            default));
+    }
+
+    [Fact]
+    public async Task CompletionEvents_WhenAPageFails_AreNull()
+    {
+        var handler = new Handler(request =>
+            request.RequestUri!.Query.Contains("cursor=next")
+                ? Json("{}", HttpStatusCode.InternalServerError)
+                : Json($$"""
+                    { "results": [
+                        {{LogEvent("completed", "t1", "2031-02-02T10:00:00Z")}}
+                      ], "next_cursor": "next" }
+                    """));
+        var client = new TodoistClient(new HttpClient(handler), "secret");
+
+        Assert.Null(await client.CompletionEventsAsync(
+            LogSince,
+            LogUntil,
+            default));
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("""{ "next_cursor": null }""")]
+    [InlineData("""{ "results": [], "next_cursor": "again" }""")]
+    public async Task CompletionEvents_WhenTheAnswerMakesNoSense_AreNull(
+        string answer)
+    {
+        var handler = new Handler(_ => Json(answer));
+        var client = new TodoistClient(new HttpClient(handler), "secret");
+
+        Assert.Null(await client.CompletionEventsAsync(
+            LogSince,
+            LogUntil,
+            default));
+        Assert.True(handler.Seen.Count <= 2);
+    }
+
+    [Fact]
+    public async Task CompletionEvents_WhenTheNetworkFails_AreNull()
+    {
+        var handler = new Handler(
+            _ => throw new HttpRequestException("no network"));
+        var client = new TodoistClient(new HttpClient(handler), "secret");
+
+        Assert.Null(await client.CompletionEventsAsync(
+            LogSince,
+            LogUntil,
+            default));
+    }
 }

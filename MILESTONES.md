@@ -160,7 +160,7 @@ the owner's phone before building the real app.
       and the activity log's completions into `Completion` rows,
       matched by Todoist id; tests use invented files of the same
       shape (#47)
-- [ ] Completions made in Todoist since the export (#48)
+- [x] Completions made in Todoist since the export (#48)
 
 (DECISIONS.md, 2026-12-07, "Todoist import: live account for state,
 export for history" and "Todoist importer design".)
