@@ -3002,8 +3002,10 @@ page is open: no Web Push, no service worker.
   tab dismissed a new firing cannot take the dismissal away.
   Every change made from what was read (dismiss, snooze, notified,
   prune) holds a Web Lock named after the store, so one tab cannot
-  write back a copy read before another tab's change. Pages without
-  locks (plain http) change it unguarded.
+  write back a copy read before another tab's change. The alerts show
+  only when signed in, and the owner cookie is Secure, so their pages
+  are secure contexts and have Web Locks. A browser without them, or
+  a refused lock, writes unguarded: a lost dismissal at worst.
 - A reminder whose fire time cannot be represented (an offset past
   the last date of the calendar) does not fire, on the Missed page,
   in the navigation's count and in the alerts, rather than failing
