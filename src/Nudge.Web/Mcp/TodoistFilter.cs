@@ -32,6 +32,9 @@ public static class TodoistFilter
         + " (or due on: DATE), search: TEXT; DATE is YYYY-MM-DD, today"
         + " or tomorrow; joined with &, |, ',', ! and parentheses.";
 
+    /// <summary>The longest query read.</summary>
+    public const int MaxLength = 1000;
+
     private const string Operators = "&|,()!";
 
     /// <summary>The filter as a test of an item.</summary>
@@ -41,6 +44,14 @@ public static class TodoistFilter
         string query,
         FilterScope scope)
     {
+        // The parser and the test it builds recurse once per term and
+        // operator; a stack overflow would stop the whole app.
+        if (query.Length > MaxLength)
+        {
+            throw Refused(
+                $"The query is longer than {MaxLength} characters.");
+        }
+
         var parser = new Parser(Tokens(query), scope);
         var test = parser.Or();
         if (!parser.AtEnd)
@@ -212,6 +223,11 @@ public static class TodoistFilter
             if (lower.StartsWith("search:", StringComparison.Ordinal))
             {
                 var needle = words["search:".Length..].Trim();
+                if (needle.Length == 0)
+                {
+                    throw Refused("search: needs the text to find.");
+                }
+
                 return item => item.Title.Contains(
                     needle,
                     StringComparison.OrdinalIgnoreCase);

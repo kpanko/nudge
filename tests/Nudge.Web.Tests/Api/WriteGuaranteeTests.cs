@@ -36,7 +36,10 @@ public sealed class WriteGuaranteeTests : IDisposable
     /// <summary>Every endpoint the app maps on the API side, as
     /// method and route, with whether it goes through the write
     /// runner. The web UI's endpoints are checked in
-    /// <c>UiEndpointTests</c>.</summary>
+    /// <c>UiEndpointTests</c>. The MCP server is left out: its one
+    /// endpoint carries every tool, and its writes go through the
+    /// runner inside the tools, which <c>McpToolTests</c> checks.
+    /// </summary>
     private List<(string Name, bool Runner)> Endpoints()
     {
         return _api.Services
@@ -44,6 +47,7 @@ public sealed class WriteGuaranteeTests : IDisposable
             .Endpoints
             .OfType<RouteEndpoint>()
             .Where(EndpointSides.IsApiSide)
+            .Where(endpoint => !EndpointSides.IsMcp(endpoint))
             .SelectMany(
                 endpoint => (endpoint.Metadata
                         .GetMetadata<HttpMethodMetadata>()

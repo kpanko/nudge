@@ -507,6 +507,118 @@ public sealed class McpToolTests : IAsyncLifetime
             row => Assert.StartsWith(McpWrites.KeyPrefix, row));
     }
 
+    [Fact]
+    public async Task RescheduleTasks_ABrokenEntry_DoesNotStopTheOthers()
+    {
+        var text = await OkAsync(
+            "reschedule_tasks",
+            ("tasks", new object?[]
+            {
+                new { task_id = _milk },
+                null,
+                new { task_id = _thought, date = "tomorrow", time = "25:00" },
+                new { task_id = _milk, date = "tomorrow" },
+            }));
+        var lines = text.Split('\n');
+        Assert.Equal(4, lines.Length);
+        Assert.Equal($"✗ {_milk}: date is required.", lines[0]);
+        Assert.StartsWith("✗ (no task_id): The entry is empty", lines[1]);
+        Assert.Equal($"✗ {_thought}: time '25:00' is not HH:MM.", lines[2]);
+        Assert.Equal("✓ 'Buy milk' -> 2026-11-14", lines[3]);
+    }
+
+    [Theory]
+    [InlineData("!")]
+    [InlineData("&")]
+    [InlineData("()")]
+    [InlineData("|")]
+    [InlineData("today | | overdue")]
+    [InlineData("search:")]
+    public async Task FindTasks_OperatorsAlone_AreRefused(string query)
+    {
+        var (text, error) = await CallAsync("find_tasks", ("query", query));
+        Assert.True(error);
+        Assert.StartsWith("Error: ", text);
+    }
+
+    [Fact]
+    public async Task FindTasks_AVeryLongQuery_IsRefused_NotRun()
+    {
+        var (text, error) = await CallAsync(
+            "find_tasks",
+            ("query", new string('!', 200_000) + "today"));
+        Assert.True(error);
+        Assert.Contains("longer than 1000 characters", text);
+
+        // The app is still up.
+        await OkAsync("get_projects");
+    }
+
+    [Fact]
+    public async Task AFinishedItem_IsShownAsSuch_AndNotWritten()
+    {
+        await OkAsync("complete_task", ("task_id", _milk));
+        Assert.EndsWith(
+            "| completed",
+            FirstLine(await OkAsync("get_task", ("task_id", _milk))));
+
+        var before = _api.Count("Changes");
+        foreach (var (tool, arguments) in new (string, (string, object)[])[]
+                 {
+                     ("complete_task", [("task_id", _milk)]),
+                     ("delete_task", [("task_id", _milk)]),
+                     ("update_task", [("task_id", _milk), ("content", "x")]),
+                 })
+        {
+            var (text, error) = await CallAsync(tool, arguments);
+            Assert.True(error, tool);
+            Assert.Equal($"Error: The task {_milk} is completed.", text);
+        }
+
+        Assert.Equal(
+            $"✗ {_milk}: The task {_milk} is completed.",
+            await OkAsync(
+                "reschedule_tasks",
+                ("tasks", new object[]
+                {
+                    new { task_id = _milk, date = "tomorrow" },
+                })));
+        Assert.Equal(before, _api.Count("Changes"));
+    }
+
+    [Fact]
+    public async Task UpdateTask_WithNothingToChange_SaysSo()
+    {
+        var before = _api.Count("Changes");
+        Assert.Equal(
+            "No changes specified.",
+            await OkAsync("update_task", ("task_id", _milk)));
+        Assert.Equal(before, _api.Count("Changes"));
+    }
+
+    [Fact]
+    public async Task AnItemNotToBeMoved_IsMarked()
+    {
+        await _api.WriteAsync(
+            "PATCH",
+            $"/api/items/{_milk}",
+            """{"doNotAutoReschedule":true}""");
+        Assert.EndsWith(
+            "| no auto-reschedule",
+            FirstLine(await OkAsync("get_task", ("task_id", _milk))));
+    }
+
+    [Fact]
+    public async Task AnEmptyDueString_IsNoDueDate()
+    {
+        Assert.Contains(
+            "| due: no due date |",
+            await OkAsync(
+                "add_task",
+                ("content", "Someday maybe"),
+                ("due_string", "")));
+    }
+
     private async Task<McpClient> ConnectAsync(string token)
     {
         var transport = new HttpClientTransport(
@@ -572,6 +684,11 @@ public sealed class McpToolTests : IAsyncLifetime
     private static List<string> Ids(string text)
     {
         return text.Split('\n').Select(IdOf).ToList();
+    }
+
+    private static string FirstLine(string text)
+    {
+        return text.Split('\n')[0];
     }
 
     private static string IdOf(string line)

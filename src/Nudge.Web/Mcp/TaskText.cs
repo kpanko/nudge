@@ -16,7 +16,9 @@ public static class TaskText
     public const string InboxId = "inbox";
 
     /// <summary>One item on one line. A list other than Next actions,
-    /// and a deferral still to come, are added at the end.</summary>
+    /// a deferral still to come, the mark that the item is not to be
+    /// moved by an agent's replan, and completion are added at the
+    /// end.</summary>
     public static string Line(
         Item item,
         DateOnly today)
@@ -45,6 +47,18 @@ public static class TaskText
         if (item.DeferUntil is { } until && until > today)
         {
             text += $" | deferred until {Date(until)}";
+        }
+
+        // In Todoist this was the no_reschedule label, which the
+        // agent saw among the labels.
+        if (item.DoNotAutoReschedule)
+        {
+            text += " | no auto-reschedule";
+        }
+
+        if (item.IsCompleted)
+        {
+            text += " | completed";
         }
 
         return text;

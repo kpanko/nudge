@@ -3153,8 +3153,9 @@ the working mode since 2026-12-05 allows; to confirm.
 - `due_string` takes a date (`YYYY-MM-DD`, optionally with `HH:MM`),
   the web UI's date words, or a repeat in Todoist's words through
   the import's translator; anything else is refused.
-- `reschedule_tasks` keeps the item's time when none is given and
-  keeps the repeat rule (the REST reschedule already does); it
+- `reschedule_tasks` keeps the item's time when none is given (the
+  web UI's variant of the REST reschedule, which reads the time
+  inside the write's transaction) and keeps the repeat rule; it
   refuses a high-priority item with `PriorityProtectedError`, as
   planning-agent's p1 rule does; the prompts name that error. The
   same day without a time is left alone, as Todoist's code does.
@@ -3165,6 +3166,20 @@ the working mode since 2026-12-05 allows; to confirm.
   `due after: D`, `due: D` / `due on: D`, `search: text`, joined
   with `&`, `|`, `,` (as or), `!` and parentheses. Anything else is
   refused with the supported list. All given parameters must match.
+  A query over 1,000 characters is refused: the parser recurses,
+  and a stack overflow would stop the whole app.
+- Found by the independent review: writes refuse a finished item
+  ("The task ... is completed."), as Todoist refuses a closed task;
+  the line marks it `| completed`. An item with
+  `doNotAutoReschedule` is marked `| no auto-reschedule`, where the
+  agent used to see Todoist's `no_reschedule` label; it is not
+  refused, as planning-agent's interactive reschedule did not refuse
+  the label (only its nightly query left it out, #55, #56). An
+  unexpected failure is answered `Error: internal error` and logged,
+  and one broken `reschedule_tasks` entry is reported on its own
+  line without stopping the others. `update_task` with nothing to
+  change answers "No changes specified."; an empty `due_string` is
+  no due date; both as planning-agent's tools do.
 
 **Alternatives considered:** A separate Python server like
 todoist-mcp (a third thing to deploy, against the C# decision). The

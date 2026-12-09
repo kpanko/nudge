@@ -37,9 +37,13 @@ public sealed class NudgeTools(
     IServiceScopeFactory scopes,
     McpWrites writes,
     TimeProvider clock,
-    OwnerTimeZone zone)
+    OwnerTimeZone zone,
+    ILogger<NudgeTools> logger)
 {
     private const string NoTasks = "No tasks found.";
+
+    private const string InternalError =
+        "internal error; the server's log has the details.";
 
     [McpServerTool(Name = "get_task", ReadOnly = true)]
     [Description(
@@ -236,7 +240,7 @@ public sealed class NudgeTools(
             }
 
             DueWanted? due = null;
-            if (due_string is not null)
+            if (!string.IsNullOrWhiteSpace(due_string))
             {
                 var (read, refusal) = DueString.Read(due_string, Today());
                 due = read ?? throw Error(refusal!);
@@ -302,7 +306,7 @@ public sealed class NudgeTools(
             await using (var scope = scopes.CreateAsyncScope())
             {
                 var db = Db(scope);
-                item = await ItemAsync(db, task_id);
+                item = await ItemAsync(db, task_id, open: true);
                 if (labels is not null)
                 {
                     var contexts = await db.Contexts.ToListAsync();
@@ -320,7 +324,9 @@ public sealed class NudgeTools(
                 }
             }
 
-            var newPriority = priority is { } p ? Priority(p) : (Priority?)null;
+            var newPriority = priority is { } p
+                ? Priority(p)
+                : (Priority?)null;
             var named = new List<string>();
             AddIf(named, content is not null, "title");
             AddIf(named, description is not null, "notes");
@@ -341,6 +347,11 @@ public sealed class NudgeTools(
                     list = ItemState.NextAction;
                     named.Add("list");
                 }
+            }
+
+            if (named.Count == 0 && labels is null)
+            {
+                return "No changes specified.";
             }
 
             var route = Route(item.Id);
@@ -394,7 +405,7 @@ public sealed class NudgeTools(
             Item item;
             await using (var scope = scopes.CreateAsyncScope())
             {
-                item = await ItemAsync(Db(scope), task_id);
+                item = await ItemAsync(Db(scope), task_id, open: true);
             }
 
             var occurrence = item.Recurrence is null
@@ -424,7 +435,7 @@ public sealed class NudgeTools(
             Item item;
             await using (var scope = scopes.CreateAsyncScope())
             {
-                item = await ItemAsync(Db(scope), task_id);
+                item = await ItemAsync(Db(scope), task_id, open: true);
             }
 
             await writes.RunAsync<NoBody, ItemView>(
@@ -452,15 +463,22 @@ public sealed class NudgeTools(
         return Run(async () =>
         {
             var results = new List<string>();
-            foreach (var entry in tasks)
+            foreach (var entry in tasks ?? [])
             {
+                var name = entry?.TaskId ?? "(no task_id)";
                 try
                 {
                     results.Add("✓ " + await RescheduleAsync(entry));
                 }
                 catch (McpException e)
                 {
-                    results.Add($"✗ {entry.TaskId}: {Unprefixed(e.Message)}");
+                    results.Add($"✗ {name}: {Unprefixed(e.Message)}");
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    // The others are still moved and reported.
+                    logger.LogError(e, "reschedule_tasks failed for one task");
+                    results.Add($"✗ {name}: {InternalError}");
                 }
             }
 
@@ -468,12 +486,17 @@ public sealed class NudgeTools(
         });
     }
 
-    private async Task<string> RescheduleAsync(RescheduleEntry entry)
+    private async Task<string> RescheduleAsync(RescheduleEntry? entry)
     {
+        if (entry is null)
+        {
+            throw Error("The entry is empty; give task_id and date.");
+        }
+
         Item item;
         await using (var scope = scopes.CreateAsyncScope())
         {
-            item = await ItemAsync(Db(scope), entry.TaskId);
+            item = await ItemAsync(Db(scope), entry.TaskId, open: true);
         }
 
         if (item.Priority == Core.Priority.High)
@@ -574,16 +597,25 @@ public sealed class NudgeTools(
             .ToList();
     }
 
+    /// <param name="open">True for a write: a finished item is
+    /// refused, as Todoist refuses a closed task.</param>
     private static async Task<Item> ItemAsync(
         NudgeDbContext db,
-        string taskId)
+        string? taskId,
+        bool open = false)
     {
         await db.Projects.LoadAsync();
-        return Guid.TryParse(taskId, out var id)
-            && await db.Items.SingleOrDefaultAsync(item => item.Id == id)
-                is { } item
-            ? item
-            : throw Error($"There is no task {taskId}, or it was deleted.");
+        var item = Guid.TryParse(taskId, out var id)
+            ? await db.Items.SingleOrDefaultAsync(item => item.Id == id)
+            : null;
+        if (item is null)
+        {
+            throw Error($"There is no task {taskId}, or it was deleted.");
+        }
+
+        return open && item.IsCompleted
+            ? throw Error($"The task {item.Id} is completed.")
+            : item;
     }
 
     private static Project Project(
@@ -600,12 +632,12 @@ public sealed class NudgeTools(
 
     private static Context Context(
         IReadOnlyList<Context> contexts,
-        string name)
+        string? name)
     {
         return contexts.SingleOrDefault(
                 c => string.Equals(
                     c.Name,
-                    name.Trim(),
+                    name?.Trim(),
                     StringComparison.OrdinalIgnoreCase))
             ?? throw Error(
                 $"There is no context (label) '{name}'. The contexts are: "
@@ -633,9 +665,14 @@ public sealed class NudgeTools(
     }
 
     private DateOnly Date(
-        string text,
+        string? text,
         string name)
     {
+        if (text is null)
+        {
+            throw Error($"{name} is required.");
+        }
+
         var today = Today();
         return text.Trim().ToLowerInvariant() switch
         {
@@ -696,7 +733,7 @@ public sealed class NudgeTools(
 
     /// <summary>The tool's text, or its refusal as an error result
     /// whose text is the refusal's own.</summary>
-    private static async Task<CallToolResult> Run(Func<Task<string>> tool)
+    private async Task<CallToolResult> Run(Func<Task<string>> tool)
     {
         try
         {
@@ -705,6 +742,12 @@ public sealed class NudgeTools(
         catch (McpException refused)
         {
             return Text(refused.Message, error: true);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Logged here, and not sent: it may name data or code.
+            logger.LogError(e, "An MCP tool failed");
+            return Text("Error: " + InternalError, error: true);
         }
     }
 
