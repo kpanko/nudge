@@ -633,7 +633,17 @@ public sealed class McpToolTests : IAsyncLifetime
             },
             _api.Client,
             ownsHttpClient: false);
-        return await McpClient.CreateAsync(transport);
+
+        // The client's first probe gives up after 5 seconds by
+        // default, which a machine busy with the whole suite can take;
+        // the server then sees the request dropped (499).
+        return await McpClient.CreateAsync(
+            transport,
+            new McpClientOptions
+            {
+                DiscoverProbeTimeout = Timeout.InfiniteTimeSpan,
+                InitializationTimeout = TimeSpan.FromMinutes(5),
+            });
     }
 
     private async Task<(string Text, bool Error)> CallAsync(
