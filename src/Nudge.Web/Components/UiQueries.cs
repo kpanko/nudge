@@ -37,6 +37,13 @@ public sealed record MissedReminder(
     Reminder Reminder,
     DateTimeOffset FiredAt);
 
+/// <summary>The reminders that have come due on open items, as
+/// <see cref="UiQueries.MissedAsync"/> lists them, and when the next
+/// one does.</summary>
+public sealed record ReminderAlerts(
+    IReadOnlyList<MissedReminder> Due,
+    DateTimeOffset? Next);
+
 /// <summary>What the weekly review goes through.</summary>
 public sealed record Review(
     int InboxCount,
@@ -246,11 +253,41 @@ public sealed class UiQueries(
                     reminder => (
                         item,
                         reminder,
-                        at: reminder.FireTime(item, zone.Zone))))
+                        at: FireTime(item, reminder))))
             .Where(r => r.at is { } at && at <= now)
             .Select(r => new MissedReminder(r.item, r.reminder, r.at!.Value))
             .OrderBy(r => r.FiredAt)
             .ToList();
+    }
+
+    /// <summary>
+    /// What the web page's reminder alerts need: every reminder on the
+    /// Missed page (<see cref="MissedAsync"/>), and the instant the
+    /// next one comes due, if any, so the page can ask again then.
+    /// </summary>
+    public async Task<ReminderAlerts> AlertsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var now = Now();
+        var fireTimes = (await OpenItemsAsync(cancellationToken))
+            .SelectMany(
+                item => item.Reminders.Select(
+                    reminder => (
+                        item,
+                        reminder,
+                        at: FireTime(item, reminder))))
+            .Where(r => r.at is not null)
+            .ToList();
+        var due = fireTimes
+            .Where(r => r.at <= now)
+            .Select(r => new MissedReminder(r.item, r.reminder, r.at!.Value))
+            .OrderBy(r => r.FiredAt)
+            .ToList();
+        var next = fireTimes
+            .Where(r => r.at > now)
+            .Select(r => r.at)
+            .Min();
+        return new ReminderAlerts(due, next);
     }
 
     /// <summary>
@@ -268,7 +305,7 @@ public sealed class UiQueries(
             await AgendaCountAsync(cancellationToken),
             open.Sum(
                 item => item.Reminders.Count(
-                    reminder => reminder.FireTime(item, zone.Zone)
+                    reminder => FireTime(item, reminder)
                         is { } at && at <= now)));
     }
 
@@ -418,6 +455,27 @@ public sealed class UiQueries(
                 .ToListAsync(cancellationToken))
             .Where(item => !item.IsCompleted)
             .ToList();
+    }
+
+    /// <summary>
+    /// When a reminder fires for the item in the owner's zone, or
+    /// null if it does not, as <see cref="Reminder.FireTime"/> says.
+    /// A fire time past the last instant there is (an offset from a
+    /// due date at the end of the calendar) does not fire either,
+    /// rather than failing the whole page or list it is read for.
+    /// </summary>
+    private DateTimeOffset? FireTime(
+        Item item,
+        Reminder reminder)
+    {
+        try
+        {
+            return reminder.FireTime(item, zone.Zone);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Items with a due date first, earliest first, then

@@ -1,10 +1,51 @@
 # Status
 
-**Last updated:** 2026-12-07
+**Last updated:** 2026-12-08
 **Current milestone:** M4 Todoist import; M3.5 awaits the owner's
 acceptance after daily use (M2 on hold)
 
 ## In Progress
+- Reminders in the web UI, asked for by the owner on 2026-12-08
+  (they reached the owner nowhere until the phone app). Built on
+  branch `ccr-a2a74464-swod71`; PR #53 opened on 2026-12-08, CI
+  passed, not yet merged. Next: CodeRabbit review if wanted, merge
+  with a merge commit, tick the M3.5 task, check `/healthz`.
+  https://github.com/kpanko/nudge/pull/53
+  Choices confirmed with the owner: an alert in any open page plus
+  a browser notification if allowed (no Web Push), with Complete,
+  Snooze and Dismiss. One change from what the owner picked: Snooze
+  is kept in the browser instead of adding a reminder to the item
+  (reason in DECISIONS.md, 2026-12-08 "Reminders alert in the web
+  UI"). VISION.md's "phone is the only channel" line changed with
+  the owner's agreement. New M3.5 task added, to tick on merge.
+  - `GET /reminders/due` and `POST /reminders/complete` (owner
+    only; Complete needs the antiforgery token and a key, and is
+    the same `WebWrites` completion as a list row, with Undo);
+    `wwwroot/reminders.js` shows the alerts.
+  - Tests: Web 1342 passed (18 new in `ReminderAlertTests`);
+    browser tests (5 new in `ReminderAlertTests`) passed with
+    `NUDGE_PLAYWRIGHT=1`. Verify run: PASS 28, FAIL 0.
+  - CodeRabbit (triggered on 2026-12-08): 8 findings, all fixed in
+    one commit, with tests where a browser can show them (a reminder
+    past the last date broke the due list, the Missed page and the
+    counts; snooze window; search query kept; occurrence moved on;
+    Complete deadline; refresh during a look; stale prune; retry
+    rate). One nitpick (load less per poll) declined: same query as
+    the counts. After it: Core 230, Web 1343, browser 104 passed.
+    CodeRabbit then reopened the Complete deadline: an alert drawn
+    again while Complete was under way lost its busy state and its
+    error. Fixed with a browser test. It also reopened the prune:
+    a tab could write back an older copy of the store over another
+    tab's dismissal. Changes to the store now hold a Web Lock, with
+    a browser test; Core 230, Web 1343, browser 106 passed.
+  - Not verified, for the owner: allow notifications on the
+    deployed site and check one arrives from a tab in the
+    background; real Google sign-in unchanged.
+  - The environment's setup script failed on `dotnet restore`
+    (a stale NuGet index listed Hosting 10.0.16 before its
+    dependencies); the script now retries without the HTTP cache
+    and no longer stops the rest of the setup. Unproven until a
+    fresh session starts.
 - M4, Todoist import, started on 2026-12-07. Issues #45 (recurrence
   translator), #46 (state import from the live account), #47
   (history from the export), #48 (completions since the export),
