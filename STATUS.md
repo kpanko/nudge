@@ -330,7 +330,8 @@ pending migrations to the production database at `/data/nudge.db`.
 - Reminders in the web UI (M3.5), asked for by the owner on
   2026-12-08: PR #53 merged on 2026-12-09 with a merge commit
   (285c9dc). CI passed; every CodeRabbit finding fixed or answered
-  and its threads resolved. Deploy pending at session end.
+  and its threads resolved. Deployed: `/healthz` answered 0.1.186,
+  commit 285c9dc.
   https://github.com/kpanko/nudge/pull/53
   An alert at the top of any open signed-in page for a reminder
   that came due in the last day, and a browser notification if
