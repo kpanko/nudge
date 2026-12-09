@@ -1,10 +1,32 @@
 # Status
 
 **Last updated:** 2026-12-09
-**Current milestone:** M4 Todoist import; M3.5 awaits the owner's
-acceptance after daily use (M2 on hold)
+**Current milestone:** M6 MCP server and cutover (started
+2026-12-08); M4 awaits the owner's real imports; M3.5 awaits the
+owner's acceptance after daily use (M2 on hold)
 
 ## In Progress
+- M6, MCP server and cutover, started on 2026-12-08. Design:
+  DECISIONS.md, 2026-12-08 "MCP server design". A survey found that
+  planning-agent does not use MCP: it imports a copy of todoist-mcp's
+  functions and calls Todoist in process, and its context snapshot
+  and nightly replan call Todoist directly. Issues: #54 (the MCP
+  server), #55 (switch planning-agent, a code change in
+  kpanko/planning-agent), #56 (import Todoist's `no_reschedule`
+  label as `doNotAutoReschedule`, before the owner's real import).
+  - #54: PR #57 opened on 2026-12-08, branch `claude/m6-mcp-server`;
+    it ticks the M6 task and marks M6 `in-progress`. `/mcp` in the
+    web app (official C# SDK, Streamable HTTP, stateless), API
+    tokens only, planning-agent's nine tool names and text format;
+    writes go through `WriteRunner` like the REST API's. An
+    independent review found five issues, all fixed with tests
+    (2f8caca). Locally at cb7c42f Core 230 and Web 1424 passed
+    (browser tests not run). CodeRabbit review requested on
+    2026-12-08; CI not yet reported. Next: answer CodeRabbit (or
+    merge without it after about an hour), merge with a merge commit
+    once CI passes, check `/healthz` for the new commit. Not tried
+    on the deployed app or from planning-agent.
+    https://github.com/kpanko/nudge/pull/57
 - M4, Todoist import, started on 2026-12-07. Issues #45 (recurrence
   translator), #46 (state import from the live account), #47
   (history from the export), #48 (completions since the export),
@@ -744,6 +766,11 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
+- M6: merge PR #57 (#54) once CI and CodeRabbit are answered. Then
+  #56 (the `no_reschedule` label, before the owner's real import),
+  then #55 in kpanko/planning-agent (an MCP toolset pointed at
+  `https://nudge-gtd.fly.dev/mcp` with the `planning-agent` token,
+  and its snapshot and nightly replan moved off Todoist).
 - M4: every task is ticked (PR #52 merged and deployed); the
   acceptance criteria need the real imports. The owner's step: a
   dry run of `import todoist` on the deployed app (first contact
@@ -786,6 +813,14 @@ pending migrations to the production database at `/data/nudge.db`.
    nothing reads it until then.
 
 ## Blockers / Open Questions
+- M6 choices made without the owner (DECISIONS.md, 2026-12-08 "MCP
+  server design"), to confirm: the MCP server inside the web app
+  rather than its own process; API tokens only; unknown labels
+  refused rather than created; `reschedule_tasks` refuses p1 (high)
+  items as planning-agent does today; items marked
+  `doNotAutoReschedule` are shown (`| no auto-reschedule`) but not
+  refused; the Todoist filter subset `find_tasks` reads; `inbox` as
+  the inbox's project id.
 - M4 choices made without the owner (DECISIONS.md, 2026-12-07
   "Todoist importer design"), to confirm: server commands over
   `fly ssh console` rather than an endpoint; labels become
