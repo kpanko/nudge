@@ -134,7 +134,7 @@ the owner's phone before building the real app.
       item 10)
 - [x] Keyboard shortcuts: capture, search, and move between,
       complete, date and open rows (#28, item 10)
-- [ ] Reminders alert on any open page: shown at the top, and as a
+- [x] Reminders alert on any open page: shown at the top, and as a
       browser notification if allowed, with Complete, Snooze and
       Dismiss (DECISIONS.md, 2026-12-08)
 
