@@ -15,7 +15,8 @@ change my tasks safely.
   or natural-language date parsing beyond the basics.
 - Not a calendar. It reads nothing from and writes nothing to Google
   Calendar; the planning agent does that.
-- No reminders by email or desktop. The phone is the only channel.
+- No reminders by email, and none on the desktop beyond an open
+  Nudge page. The phone is the channel that must never miss one.
 - No iOS app.
 
 ## Core Principles
@@ -61,6 +62,11 @@ Alarms are re-registered after reboot. The server sends a push only
 to say "data changed, re-sync", and as a backup when the phone has
 not confirmed a due reminder. Notification actions: Complete,
 Schedule, Snooze.
+
+While a page of the web UI is open, a reminder that comes due also
+shows at the top of the page, and as a browser notification if the
+owner allows them, with Complete, Snooze and Dismiss. Nothing is
+sent when no page is open (DECISIONS.md, 2026-12-08).
 
 ### Offline and sync
 

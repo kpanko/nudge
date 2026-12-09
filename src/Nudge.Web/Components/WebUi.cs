@@ -112,6 +112,7 @@ public static class WebUi
             .AddInteractiveServerRenderMode()
             .RequireAuthorization(OwnerAuthentication.Policy);
         app.MapOwnerSignIn();
+        app.MapReminderAlerts();
 
         if (!app.Services.GetRequiredService<OwnerSignIn>().Configured)
         {

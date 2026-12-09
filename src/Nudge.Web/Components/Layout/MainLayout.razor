@@ -46,6 +46,22 @@
 </header>
 
 <main>
+    @if (SignedIn)
+    {
+        @* Reminders that have come due, filled in by reminders.js;
+           hidden while there are none. Kept by enhanced navigation
+           from one page to the next. The token is for Complete. *@
+        <section id="reminder-alerts"
+                 class="reminder-alerts"
+                 aria-label="Reminders"
+                 data-permanent
+                 data-source="@ReminderAlertEndpoints.DuePath"
+                 data-complete="@ReminderAlertEndpoints.CompletePath"
+                 hidden>
+            <AntiforgeryToken />
+            <div data-reminder-list></div>
+        </section>
+    }
     @Body
     @* Last, so that its sticky bar comes to rest below the last row. *@
     @if (SignedIn)

@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-07
+**Last updated:** 2026-12-09
 **Current milestone:** M4 Todoist import; M3.5 awaits the owner's
 acceptance after daily use (M2 on hold)
 
@@ -45,8 +45,22 @@ acceptance after daily use (M2 on hold)
     deployed app.
     https://github.com/kpanko/nudge/pull/51
     Owner's step, after the state import's `--apply`: upload the zip
-    to `/tmp`, dry run, then `--apply`, then delete the zip. #48
-    follows.
+    to `/tmp`, dry run, then `--apply`, then delete the zip.
+  - #48 (completions since the export): PR #52 opened on 2026-12-07
+    on branch `claude/m4-completions-since`; it ticks the last M4
+    task. Every `import todoist` run now also reads the activity log
+    (from 15 Nov 2026) and brings its completions in, in the same
+    change, after the state import. Choices in DECISIONS.md,
+    2026-12-07 "Completions since the export (#48)". Two independent
+    reviews found six defects, all fixed with tests. Locally Core 230
+    and Web 1342 passed (browser tests not run). CodeRabbit review
+    requested on 2026-12-07; CI not yet reported. Next: answer
+    CodeRabbit (or merge without it after about an hour), merge with
+    a merge commit once CI passes, check `/healthz` for the new
+    commit. Not run against the real Todoist API: the owner's dry
+    run is the first contact (check the "Completions since 15 Nov
+    2026: events N" line; `events 0` means the query form is wrong).
+    https://github.com/kpanko/nudge/pull/52
 - UX polish from issue #28: done; #28 closed on 2026-12-07 with a
   summary comment. Fuller Organize (item 4) was dropped as covered;
   batch 3 became six M3.5 tasks (DECISIONS.md 2026-12-07), all
@@ -313,6 +327,29 @@ pending migrations to the production database at `/data/nudge.db`.
      account, and check that another account is refused.
 
 ## Recently Completed
+- Reminders in the web UI (M3.5), asked for by the owner on
+  2026-12-08: PR #53 merged on 2026-12-09 with a merge commit
+  (285c9dc). CI passed; every CodeRabbit finding fixed or answered
+  and its threads resolved. Deployed: `/healthz` answered 0.1.186,
+  commit 285c9dc.
+  https://github.com/kpanko/nudge/pull/53
+  An alert at the top of any open signed-in page for a reminder
+  that came due in the last day, and a browser notification if
+  allowed (no Web Push), with Complete (same `WebWrites` completion
+  as a list row, with Undo), Snooze and Dismiss. Snooze and Dismiss
+  are kept in the browser, changed under a Web Lock across tabs.
+  Design in DECISIONS.md, 2026-12-08 "Reminders alert in the web
+  UI"; VISION.md's "phone is the only channel" line changed with
+  the owner's agreement.
+  - Tests at merge: Core 230, Web 1343, browser 106 passed. Verify
+    run: PASS 28, FAIL 0.
+  - Not verified, for the owner: allow notifications on the
+    deployed site and check one arrives from a tab in the
+    background; real Google sign-in unchanged.
+  - The environment's setup script failed on `dotnet restore`
+    (a stale NuGet index); it now retries without the HTTP cache
+    and no longer stops the rest of the setup. Unproven until a
+    fresh session starts.
 - M4 #45, the `TodoistRecurrence` translator: PR #49 merged on
   2026-12-07 with a merge commit (7978ea3). CI passed; CodeRabbit
   was rate-limited and did not review, so it was merged on CI and an
@@ -699,11 +736,13 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-- M4: #48 (completions since the export), which must not double a
-  completion the history import or the state import already holds.
-  The owner's step: a dry run of `import todoist` on the deployed
-  app (first contact with the real API), `--apply`, then the
-  history import (#47) the same way.
+- M4: merge PR #52 (#48, completions since the export) once CI and
+  CodeRabbit are answered. Then every M4 task is ticked; the
+  acceptance criteria need the real imports. The owner's step: a
+  dry run of `import todoist` on the deployed app (first contact
+  with the real API), `--apply`, then the history import (#47) the
+  same way; rerun `import todoist --apply` before cutover for newer
+  completions.
 00. #28 is closed. Still untried: the shortcuts, the
    item dialog, the counts, the new navigation, the project pages
    and search on the deployed app and on a phone.
@@ -749,6 +788,14 @@ pending migrations to the production database at `/data/nudge.db`.
   Notes; an item gone from Todoist is completed or deleted only if
   unchanged in Nudge; repeats completed within 60 seconds count
   once, and old completions may have no occurrence date.
+- #48 choices (DECISIONS.md, 2026-12-07 "Completions since the
+  export (#48)"): part of every `import todoist` run, not its own
+  command; read from the activity log from 15 Nov 2026; on an item
+  linked to a task no longer open and repeating in Todoist, nothing
+  new is recorded (completing the item records it), so occurrences
+  done since the last run are lost for a series that ended, a repeat
+  removed, a task deleted or a project archived; a completion taken
+  back in Todoist after a run stays in Nudge.
 - #47 choices (DECISIONS.md, 2026-12-07 "History import details
   (#47)"): tasks gone from Todoist become finished items on Next
   actions (description kept, labels and priority not); old events
