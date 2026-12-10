@@ -6,6 +6,22 @@
 owner's acceptance after daily use (M2 on hold)
 
 ## In Progress
+- Repeat rule shown as Custom (owner's report, 2026-12-09): PR #58,
+  branch `claude/repeat-rule-weekday`, no issue. A weekly rule on a
+  weekday other than the due date's (or with no due date) matched no
+  preset and showed as Custom with its raw RRULE; the rule's own
+  "every week" / "every 2 weeks" preset is now offered and selected,
+  and the Custom rule field links to the icalendar.org RRULE
+  reference and lists the parts Nudge reads (DECISIONS.md,
+  2026-12-09). CI passed and CodeRabbit had no actionable comments
+  on b7b7d88; main (with #57) was then merged in (71d5c59, the
+  DECISIONS.md conflict kept both entries), Core 230 and Web 1438
+  passed locally. Next: merge with a merge commit once CI passes on
+  71d5c59, check `/healthz`. Not tried on the deployed app.
+  https://github.com/kpanko/nudge/pull/58
+- Date and time pickers: the owner found them bare bones (they are
+  the browser's native inputs). A separate session is building a
+  Todoist-style picker in its own PR.
 - M6, MCP server and cutover, started on 2026-12-08. Design:
   DECISIONS.md, 2026-12-08 "MCP server design". A survey found that
   planning-agent does not use MCP: it imports a copy of todoist-mcp's
