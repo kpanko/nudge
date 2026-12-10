@@ -184,8 +184,12 @@ public static class TodoistFilter
             return false;
         }
 
+        /// <param name="term">Trimmed already.</param>
         private Func<Item, bool> Term(string term)
         {
+            // The words of the syntax may be spaced any way; a name or
+            // search text after them is kept as written, inner spaces
+            // and all.
             var words = string.Join(
                 ' ',
                 term.Split(
@@ -222,7 +226,7 @@ public static class TodoistFilter
 
             if (lower.StartsWith("search:", StringComparison.Ordinal))
             {
-                var needle = words["search:".Length..].Trim();
+                var needle = term["search:".Length..].Trim();
                 if (needle.Length == 0)
                 {
                     throw Refused("search: needs the text to find.");
@@ -238,21 +242,17 @@ public static class TodoistFilter
                 return due;
             }
 
-            if (words.StartsWith('@'))
+            if (term.StartsWith('@'))
             {
-                var name = words[1..];
-                var context = scope.Contexts.SingleOrDefault(
-                        c => string.Equals(
-                            c.Name,
-                            name,
-                            StringComparison.OrdinalIgnoreCase))
+                var name = term[1..];
+                var context = ContextName.Find(scope.Contexts, name, Refused)
                     ?? throw Refused($"There is no context '{name}'.");
                 return item => item.Contexts.Any(c => c.Id == context.Id);
             }
 
-            if (words.StartsWith("##", StringComparison.Ordinal))
+            if (term.StartsWith("##", StringComparison.Ordinal))
             {
-                var ids = Projects(words[2..])
+                var ids = Projects(term[2..])
                     .Select(project => project.Id)
                     .ToHashSet();
                 return item => item.Project is { } project
@@ -260,9 +260,9 @@ public static class TodoistFilter
                         || project.Ancestors().Any(p => ids.Contains(p.Id)));
             }
 
-            if (words.StartsWith('#'))
+            if (term.StartsWith('#'))
             {
-                var ids = Projects(words[1..])
+                var ids = Projects(term[1..])
                     .Select(project => project.Id)
                     .ToHashSet();
                 return item => item.Project is { } project

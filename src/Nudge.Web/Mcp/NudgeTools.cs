@@ -96,12 +96,19 @@ public sealed class NudgeTools(
 
             if (query is { Length: > 0 })
             {
+                // One reading, so that the day and the time agree
+                // across midnight.
+                var now = OwnerNow();
                 Func<Item, bool> test;
                 try
                 {
                     test = TodoistFilter.Parse(
                         query,
-                        new FilterScope(Today(), Now(), contexts, projects));
+                        new FilterScope(
+                            DateOnly.FromDateTime(now),
+                            TimeOnly.FromDateTime(now),
+                            contexts,
+                            projects));
                 }
                 catch (FilterRefused refused)
                 {
@@ -371,7 +378,7 @@ public sealed class NudgeTools(
                     named,
                     route,
                     "Edit item",
-                    ItemEndpoints.EditAsync);
+                    WhileOpen<ItemPatch>(ItemEndpoints.EditAsync));
             }
 
             if (labels is not null)
@@ -445,7 +452,7 @@ public sealed class NudgeTools(
                 [],
                 Route(item.Id),
                 "Delete item",
-                ItemEndpoints.DeleteAsync);
+                WhileOpen<NoBody>(ItemEndpoints.DeleteAsync));
             return $"Deleted: {item.Title}";
         });
     }
@@ -501,11 +508,7 @@ public sealed class NudgeTools(
 
         if (item.Priority == Core.Priority.High)
         {
-            throw Error(
-                $"PriorityProtectedError: Refusing to reschedule p1 task"
-                + $" '{item.Title}' ({item.Id}): p1 tasks are not"
-                + " auto-rescheduled. Lower the priority or move it by"
-                + " hand.");
+            throw Error(PriorityProtected(item));
         }
 
         var date = Date(entry.Date, "date");
@@ -539,8 +542,64 @@ public sealed class NudgeTools(
             time is null ? ["date"] : ["date", "time"],
             Route(item.Id),
             "Reschedule item",
-            write => ItemEndpoints.RescheduleAsync(write, keepOmitted: true));
+            WhileOpen<DueInput>(
+                write => ItemEndpoints.RescheduleAsync(
+                    write,
+                    keepOmitted: true),
+                // Raised since it was read, it is refused all the same.
+                check: current => current.Priority == Core.Priority.High
+                    ? PriorityProtected(current)
+                    : null));
         return target;
+    }
+
+    private static string PriorityProtected(Item item)
+    {
+        return $"PriorityProtectedError: Refusing to reschedule p1 task"
+            + $" '{item.Title}' ({item.Id}): p1 tasks are not"
+            + " auto-rescheduled. Lower the priority or move it by"
+            + " hand.";
+    }
+
+    /// <summary>
+    /// The REST work, run only if the item, as the write's own
+    /// transaction reads it, is still open and passes
+    /// <paramref name="check"/>. The tool read the item before the
+    /// write began, and another request may have changed it since.
+    /// </summary>
+    /// <param name="check">The reason to refuse the item, or
+    /// null.</param>
+    private static Func<Write<TBody>, Task<WriteOutcome<ItemView>>>
+        WhileOpen<TBody>(
+            Func<Write<TBody>, Task<WriteOutcome<ItemView>>> work,
+            Func<Item, string?>? check = null)
+    {
+        return async write =>
+        {
+            var id = write.RouteGuid("id");
+
+            // Not there, it is left to the work's own answer.
+            if (await write.Db.Items.SingleOrDefaultAsync(i => i.Id == id)
+                is { } item)
+            {
+                if (item.IsCompleted)
+                {
+                    throw ApiProblem.Conflict(Completed(item.Id));
+                }
+
+                if (check?.Invoke(item) is { } refusal)
+                {
+                    throw ApiProblem.Conflict(refusal);
+                }
+            }
+
+            return await work(write);
+        };
+    }
+
+    private static string Completed(Guid id)
+    {
+        return $"The task {id} is completed.";
     }
 
     private Task ContextWriteAsync(
@@ -557,9 +616,10 @@ public sealed class NudgeTools(
             [],
             route,
             add ? "Add context to item" : "Remove context from item",
-            add
-                ? ItemEndpoints.AddContextAsync
-                : ItemEndpoints.RemoveContextAsync);
+            WhileOpen<NoBody>(
+                add
+                    ? ItemEndpoints.AddContextAsync
+                    : ItemEndpoints.RemoveContextAsync));
     }
 
     private async Task<string> LineAsync(Guid id)
@@ -614,7 +674,7 @@ public sealed class NudgeTools(
         }
 
         return open && item.IsCompleted
-            ? throw Error($"The task {item.Id} is completed.")
+            ? throw Error(Completed(item.Id))
             : item;
     }
 
@@ -634,11 +694,7 @@ public sealed class NudgeTools(
         IReadOnlyList<Context> contexts,
         string? name)
     {
-        return contexts.SingleOrDefault(
-                c => string.Equals(
-                    c.Name,
-                    name?.Trim(),
-                    StringComparison.OrdinalIgnoreCase))
+        return ContextName.Find(contexts, name?.Trim() ?? "", Error)
             ?? throw Error(
                 $"There is no context (label) '{name}'. The contexts are: "
                 + (contexts.Count == 0
@@ -700,11 +756,6 @@ public sealed class NudgeTools(
     private DateOnly Today()
     {
         return DateOnly.FromDateTime(OwnerNow());
-    }
-
-    private TimeOnly Now()
-    {
-        return TimeOnly.FromDateTime(OwnerNow());
     }
 
     private static bool IsInbox(string projectId)

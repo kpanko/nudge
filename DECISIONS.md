@@ -3195,3 +3195,34 @@ connections).
 Todoist. Todoist sections, comments, sub-tasks, favourites, durations
 and deadlines have no tools. The import does not yet map the
 `no_reschedule` label (#56).
+
+## 2026-12-09 MCP server: answers to CodeRabbit's review (#54)
+
+**Context:** CodeRabbit's review of PR #57 raised five points; all
+five were fixed, each with a test. This records the ones that set
+behaviour.
+
+**Decision:**
+- A write tool's refusals (a finished item; a p1 item for
+  `reschedule_tasks`) are checked again inside the write's own
+  transaction, on the item as it then stands, before the REST work
+  runs. The earlier read still answers first, with the same text, so
+  a refusal reads the same whichever check makes it. Another
+  request may finish or raise an item between the two.
+- `find_tasks` takes the day and the time from one clock reading.
+- A context is found by its name with case ignored, as before. The
+  database keeps names apart only in ASCII letters' case, so `été`
+  and `ÉTÉ` can both exist: then the one of exactly the given name
+  is meant, and a name matching several in another case (`Été`) is
+  refused with their names.
+- In a filter, only the syntax's words may be spaced any way
+  (`no  date`, `due  before:`); a context, project or `search:`
+  text after them keeps its inner spaces as written, as names keep
+  theirs.
+
+**Alternatives considered:** Refusing duplicate names that differ
+only in non-ASCII case when contexts are made (a change to the
+context API, and existing data may already have them).
+
+**Consequences:** `@two words` no longer finds a context named
+`two  words`.

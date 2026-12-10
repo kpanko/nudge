@@ -2,10 +2,12 @@ using System.Net;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Nudge.Web.Auth;
+using Nudge.Web.Data;
 using Nudge.Web.Mcp;
 using Nudge.Web.Tests.Api;
 
@@ -32,7 +34,8 @@ public sealed class McpToolTests : IAsyncLifetime
         "update_task",
     ];
 
-    private readonly Api.Api _api = new();
+    private readonly BeforeWrite _beforeWrite = new();
+    private readonly Api.Api _api;
     private McpClient _client = null!;
 
     private string _phone = "";
@@ -44,6 +47,13 @@ public sealed class McpToolTests : IAsyncLifetime
     private string _plumber = "";
     private string _thought = "";
     private string _plants = "";
+
+    public McpToolTests()
+    {
+        _api = new Api.Api(
+            services: services => services.ConfigureDbContext<NudgeDbContext>(
+                options => options.AddInterceptors(_beforeWrite)));
+    }
 
     public async Task InitializeAsync()
     {
@@ -617,6 +627,171 @@ public sealed class McpToolTests : IAsyncLifetime
                 "add_task",
                 ("content", "Someday maybe"),
                 ("due_string", "")));
+    }
+
+    [Theory]
+    [InlineData("update_task", "Edit item")]
+    [InlineData("update_task labels", "Add context to item")]
+    [InlineData("delete_task", "Delete item")]
+    [InlineData("reschedule_tasks", "Reschedule item")]
+    public async Task AnItemCompletedJustBeforeTheWrite_IsNotWritten(
+        string tool,
+        string description)
+    {
+        _beforeWrite.Once(
+            description,
+            () => _api.WriteAsync("POST", $"/api/items/{_milk}/complete", "{}"));
+        var before = _api.Count("Changes");
+
+        var (text, error) = tool switch
+        {
+            "update_task" => await CallAsync(
+                tool,
+                ("task_id", _milk),
+                ("content", "x")),
+            "update_task labels" => await CallAsync(
+                "update_task",
+                ("task_id", _milk),
+                ("labels", new[] { "errands", "phone" })),
+            "delete_task" => await CallAsync(tool, ("task_id", _milk)),
+            _ => await CallAsync(
+                tool,
+                ("tasks", new object[]
+                {
+                    new { task_id = _milk, date = "tomorrow" },
+                })),
+        };
+
+        if (tool == "reschedule_tasks")
+        {
+            Assert.False(error, text);
+            Assert.Equal($"✗ {_milk}: The task {_milk} is completed.", text);
+        }
+        else
+        {
+            Assert.True(error, text);
+            Assert.Equal($"Error: The task {_milk} is completed.", text);
+        }
+
+        // The completion only.
+        Assert.Equal(before + 1, _api.Count("Changes"));
+    }
+
+    [Fact]
+    public async Task AnItemMadeP1JustBeforeTheMove_IsNotMoved()
+    {
+        _beforeWrite.Once(
+            "Reschedule item",
+            () => _api.WriteAsync(
+                "PATCH",
+                $"/api/items/{_milk}",
+                """{"priority":"high"}"""));
+        var before = _api.Count("Changes");
+
+        var text = await OkAsync(
+            "reschedule_tasks",
+            ("tasks", new object[]
+            {
+                new { task_id = _milk, date = "tomorrow" },
+            }));
+
+        Assert.StartsWith(
+            $"✗ {_milk}: PriorityProtectedError: Refusing to reschedule p1"
+            + $" task 'Buy milk' ({_milk})",
+            text);
+        Assert.Equal(before + 1, _api.Count("Changes"));
+    }
+
+    [Fact]
+    public async Task FindTasks_TakesTheDayAndTimeFromOneReading()
+    {
+        var lunch = await IdAsync(
+            """
+            {"title":"Lunch","list":"nextAction",
+             "due":{"date":"2026-11-13","time":"12:00:00"}}
+            """);
+
+        // 23:59:59 and 00:00:01 in New York, by turns. Overdue either
+        // side of midnight, Lunch is missed only if the day is read
+        // before midnight and the time after it.
+        _api.Clock.Now = new DateTimeOffset(2026, 11, 14, 4, 59, 59, TimeSpan.Zero);
+        _api.Clock.Alternate =
+            new DateTimeOffset(2026, 11, 14, 5, 0, 1, TimeSpan.Zero);
+        var first = await OkAsync("find_tasks", ("query", "overdue"));
+        var second = await OkAsync("find_tasks", ("query", "overdue"));
+
+        // One more reading: whatever each search reads, the first and
+        // third now start on different turns.
+        _api.Clock.GetUtcNow();
+        var third = await OkAsync("find_tasks", ("query", "overdue"));
+
+        Assert.All(
+            new[] { first, second, third },
+            text => Assert.Contains(lunch, Ids(text)));
+    }
+
+    [Fact]
+    public async Task ContextsNamedAlikeButForNonAsciiCase_AreToldApart()
+    {
+        await _api.CreateContextAsync("été");
+        await _api.CreateContextAsync("ÉTÉ");
+
+        var added = await OkAsync(
+            "add_task",
+            ("content", "Pack"),
+            ("labels", new[] { "ÉTÉ" }));
+        var id = IdOf(added);
+        Assert.Contains(" [ÉTÉ] ", added);
+        Assert.Equal([id], Ids(await OkAsync("find_tasks", ("query", "@ÉTÉ"))));
+        Assert.DoesNotContain(
+            id,
+            await OkAsync("find_tasks", ("query", "@été")));
+
+        foreach (var (tool, arguments) in new (string, (string, object)[])[]
+                 {
+                     ("find_tasks", [("query", "@Été")]),
+                     ("add_task", [("content", "Pack"), ("labels", new[] { "Été" })]),
+                 })
+        {
+            var (text, error) = await CallAsync(tool, arguments);
+            Assert.True(error, tool);
+            Assert.Contains(
+                "The name 'Été' matches more than one context (ÉTÉ, été)."
+                + " Give the exact name.",
+                text);
+        }
+    }
+
+    [Fact]
+    public async Task FindTasks_KeepsTheSpacesInsideANameOrText()
+    {
+        var context = await _api.CreateContextAsync("two  words");
+        var project = await _api.CreateProjectAsync("Far  away");
+        var id = await IdAsync(
+            $$"""
+            {"title":"Mind the  gap","list":"nextAction",
+             "projectId":"{{project}}","contextIds":["{{context}}"]}
+            """);
+
+        foreach (var query in new[]
+                 {
+                     "@two  words",
+                     "#Far  away",
+                     "##far  away",
+                     "search: the  GAP",
+                     "  @two  words  &  search:  the  gap  ",
+                 })
+        {
+            Assert.Equal(
+                [id],
+                Ids(await OkAsync("find_tasks", ("query", query))));
+        }
+
+        var (text, error) = await CallAsync(
+            "find_tasks",
+            ("query", "@two words"));
+        Assert.True(error);
+        Assert.Contains("There is no context 'two words'.", text);
     }
 
     private async Task<McpClient> ConnectAsync(string token)
