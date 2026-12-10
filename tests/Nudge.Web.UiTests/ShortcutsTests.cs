@@ -252,7 +252,7 @@ public sealed class ShortcutsTests
     }
 
     [PlaywrightFact]
-    public async Task T_OpensTheRowsDateMenu_OnItsFirstChoice()
+    public async Task T_OpensTheRowsDateMenu_OnItsTypedBox()
     {
         await using var host = await BrowserHost.StartAsync();
         await SeedAsync(host, Next("Invented errand"));
@@ -267,11 +267,16 @@ public sealed class ShortcutsTests
         await page.Keyboard.PressAsync("t");
         var menu = page.Locator(".when-menu:popover-open");
         await Expect(menu).ToHaveCountAsync(1);
-        await Expect(menu.Locator("button").First).ToBeFocusedAsync();
+        var typed = menu.Locator(".picker-typed");
+        await Expect(typed).ToBeFocusedAsync();
 
-        // The menu's keys are its own: e does not complete the row.
+        // The menu's keys are its own: e is typed, and does not
+        // complete the row.
         await page.Keyboard.PressAsync("e");
         await Expect(rows).ToHaveCountAsync(1);
+        await Expect(typed).ToHaveValueAsync("e");
+        await page.Keyboard.PressAsync("Backspace");
+        await page.Keyboard.TypeAsync("today");
 
         await page.Keyboard.PressAsync("Enter");
         await Expect(menu).ToHaveCountAsync(0);

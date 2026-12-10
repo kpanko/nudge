@@ -262,7 +262,7 @@ public sealed class TodayTests
 
         // Clearing the date takes the row off Today: the focus goes to
         // the next row's date button, the plumber's.
-        var clear = Named(menu, "Clear");
+        var clear = Named(menu, "No date");
         await books.FocusAsync();
         await page.Keyboard.PressAsync("Enter");
         await Expect(menu).ToBeVisibleAsync();

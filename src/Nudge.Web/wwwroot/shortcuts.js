@@ -133,7 +133,8 @@
         return true;
     }
 
-    // Opens the row's date menu, its first choice focused.
+    // Opens the row's date menu, its typed box focused, as Todoist's
+    // t does (see DatePanel.razor).
     function date() {
         const button = selected()?.querySelector(':scope > .when > button');
         if (!button || button.disabled) {

@@ -35,6 +35,11 @@ public sealed class InboxDisclosureTests
             });
     }
 
+    private static ILocator DeferButton(ILocator row)
+    {
+        return row.Locator(".picker:has([name=deferUntil]) .picker-button");
+    }
+
     private static ILocator Process(ILocator row)
     {
         return row.GetByRole(
@@ -55,7 +60,7 @@ public sealed class InboxDisclosureTests
     {
         await Expect(row.Locator("select[name=list]")).ToBeHiddenAsync();
         await Expect(row.Locator("select[name=projectId]")).ToBeHiddenAsync();
-        await Expect(row.Locator("input[name=deferUntil]")).ToBeHiddenAsync();
+        await Expect(DeferButton(row)).ToBeHiddenAsync();
         await Expect(row.Locator("button:text-is('Process')"))
             .ToBeHiddenAsync();
     }
@@ -64,7 +69,7 @@ public sealed class InboxDisclosureTests
     {
         await Expect(row.GetByLabel("List")).ToBeVisibleAsync();
         await Expect(row.GetByLabel("Project")).ToBeVisibleAsync();
-        await Expect(row.GetByLabel("Defer until")).ToBeVisibleAsync();
+        await Expect(DeferButton(row)).ToBeVisibleAsync();
         await Expect(Process(row)).ToBeVisibleAsync();
     }
 
@@ -194,14 +199,14 @@ public sealed class InboxDisclosureTests
         var row = Row(page, First);
         await Toggle(row, First).ClickAsync();
 
-        // A date field cannot hold a bad date, so make it a text field.
-        // The page reads a field when it changes, as typing would tell
-        // it.
-        await row.Locator("input[name=deferUntil]").EvaluateAsync(
+        // The controls only offer good values, so give the list one it
+        // does not offer. The page reads a field when it changes, as
+        // choosing would tell it.
+        await row.Locator("select[name=list]").EvaluateAsync(
             """
             e => {
-              e.type = 'text';
-              e.value = 'soon';
+              e.add(new Option('Nowhere', 'nowhere'));
+              e.value = 'nowhere';
               e.dispatchEvent(new Event('change', { bubbles: true }));
             }
             """);

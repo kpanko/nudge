@@ -3252,3 +3252,75 @@ the owner typed). Linking the RFC itself (dense to read).
 
 **Consequences:** Custom now appears only for rules that are no
 preset on any weekday.
+
+## 2026-12-09 Date and time pickers
+
+**Context:** The owner found the date and time fields "kind of bare
+bones": they were the browser's own `<input type="date">` and
+`<input type="time">`, and the due time showed a seconds field
+(`step="1"`). Todoist's scheduler (TODOIST-REFERENCE.md, "Date picker"
+and "Scheduler in detail") is the model.
+
+**Decision:** A small in-house picker, no component library.
+- `DateField` (a field's button and popover) and `DatePanel` (what
+  is inside: a box for typed date words, Today, Tomorrow, This
+  weekend, Next week, No date, and a month calendar) are used for the
+  due date, Defer until (item and Organize), the repeat's Starting
+  date, and the rows' quick date menu, whose "Pick a date" field and
+  Set button the calendar replaces. `TimeField` holds a box for typed
+  times, No time, and the times of the day every 15 minutes.
+- Each keeps the field's form value (yyyy-MM-dd, HH:mm or HH:mm:ss)
+  in a hidden input under the field's old name, and hands the same
+  text to the same save as before (`SaveDueDateAsync`,
+  `SaveDueTimeAsync`, `SaveDeferAsync`, the Organize form, the
+  repeat's start, `DateMenu`'s write), so no write path changed.
+- The popover is the browser's (`popover`), as the quick date menu
+  already was: it opens, closes on Escape or a click outside, and
+  sits over a modal dialog with no script. On a phone it is a sheet
+  along the bottom, as the quick date menu is and as Todoist's is.
+  Until the circuit is up the button is disabled, as the fields were.
+- Typed dates (`DateText`): today, tod, tomorrow, tom, a weekday or
+  its three letters (the next one, today included), "next <weekday>"
+  (as quick add reads it), next week, this weekend, next month,
+  "in N days|weeks|months", "12 jan", "jan 12" with an optional year
+  (without one, the next such day, today included), yyyy-MM-dd, and
+  no date / none. Numbers with slashes are read only when they cannot
+  be taken either way (27/1 or 1/27); "3/4" is refused and asks for
+  the month in words, since Nudge writes dates day first and Todoist
+  reads them by the owner's settings. Enter applies; words it cannot
+  read are refused under the box, and nothing changes.
+  A weekday before a date must be that date's ("Mon 11 Dec 2026" is
+  refused, since 11 Dec 2026 is a Friday); digits are 0 to 9 only.
+- Choosing the date or time already set closes the picker and writes
+  nothing, as the native fields only fired on a change (the time's
+  save has no check of its own).
+- Typed times (`TimeText`): 9, 9am, 9:30, 9.30pm, 21:30, 21:30:15,
+  noon, midnight; like Todoist, "1300" without a colon is refused.
+  Times are shown on the 24-hour clock, as the rest of Nudge shows
+  them; seconds show only when a time has them, so a time of
+  09:30:45 survives untouched unless another is chosen.
+- The week starts on Monday (Next week is a Monday). Today is
+  outlined, the chosen day filled, days before today dimmed but
+  still choosable.
+- Keyboard: the typed box takes the focus when a picker opens; Tab
+  moves to the choices and the calendar; in the calendar the arrow
+  keys move by a day or a week (into the next or previous month),
+  Home and End to the week's ends, Page Up and Page Down by a month.
+  A small script, `wwwroot/pickers.js`, moves the focus, keeps Enter in
+  the typed box from submitting a form around it, and scrolls the
+  time list to the chosen time; the rest is Blazor.
+- The `t` shortcut now lands in the typed box, as Todoist's does.
+  The 2026-12-07 shortcut decision kept it on the first choice only
+  because the menu had no typed box then.
+
+**Alternatives considered:** A component library (MudBlazor,
+Radzen, Blazorise): a large dependency and its own look, for three
+fields. A JavaScript date picker (flatpickr and the like): a second
+way to hold state beside Blazor's. Keeping the native inputs and
+only styling them: the browser's own calendar cannot be styled, and
+the seconds field stays.
+
+**Consequences:** The fields can no longer be typed into as dates
+directly; the typed box is in the popover. Todoist's duration, time
+zone and repeat words in the date box are not offered. bUnit is now a
+test dependency (AngleSharp moved to 1.10.1 with it).

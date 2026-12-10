@@ -871,6 +871,201 @@ button.check:disabled {
     }
 }
 
+/* The date and time pickers (DateField, TimeField, and DatePanel in
+   the quick date menu): a field-like button, and in its popover a
+   typed box, the quick choices and a month calendar, or a list of
+   times. */
+.picker {
+    display: inline-flex;
+    min-width: 0;
+}
+
+.picker-button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    min-width: 0;
+    background: var(--surface);
+    border-color: var(--field-line);
+    color: var(--text);
+    font-weight: 400;
+    text-align: left;
+}
+
+.picker-button.empty {
+    color: var(--muted);
+}
+
+.picker-button svg {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+}
+
+.picker-button > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.labelled {
+    display: flex;
+    flex: 1 1 14rem;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.labelled > .picker {
+    font-size: 1rem;
+}
+
+/* Only while open: a popover's display must stay the browser's, or
+   it shows while closed. */
+.date-panel,
+.time-menu:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.date-panel {
+    width: 17.5rem;
+    max-width: 100%;
+}
+
+.time-menu {
+    width: 12rem;
+}
+
+.picker-typed {
+    width: 100%;
+    margin-bottom: var(--space-1);
+}
+
+.when-menu .error {
+    margin: 0 var(--space-2);
+}
+
+.when-menu .choices {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: var(--space-1);
+    border-bottom: 1px solid var(--line);
+}
+
+.when-menu .choices > button {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    width: 100%;
+    background: transparent;
+    border-color: transparent;
+    font-weight: 500;
+    text-align: left;
+}
+
+.when-menu .choices > button:hover,
+.time-list > button:hover,
+.calendar-grid > button:hover,
+.month-step:hover {
+    background: var(--surface-2);
+}
+
+.calendar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-1) 0;
+}
+
+.calendar-head .month {
+    font-weight: 600;
+}
+
+.month-step {
+    width: var(--control-height);
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
+    font-size: 1.25rem;
+    line-height: 1;
+}
+
+.calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    text-align: center;
+}
+
+.calendar-grid .weekday {
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.calendar-grid > button {
+    justify-self: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
+    border-radius: 50%;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+
+.calendar-grid > button.past {
+    color: var(--muted);
+}
+
+.calendar-grid > button.today {
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 700;
+}
+
+.calendar-grid > button.chosen,
+.time-list > button.chosen {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+}
+
+.time-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 15rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.time-list > button {
+    background: transparent;
+    border-color: transparent;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    text-align: left;
+}
+
+@supports (position-area: bottom) {
+    .picker-menu {
+        position-area: bottom span-right;
+        position-try-fallbacks: flip-block, flip-inline,
+            flip-block flip-inline;
+    }
+}
+
 .projects > li {
     display: flex;
     flex-wrap: wrap;
@@ -1268,6 +1463,10 @@ html:has(.notice) {
 .editor-side .line.due > .field-row > input {
     grid-column: 2;
     width: 100%;
+}
+
+.editor-side .line.due > .field-row > .picker {
+    grid-column: 2;
 }
 
 .editor-side .line.due > .field-row > :is(.hint, .error) {
@@ -1773,6 +1972,35 @@ body:has(.item-dialog[open]) {
 
     .when-menu > button {
         min-height: var(--control-height);
+    }
+
+    .when-menu .choices > button,
+    .time-list > button {
+        min-height: var(--control-height);
+    }
+
+    .date-panel,
+    .time-menu {
+        width: 100%;
+    }
+
+    .when-menu {
+        max-height: 90dvh;
+        overflow-y: auto;
+    }
+
+    .calendar-grid > button {
+        width: 2.75rem;
+        height: 2.75rem;
+    }
+
+    .time-list {
+        max-height: 40vh;
+    }
+
+    .field-row > .picker,
+    .labelled {
+        flex: 1 1 100%;
     }
 
     /* The table becomes one card per change, so it cannot overflow. */

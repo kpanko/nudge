@@ -79,13 +79,15 @@ else if (Loaded)
                                 }
                             </select>
                         </label>
-                        <label>
-                            Defer until
-                            <input type="date"
-                                   name="deferUntil"
-                                   value="@organize.DeferUntil"
-                                   @onchange="e => organize.DeferUntil = Text(e)" />
-                        </label>
+                        <div class="labelled">
+                            <span aria-hidden="true">Defer until</span>
+                            <DateField Name="deferUntil"
+                                       Value="@organize.DeferUntil"
+                                       Label="@($"Defer '{item.Title}' until")"
+                                       Empty="Not deferred"
+                                       Disabled="!RendererInfo.IsInteractive"
+                                       Changed="u => Defer(organize, u)" />
+                        </div>
                         <button type="submit" disabled="@(!Ready)">
                             Process
                         </button>
@@ -165,11 +167,14 @@ else if (Loaded)
                 .DateTime);
     }
 
-    /// <summary>A date field's value as sent, like a form's field.
+    /// <summary>Organize's defer date is held until Process.
     /// </summary>
-    private static string Text(ChangeEventArgs e)
+    private static Task Defer(
+        OrganizeState organize,
+        string until)
     {
-        return e.Value?.ToString() ?? "";
+        organize.DeferUntil = until;
+        return Task.CompletedTask;
     }
 
     protected override async Task LoadAsync(UiQueries queries)

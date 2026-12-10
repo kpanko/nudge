@@ -266,16 +266,17 @@ public sealed class LightRowTests
         }
 
         await Expect(menu).ToBeVisibleAsync();
-        await Expect(Choice(row, "Clear")).ToHaveCountAsync(0);
+        await Expect(Choice(row, "No date")).ToHaveCountAsync(0);
         foreach (var name in new[]
         {
-            "Today", "Tomorrow", "This weekend", "Next week", "Set",
+            "Today", "Tomorrow", "This weekend", "Next week",
         })
         {
             await Expect(Choice(row, name)).ToBeVisibleAsync();
         }
 
-        await Expect(menu.GetByLabel("Pick a date")).ToBeVisibleAsync();
+        await Expect(menu.Locator(".picker-typed")).ToBeVisibleAsync();
+        await Expect(menu.Locator(".calendar-grid")).ToBeVisibleAsync();
         var box = (await menu.BoundingBoxAsync())!;
         Assert.True(
             box.X >= 0 && box.X + box.Width <= width,
@@ -347,6 +348,9 @@ public sealed class LightRowTests
         await button.FocusAsync();
         await page.Keyboard.PressAsync("Space");
         await Expect(menu).ToBeVisibleAsync();
+        // The typed box takes the focus on the menu's toggle event,
+        // which comes after the key; Tab goes on from there.
+        await Expect(menu.Locator(".picker-typed")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Tab");
         await Expect(Choice(row, "Today")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Tab");
@@ -361,13 +365,13 @@ public sealed class LightRowTests
             .Date;
         Assert.Equal(weekend, (await ItemAsync(host, parcel)).DueDate);
 
-        // Pick a date, then Clear, which a plain item offers.
+        // Type a date, then No date, which a plain item offers.
         await Expect(button).ToBeEnabledAsync();
         await button.ClickAsync();
         var picked = Today().AddDays(40);
-        await menu.GetByLabel("Pick a date")
+        await menu.Locator(".picker-typed")
             .FillAsync(picked.ToString("yyyy-MM-dd"));
-        await Choice(row, "Set").ClickAsync();
+        await menu.Locator(".picker-typed").PressAsync("Enter");
         await Expect(menu).ToBeHiddenAsync();
         await Expect(row.Locator(".facts"))
             .ToContainTextAsync(Plain.Absolute(picked, Today()));
@@ -375,7 +379,7 @@ public sealed class LightRowTests
 
         await Expect(button).ToBeEnabledAsync();
         await button.ClickAsync();
-        await Choice(row, "Clear").ClickAsync();
+        await Choice(row, "No date").ClickAsync();
         await Expect(page.Locator(".notice")).ToContainTextAsync("Clear");
         await Expect(row.Locator(".facts")).Not.ToContainTextAsync("due");
         Assert.Null((await ItemAsync(host, parcel)).DueDate);
@@ -495,6 +499,11 @@ public sealed class LightRowTests
             AriaRole.Link,
             new LocatorGetByRoleOptions { Name = Parcel });
         var phone = width < 600;
+        // On a phone the sheet covers the rows, so the tap outside it
+        // lands on the header's link, the one thing left in sight.
+        var home = page.GetByRole(
+            AriaRole.Link,
+            new PageGetByRoleOptions { Name = "Nudge", Exact = true });
 
         async Task PressAsync(ILocator target)
         {
@@ -508,7 +517,7 @@ public sealed class LightRowTests
             }
         }
 
-        foreach (var target in new[] { check, link })
+        foreach (var target in phone ? new[] { home } : [check, link])
         {
             await PressAsync(DateButton(ferns, Ferns));
             await Expect(menu).ToBeVisibleAsync();
@@ -598,6 +607,8 @@ public sealed class LightRowTests
         // Today moves the parcel above the stamps.
         await button.FocusAsync();
         await page.Keyboard.PressAsync("Enter");
+        await Expect(row.Locator(".when-menu .picker-typed"))
+            .ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Tab");
         await Expect(Choice(row, "Today")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Enter");
