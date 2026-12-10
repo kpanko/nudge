@@ -233,7 +233,8 @@ public sealed class PlainWordsTests
     }
 
     [Theory]
-    [InlineData("FREQ=WEEKLY;BYDAY=MO")]
+    [InlineData("FREQ=WEEKLY;BYDAY=MO,WE")]
+    [InlineData("FREQ=WEEKLY;INTERVAL=3;BYDAY=MO")]
     [InlineData("FREQ=MONTHLY;BYMONTHDAY=-1")]
     [InlineData("FREQ=DAILY;UNTIL=20271231")]
     [InlineData("FREQ=WEEKLY;BYDAY=FR;WKST=SU")]
@@ -242,6 +243,41 @@ public sealed class PlainWordsTests
         Assert.Equal(
             RepeatPresets.Custom,
             RepeatPresets.Selected(RecurrenceRule.Parse(rule), Today));
+    }
+
+    // Today is a Friday; the rules fall on a Monday.
+    [Theory]
+    [InlineData("FREQ=WEEKLY;BYDAY=MO", "weekly-MO", "Every week on Monday")]
+    [InlineData(
+        "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO",
+        "2-weeks-MO",
+        "Every 2 weeks on Monday")]
+    public void Selected_AWeeklyRuleOnAnotherDay_IsOfferedAsItself(
+        string rule,
+        string key,
+        string label)
+    {
+        var parsed = RecurrenceRule.Parse(rule);
+
+        Assert.Equal(key, RepeatPresets.Selected(parsed, Today));
+        var choices = RepeatPresets.For(Today, parsed);
+        Assert.Contains(new Choice(key, label), choices);
+        Assert.Contains(choices, choice => choice.Key == "weekly-FR");
+        Assert.Equal(9, choices.Count);
+    }
+
+    [Fact]
+    public void For_WithoutARuleOnAnotherDay_OffersOnlyTheDaysOwn()
+    {
+        Assert.Equal(8, RepeatPresets.For(Today).Count);
+        Assert.Equal(
+            8,
+            RepeatPresets.For(
+                Today,
+                RecurrenceRule.Parse("FREQ=WEEKLY;BYDAY=FR")).Count);
+        Assert.DoesNotContain(
+            RepeatPresets.For(Today, RecurrenceRule.Parse("FREQ=DAILY")),
+            choice => choice.Key.EndsWith("-MO", StringComparison.Ordinal));
     }
 
     [Fact]
