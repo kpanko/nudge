@@ -777,8 +777,8 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-- M6: #54 is merged and deployed (PR #57). Next #56 (the `no_reschedule` label, before the owner's real import),
-  then #55 in kpanko/planning-agent (an MCP toolset pointed at
+- M6: #54 is merged and deployed (PR #57). Next #56 (the
+  `no_reschedule` label, before the owner's real import), then #55 in kpanko/planning-agent (an MCP toolset pointed at
   `https://nudge-gtd.fly.dev/mcp` with the `planning-agent` token,
   and its snapshot and nightly replan moved off Todoist).
 - M4: every task is ticked (PR #52 merged and deployed); the
