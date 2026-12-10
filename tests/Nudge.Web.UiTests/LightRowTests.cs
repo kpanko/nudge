@@ -348,6 +348,9 @@ public sealed class LightRowTests
         await button.FocusAsync();
         await page.Keyboard.PressAsync("Space");
         await Expect(menu).ToBeVisibleAsync();
+        // The typed box takes the focus on the menu's toggle event,
+        // which comes after the key; Tab goes on from there.
+        await Expect(menu.Locator(".picker-typed")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Tab");
         await Expect(Choice(row, "Today")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Tab");
@@ -604,6 +607,8 @@ public sealed class LightRowTests
         // Today moves the parcel above the stamps.
         await button.FocusAsync();
         await page.Keyboard.PressAsync("Enter");
+        await Expect(row.Locator(".when-menu .picker-typed"))
+            .ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Tab");
         await Expect(Choice(row, "Today")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Enter");
