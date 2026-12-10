@@ -45,8 +45,13 @@
             }
         }
 
+        // Not if the focus is already in the picker (a Tab pressed
+        // before this event came, or the t shortcut's own focus).
         const typed = menu.querySelector('.picker-typed');
-        if (typed && !typed.disabled && fine()) {
+        if (typed
+            && !typed.disabled
+            && fine()
+            && !menu.contains(document.activeElement)) {
             typed.focus({ preventScroll: true });
             typed.select();
         }
