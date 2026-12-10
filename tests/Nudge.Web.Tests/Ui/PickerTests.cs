@@ -58,13 +58,19 @@ public sealed class PickerTests : IDisposable
         bool disabled = false,
         bool clearable = true)
     {
-        return _context.Render<DateField>(p => p
+        var field = _context.Render<DateField>(p => p
             .Add(f => f.Name, "date")
             .Add(f => f.Value, value)
             .Add(f => f.Label, "Due date")
             .Add(f => f.Disabled, disabled)
             .Add(f => f.Clearable, clearable)
             .Add(f => f.Changed, Save));
+        if (!disabled)
+        {
+            field.Find(".picker-button").Click();
+        }
+
+        return field;
     }
 
     private IRenderedComponent<TimeField> Time(string value)
@@ -79,6 +85,24 @@ public sealed class PickerTests : IDisposable
     private static string Shown(IRenderedComponent<DateField> field)
     {
         return field.Find(".calendar-head .month").TextContent.Trim();
+    }
+
+    /// <summary>A list draws a closed menu on every row, so the
+    /// month is drawn only once the picker is opened.</summary>
+    [Fact]
+    public void TheCalendar_IsDrawnOnlyOnceOpened()
+    {
+        var field = _context.Render<DateField>(p => p
+            .Add(f => f.Name, "date")
+            .Add(f => f.Value, "2026-12-24")
+            .Add(f => f.Label, "Due date")
+            .Add(f => f.Changed, Save));
+        Assert.Empty(field.FindAll(".calendar"));
+        Assert.NotEmpty(field.FindAll(".choices > button"));
+
+        field.Find(".picker-button").Click();
+
+        Assert.Single(field.FindAll(".calendar"));
     }
 
     [Fact]

@@ -48,6 +48,10 @@
             </button>
         }
     </div>
+    @* Drawn once the picker is first opened, not with every row of a
+       list, which would carry a month of buttons each. *@
+    @if (_opened)
+    {
     <div class="calendar">
         <div class="calendar-head">
             <button type="button"
@@ -100,6 +104,7 @@
             }
         </div>
     </div>
+    }
 </div>
 
 @code {
@@ -110,6 +115,7 @@
     private DateOnly _month;
     private DateOnly? _shown;
     private bool _started;
+    private bool _opened;
     private string _typed = "";
     private string? _error;
 
@@ -173,6 +179,7 @@
     /// date, drawn again.</summary>
     public void Open()
     {
+        _opened = true;
         Reset();
         StateHasChanged();
     }
