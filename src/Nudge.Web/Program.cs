@@ -5,6 +5,7 @@ using Nudge.Web.Api;
 using Nudge.Web.Auth;
 using Nudge.Web.Components;
 using Nudge.Web.Data;
+using Nudge.Web.Mcp;
 
 // "token create|list|revoke": manage API tokens without starting the
 // web server.
@@ -45,6 +46,7 @@ builder.Services.ConfigureHttpJsonOptions(
 builder.Services.AddNudgeAuthentication();
 builder.Services.AddNudgeApi();
 builder.Services.AddNudgeOpenApi();
+builder.Services.AddNudgeMcp();
 builder.Services.AddNudgeWebUi(
     builder.Configuration,
     OwnerSignIn.From(builder.Configuration));
@@ -109,6 +111,9 @@ app.MapGet(
     .AllowAnonymous();
 
 app.MapNudgeApi();
+
+// The MCP server for agents (M6); API tokens only.
+app.MapNudgeMcp();
 
 // Served in every environment, and without a token: the agent and
 // the MCP server (M6) read it, and it describes a public

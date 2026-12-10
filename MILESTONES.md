@@ -193,7 +193,7 @@ export for history" and "Todoist importer design".)
 
 ---
 
-## M6: MCP server and cutover — `planned`
+## M6: MCP server and cutover — `in-progress`
 **Goal:** planning-agent uses Nudge; Todoist is cancelled.
 
 **Acceptance criteria:**
@@ -202,5 +202,11 @@ export for history" and "Todoist importer design".)
 - [ ] Final import done; Todoist subscription cancelled
 
 **Tasks:**
-- [ ] MCP server over the REST API
-- [ ] Switch planning-agent configuration
+- [x] MCP server over the REST API (#54): at `/mcp` in the web
+      app, planning-agent's nine tool names (DECISIONS.md,
+      2026-12-08 "MCP server design")
+- [ ] Switch planning-agent configuration (#55): a code change in
+      planning-agent, which calls Todoist in process today, not
+      through MCP
+- [ ] Import Todoist's `no_reschedule` label as
+      `doNotAutoReschedule` (#56), before the final import

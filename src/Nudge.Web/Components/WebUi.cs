@@ -26,10 +26,10 @@ public static class WebUi
     public const string NotFoundPath = "/not-found";
 
     /// <summary>The paths that belong to the API side (the API, the
-    /// health check and the OpenAPI document), where nothing of the
-    /// web UI is served.</summary>
+    /// health check, the OpenAPI document and the MCP server), where
+    /// nothing of the web UI is served.</summary>
     private static readonly PathString[] ApiSide =
-        ["/api", "/healthz", "/openapi"];
+        ["/api", "/healthz", "/openapi", Mcp.McpSetup.Path];
 
     /// <summary>Whether a path belongs to the web UI: everything
     /// that is not on the API side.</summary>
