@@ -21,9 +21,18 @@ owner's acceptance after daily use (M2 on hold)
   checked: `/healthz` should answer commit c7a8576 or later. Not
   tried on the deployed app.
   https://github.com/kpanko/nudge/pull/58
-- Date and time pickers: the owner found them bare bones (they are
-  the browser's native inputs). A separate session is building a
-  Todoist-style picker in its own PR.
+- Date and time pickers after Todoist's scheduler, merged and
+  deployed on 2026-12-10 (0.1.201, d348daa). Typed words, quick
+  choices and a Monday-first calendar for dates; typed times and a
+  quarter-hour list for times. In every date and time field: the
+  rows' date menu, due date and time, Defer until (item page and
+  inbox Organize) and repeat Starting. Design: DECISIONS.md,
+  2026-12-09. CodeRabbit did not review; merged on CI and own
+  review. Not checked: a real phone, Safari or Firefox. Todoist's
+  scheduler was read from its help page, not seen live (the
+  Todoist session in the browser had expired); look again once
+  the owner signs in there.
+  https://github.com/kpanko/nudge/pull/60
 - M6, MCP server and cutover, started on 2026-12-08. Design:
   DECISIONS.md, 2026-12-08 "MCP server design". A survey found that
   planning-agent does not use MCP: it imports a copy of todoist-mcp's
