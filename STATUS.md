@@ -16,8 +16,10 @@ owner's acceptance after daily use (M2 on hold)
   2026-12-09). CI passed and CodeRabbit had no actionable comments
   on b7b7d88; main (with #57) was then merged in (71d5c59, the
   DECISIONS.md conflict kept both entries), Core 230 and Web 1438
-  passed locally. Next: merge with a merge commit once CI passes on
-  71d5c59, check `/healthz`. Not tried on the deployed app.
+  passed locally; CI passed on 71d5c59. Merged on 2026-12-09 with a
+  merge commit (c7a8576) at the owner's go-ahead. Deploy not yet
+  checked: `/healthz` should answer commit c7a8576 or later. Not
+  tried on the deployed app.
   https://github.com/kpanko/nudge/pull/58
 - Date and time pickers: the owner found them bare bones (they are
   the browser's native inputs). A separate session is building a
