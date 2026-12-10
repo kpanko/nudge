@@ -17,8 +17,9 @@ owner's acceptance after daily use (M2 on hold)
   on b7b7d88; main (with #57) was then merged in (71d5c59, the
   DECISIONS.md conflict kept both entries), Core 230 and Web 1438
   passed locally; CI passed on 71d5c59. Merged on 2026-12-09 with a
-  merge commit (c7a8576) at the owner's go-ahead. Deploy not yet
-  checked: `/healthz` should answer commit c7a8576 or later. Not
+  merge commit (c7a8576) at the owner's go-ahead. Deployed: on
+  2026-12-10 `/healthz` answered 0.1.201, commit d348daa (PR #60),
+  which includes c7a8576. Not
   tried on the deployed app.
   https://github.com/kpanko/nudge/pull/58
 - Date and time pickers after Todoist's scheduler, merged and
