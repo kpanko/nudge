@@ -202,6 +202,42 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
         Assert.NotNull(page.Document.QuerySelector("details[open] input[name=rule]"));
     }
 
+    // The item is due on a Friday; the rule falls on a Monday.
+    [Fact]
+    public async Task WeeklyRuleOnAnotherDay_ShowsAsItsPreset_NotCustom()
+    {
+        const string rule = "FREQ=WEEKLY;BYDAY=MO";
+        var id = await RepeatingAsync(rule);
+
+        var page = await UiPage.OpenAsync(_host, $"/items/{id}");
+
+        Assert.Equal("weekly-MO", SelectedPreset(page));
+        Assert.Contains(
+            "Every week on Monday",
+            page.Texts("select[name=preset] option"));
+        Assert.Null(
+            page.Document.QuerySelector(
+                "details.organize[open] input[name=rule]"));
+
+        var result = await _inPlace.SubmitAsync(page, "repeat");
+
+        Assert.Null(result.Error);
+        Assert.Equal(rule, await RuleAsync(id));
+    }
+
+    [Fact]
+    public async Task CustomRule_LinksToTheRuleReference()
+    {
+        var id = await RepeatingAsync(NoPresetRule);
+
+        var page = await UiPage.OpenAsync(_host, $"/items/{id}");
+
+        var link = page.Document.QuerySelector(
+            "form[data-section=repeat] details a[href*='icalendar.org']");
+        Assert.NotNull(link);
+        Assert.Equal("_blank", link.GetAttribute("target"));
+    }
+
     [Fact]
     public async Task RuleThatIsNoPreset_SavedAsShown_IsUnchanged()
     {

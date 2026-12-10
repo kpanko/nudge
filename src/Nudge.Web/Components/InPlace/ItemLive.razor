@@ -257,7 +257,9 @@ else if (_item is { } item)
                                 {
                                     <option value="">Choose how often</option>
                                 }
-                                @foreach (var choice in RepeatPresets.For(RepeatDay(item)))
+                                @foreach (var choice in RepeatPresets.For(
+                                    RepeatDay(item),
+                                    item.Recurrence?.Rule))
                                 {
                                     <option value="@choice.Key">@choice.Label</option>
                                 }
@@ -275,6 +277,14 @@ else if (_item is { } item)
                                        placeholder="FREQ=WEEKLY;BYDAY=FR"
                                        disabled="@(!Connected)" />
                             </label>
+                            <span class="hint">
+                                An iCalendar repeat rule
+                                (<a href="https://icalendar.org/iCalendar-RFC-5545/3-8-5-3-recurrence-rule.html"
+                                    target="_blank"
+                                    rel="noopener noreferrer">reference</a>).
+                                Nudge reads FREQ, INTERVAL, BYDAY, BYMONTHDAY,
+                                BYMONTH, UNTIL and WKST.
+                            </span>
                         </details>
                         <label>
                             Mode

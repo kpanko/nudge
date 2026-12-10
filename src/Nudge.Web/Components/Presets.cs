@@ -38,21 +38,28 @@ public static class RepeatPresets
     };
 
     /// <summary>The presets, those on a weekday falling on
-    /// <paramref name="day"/>'s.</summary>
-    public static IReadOnlyList<Choice> For(DateOnly day)
+    /// <paramref name="day"/>'s. When <paramref name="current"/> is
+    /// a weekly preset on another weekday (the due date moved off it,
+    /// or there is no due date), that preset is offered too, so the
+    /// rule shows as itself rather than as Custom.</summary>
+    public static IReadOnlyList<Choice> For(
+        DateOnly day,
+        RecurrenceRule? current = null)
     {
         var code = DayCodes[(int)day.DayOfWeek];
-        string[] keys =
+        List<string> keys =
         [
             "daily",
             "weekdays",
             WeeklyPrefix + code,
             TwoWeeksPrefix + code,
-            "monthly",
-            "3-months",
-            "6-months",
-            "yearly",
         ];
+        if (OtherWeekdayKey(current, code) is { } other)
+        {
+            keys.Add(other);
+        }
+
+        keys.AddRange(["monthly", "3-months", "6-months", "yearly"]);
         return keys
             .Select(
                 key => new Choice(
@@ -104,9 +111,31 @@ public static class RepeatPresets
         }
 
         var text = rule.ToString();
-        return For(day)
+        return For(day, rule)
             .FirstOrDefault(choice => Rule(choice.Key) == text)
             ?.Key ?? Custom;
+    }
+
+    /// <summary>The weekly preset key a rule is, when its weekday is
+    /// not <paramref name="code"/>; otherwise null.</summary>
+    private static string? OtherWeekdayKey(
+        RecurrenceRule? rule,
+        string code)
+    {
+        if (rule is null)
+        {
+            return null;
+        }
+
+        var text = rule.ToString();
+        return DayCodes
+            .Where(other => other != code)
+            .SelectMany(other => new[]
+            {
+                WeeklyPrefix + other,
+                TwoWeeksPrefix + other,
+            })
+            .FirstOrDefault(key => Rule(key) == text);
     }
 
     /// <summary>The rule a sent form asks for. The typed rule counts

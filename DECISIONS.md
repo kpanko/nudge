@@ -3226,3 +3226,29 @@ context API, and existing data may already have them).
 
 **Consequences:** `@two words` no longer finds a context named
 `two  words`.
+
+## 2026-12-09 A weekly rule on another weekday shows as itself
+
+**Context:** The owner saw an item repeating every week on Friday
+shown under How often as Custom, with its raw RRULE, though the
+summary read "Every week on Friday". The weekly presets offered only
+the due date's weekday (today's when there is no due date), so a
+weekly rule on any other day matched no preset. The RRULE field had
+no help for someone who is not an iCalendar client.
+
+**Decision:**
+- When the item's rule is "every week" or "every 2 weeks" on a
+  weekday other than the due date's, that preset is offered too,
+  after the due day's own two, and is the one selected. The list
+  otherwise stays as it was; choosing another preset drops it.
+- The Custom rule field links to the RFC 5545 recurrence rule
+  reference on icalendar.org (new tab) and names the parts Nudge
+  reads: FREQ, INTERVAL, BYDAY, BYMONTHDAY, BYMONTH, UNTIL, WKST.
+
+**Alternatives considered:** Always offering every weekday (fourteen
+weekly options). Showing any rule that is no preset as an option in
+its own words (covers more rules, but takes Custom's place for rules
+the owner typed). Linking the RFC itself (dense to read).
+
+**Consequences:** Custom now appears only for rules that are no
+preset on any weekday.
