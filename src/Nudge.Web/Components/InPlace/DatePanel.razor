@@ -1,0 +1,288 @@
+@using System.Globalization
+@using Microsoft.JSInterop
+@inject TimeProvider Clock
+@inject OwnerTimeZone Zone
+@inject IJSRuntime JS
+
+@* What a date picker holds, after Todoist's scheduler: a box for
+   typed date words (see DateText), read on Enter; the quick choices
+   with their days; No date, where the field may be cleared; and a
+   month calendar, Monday first. It sits in a popover (see DateField
+   and DateMenu), which each choice closes as it is made. The arrow
+   keys move about the calendar (see pickers.js). *@
+<div class="date-panel">
+    <input type="text"
+           class="picker-typed"
+           value="@_typed"
+           placeholder="Type a date"
+           aria-label="@($"Type a date for {Label}")"
+           autocomplete="off"
+           disabled="@(!Ready)"
+           @oninput="e => _typed = e.Value?.ToString() ?? string.Empty"
+           @onkeydown="KeyAsync" />
+    @if (_error is not null)
+    {
+        <p class="error" role="alert">@_error</p>
+    }
+    <div class="choices">
+        @foreach (var choice in QuickDates.For(_today))
+        {
+            var name = choice.Name;
+            <button type="button"
+                    popovertarget="@PopoverId"
+                    popovertargetaction="hide"
+                    disabled="@(!Ready)"
+                    @onclick="() => ChooseNamedAsync(name)">
+                <span>@choice.Name</span>
+                <span class="day">@Plain.Absolute(choice.Date, _today)</span>
+            </button>
+        }
+        @if (Clearable)
+        {
+            <button type="button"
+                    popovertarget="@PopoverId"
+                    popovertargetaction="hide"
+                    disabled="@(!Ready)"
+                    @onclick="() => ChooseAsync(null)">
+                <span>@ClearText</span>
+            </button>
+        }
+    </div>
+    <div class="calendar">
+        <div class="calendar-head">
+            <button type="button"
+                    class="month-step"
+                    data-step="-1"
+                    aria-label="Previous month"
+                    title="Previous month"
+                    disabled="@(!Ready)"
+                    @onclick="() => Step(-1)">
+                <span aria-hidden="true">‹</span>
+            </button>
+            <span class="month" aria-live="polite">
+                @_month.ToString("MMMM yyyy", CultureInfo.InvariantCulture)
+            </span>
+            <button type="button"
+                    class="month-step"
+                    data-step="1"
+                    aria-label="Next month"
+                    title="Next month"
+                    disabled="@(!Ready)"
+                    @onclick="() => Step(1)">
+                <span aria-hidden="true">›</span>
+            </button>
+        </div>
+        <div class="calendar-grid">
+            @foreach (var weekday in WeekdayNames)
+            {
+                <span class="weekday" aria-hidden="true">@weekday</span>
+            }
+            @for (var blank = 0; blank < Lead(_month); blank++)
+            {
+                <span class="blank" aria-hidden="true"></span>
+            }
+            @foreach (var day in Days(_month))
+            {
+                var date = day;
+                <button type="button"
+                        @key="date"
+                        class="@DayClass(date)"
+                        data-day="@Words.Date(date)"
+                        tabindex="@(date == FocusDay() ? 0 : -1)"
+                        aria-label="@Long(date)"
+                        aria-pressed="@(date == Selected ? "true" : "false")"
+                        aria-current="@(date == _today ? "date" : null)"
+                        popovertarget="@PopoverId"
+                        popovertargetaction="hide"
+                        disabled="@(!Ready)"
+                        @onclick="() => ChooseAsync(date)">
+                    @date.Day
+                </button>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private static readonly string[] WeekdayNames =
+        ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+
+    private DateOnly _today;
+    private DateOnly _month;
+    private DateOnly? _shown;
+    private bool _started;
+    private string _typed = "";
+    private string? _error;
+
+    /// <summary>The popover the panel is in: each choice closes it.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string PopoverId { get; set; } = default!;
+
+    /// <summary>What the field is, for the typed box's name, such as
+    /// "Due date".</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = default!;
+
+    /// <summary>The date now chosen, if any.</summary>
+    [Parameter]
+    public DateOnly? Selected { get; set; }
+
+    /// <summary>Whether No date is offered.</summary>
+    [Parameter]
+    public bool Clearable { get; set; }
+
+    /// <summary>What No date is called here.</summary>
+    [Parameter]
+    public string ClearText { get; set; } = "No date";
+
+    [Parameter]
+    public bool Ready { get; set; }
+
+    /// <summary>Told of a choice: a date, or null for no date.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public EventCallback<DateOnly?> Chosen { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (!_started || _shown != Selected)
+        {
+            _started = true;
+            Reset();
+        }
+    }
+
+    /// <summary>Back to the chosen date's month (today's, with none),
+    /// the box holding that date in words, and no refusal: for each
+    /// time the picker is opened, and for a date changed elsewhere.
+    /// The days shown are counted from today as it is now, so a page
+    /// left open overnight shows the new day.</summary>
+    private void Reset()
+    {
+        _today = QuickDates.Today(Clock.GetUtcNow(), Zone.Zone);
+        _shown = Selected;
+        var month = Selected ?? _today;
+        _month = new DateOnly(month.Year, month.Month, 1);
+        _typed = Selected is { } date
+            ? date.ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture)
+            : "";
+        _error = null;
+    }
+
+    /// <summary>For the picker being opened: back to the chosen
+    /// date, drawn again.</summary>
+    public void Open()
+    {
+        Reset();
+        StateHasChanged();
+    }
+
+    private void Step(int months)
+    {
+        _month = _month.AddMonths(months);
+    }
+
+    private static int Lead(DateOnly month)
+    {
+        return ((int)month.DayOfWeek + 6) % 7;
+    }
+
+    private static IEnumerable<DateOnly> Days(DateOnly month)
+    {
+        var count = DateTime.DaysInMonth(month.Year, month.Month);
+        return Enumerable.Range(0, count).Select(month.AddDays);
+    }
+
+    /// <summary>The one day of the month Tab reaches: the chosen
+    /// day, today, or the first, in that order.</summary>
+    private DateOnly FocusDay()
+    {
+        bool InMonth(DateOnly date)
+        {
+            return date.Year == _month.Year && date.Month == _month.Month;
+        }
+
+        return Selected is { } chosen && InMonth(chosen)
+            ? chosen
+            : InMonth(_today) ? _today : _month;
+    }
+
+    private string DayClass(DateOnly date)
+    {
+        var classes = "cal-day";
+        if (date == Selected)
+        {
+            classes += " chosen";
+        }
+
+        if (date == _today)
+        {
+            classes += " today";
+        }
+        else if (date < _today)
+        {
+            classes += " past";
+        }
+
+        return classes;
+    }
+
+    private static string Long(DateOnly date)
+    {
+        return date.ToString("dddd d MMMM yyyy", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>A quick choice by name: its day is worked out now, in
+    /// the owner's zone, not when the panel was drawn.</summary>
+    private Task ChooseNamedAsync(string name)
+    {
+        var today = QuickDates.Today(Clock.GetUtcNow(), Zone.Zone);
+        var date = QuickDates.For(today).Single(c => c.Name == name).Date;
+        return ChooseAsync(date);
+    }
+
+    private Task ChooseAsync(DateOnly? date)
+    {
+        return Ready ? Chosen.InvokeAsync(date) : Task.CompletedTask;
+    }
+
+    /// <summary>Enter reads the box: a date it reads is chosen and
+    /// closes the picker; words it does not are refused under it,
+    /// and nothing changes.</summary>
+    private async Task KeyAsync(KeyboardEventArgs e)
+    {
+        if (e.Key != "Enter" || !Ready)
+        {
+            return;
+        }
+
+        var today = QuickDates.Today(Clock.GetUtcNow(), Zone.Zone);
+        if (!DateText.TryRead(_typed, today, out var date, out var refusal))
+        {
+            _error = _typed.Trim().Length == 0 ? null : refusal;
+            return;
+        }
+
+        if (date is null && !Clearable)
+        {
+            _error = "This date cannot be cleared here.";
+            return;
+        }
+
+        _error = null;
+        await HideAsync();
+        await Chosen.InvokeAsync(date);
+    }
+
+    private async Task HideAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("nudgePicker.hide", PopoverId);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}

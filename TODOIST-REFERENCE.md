@@ -47,6 +47,42 @@ defer, Organize) have no Todoist twin and are decided on their merits.
 - A month calendar below, then a Time button.
 - Escape closes it with no change.
 
+## Scheduler in detail (2026-12-09)
+
+The owner's Todoist session in the built-in browser had expired (it
+showed the login page), so this comes from Todoist's own help page,
+"Schedule a date and time for your Todoist tasks" (read 2026-12-09),
+with general knowledge marked as such. Look again once the owner signs
+in.
+
+- Typed words: the box at the top takes natural language; Enter
+  schedules it. "no date" (or "no due date") typed there removes the
+  date. Words it reads include: today / tod, tomorrow / tom, a
+  weekday (the next one to occur), "next friday" (the one in the
+  following week), next week (Monday by default), this weekend (the
+  coming Saturday), next month (same day a month on), "in 5 days",
+  "in 3 weeks", "jan 27" or "27 jan", numeric dates such as 27/1 or
+  2023-01-27, "end of month", "next year" (Jan 1), and times with a
+  date ("tomorrow at 16:00", "Fri 7pm").
+- The calendar: pick a day by clicking it; it scrolls through the
+  months. From general knowledge: today is marked in the accent
+  colour, the chosen day is filled, days before today are dimmed but
+  still choosable, and weeks start on the day set in the owner's
+  settings.
+- Time: a Time button opens a small form with a time field, then
+  Save (and Cancel). The help page says it does not read military
+  time without a colon: "1300" fails, "13:00" works. From general
+  knowledge: the field offers a list of times in 15-minute steps
+  and takes typed times such as "9am", plus a duration and a time
+  zone, which Nudge has no use for.
+- Colours of a date in a list: red overdue, green today, brown
+  tomorrow, purple within 7 days, none after.
+- Keyboard (general knowledge, not checked): the typed box has the
+  focus when the scheduler opens, Enter applies it, Escape closes it.
+- Phone (general knowledge, not checked): the same scheduler as a
+  sheet from the bottom: the typed box, the quick choices, a month
+  calendar, and Time and Repeat buttons.
+
 ## Today view
 
 - "Overdue" section first, with a Reschedule action in its header,

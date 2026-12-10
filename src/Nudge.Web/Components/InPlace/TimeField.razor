@@ -1,0 +1,168 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+
+@* A time field, after Todoist's: a button showing the time, which
+   opens a popover (a sheet along the bottom on a phone) with a box
+   for a typed time (see TimeText), read on Enter, No time, and the
+   times of the day every 15 minutes, scrolled to the one chosen (see
+   pickers.js). Times are on the 24-hour clock, as Nudge shows them,
+   and show their seconds only when they have some. The value is kept
+   as a form sends it (HH:mm or HH:mm:ss, or empty) in a hidden field
+   under the field's name; a choice hands the new text to the page's
+   own save. *@
+<span class="picker" style="@($"anchor-name: --{_id}")">
+    <input type="hidden" name="@Name" value="@Value" />
+    <button type="button"
+            id="@(_id + "-button")"
+            class="picker-button@(Time is null ? " empty" : "")"
+            popovertarget="@_id"
+            aria-label="@($"{Label}: {Shown()}")"
+            disabled="@Disabled"
+            @onclick="Open">
+        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+            <circle cx="10" cy="10" r="7" />
+            <path d="M10 6v4l2.5 2" />
+        </svg>
+        <span>@Shown()</span>
+    </button>
+    <div id="@_id"
+         popover
+         class="when-menu picker-menu time-menu"
+         role="dialog"
+         aria-label="@Label"
+         style="@($"position-anchor: --{_id}")">
+        <input type="text"
+               class="picker-typed"
+               value="@_typed"
+               placeholder="Type a time"
+               aria-label="@($"Type a time for {Label}")"
+               autocomplete="off"
+               disabled="@Disabled"
+               @oninput="e => _typed = e.Value?.ToString() ?? string.Empty"
+               @onkeydown="KeyAsync" />
+        @if (_error is not null)
+        {
+            <p class="error" role="alert">@_error</p>
+        }
+        @if (Time is not null)
+        {
+            <div class="choices">
+                <button type="button"
+                        popovertarget="@_id"
+                        popovertargetaction="hide"
+                        disabled="@Disabled"
+                        @onclick="() => ChooseAsync(null)">
+                    <span>No time</span>
+                </button>
+            </div>
+        }
+        <div class="time-list">
+            @foreach (var time in Times)
+            {
+                var value = time;
+                <button type="button"
+                        data-time="@Words.Time(value)"
+                        aria-pressed="@(value == Time ? "true" : "false")"
+                        popovertarget="@_id"
+                        popovertargetaction="hide"
+                        disabled="@Disabled"
+                        @onclick="() => ChooseAsync(value)">
+                    @Words.Time(value)
+                </button>
+            }
+        </div>
+    </div>
+</span>
+
+@code {
+    /// <summary>Every 15 minutes, from midnight.</summary>
+    private static readonly TimeOnly[] Times = Enumerable
+        .Range(0, 24 * 4)
+        .Select(i => new TimeOnly(i / 4, i % 4 * 15))
+        .ToArray();
+
+    private readonly string _id = "time-" + Guid.NewGuid().ToString("N");
+    private string _typed = "";
+    private string? _error;
+
+    /// <summary>The form field's name, as before the picker.</summary>
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = default!;
+
+    /// <summary>The field's text: HH:mm or HH:mm:ss, or empty for
+    /// none.</summary>
+    [Parameter]
+    public string Value { get; set; } = "";
+
+    /// <summary>What the field is, read out with its time.</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = default!;
+
+    /// <summary>What the button says with no time.</summary>
+    [Parameter]
+    public string Empty { get; set; } = "Time";
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>The page's save, given the new text: HH:mm, HH:mm:ss
+    /// when it has seconds, or empty for no time.</summary>
+    [Parameter, EditorRequired]
+    public EventCallback<string> Changed { get; set; }
+
+    private TimeOnly? Time =>
+        Words.TryTime(Value, out var time) ? time : null;
+
+    private string Shown()
+    {
+        if (Time is { } time)
+        {
+            return Words.TimeValue(time);
+        }
+
+        return Value.Trim().Length == 0 ? Empty : Value;
+    }
+
+    /// <summary>Each time it opens: the box holds the time chosen,
+    /// and no refusal.</summary>
+    private void Open()
+    {
+        _typed = Time is { } time ? Words.TimeValue(time) : "";
+        _error = null;
+    }
+
+    private Task ChooseAsync(TimeOnly? time)
+    {
+        return Disabled
+            ? Task.CompletedTask
+            : Changed.InvokeAsync(Words.TimeValue(time));
+    }
+
+    /// <summary>Enter reads the box: a time it reads is chosen and
+    /// closes the picker; words it does not are refused under it.
+    /// </summary>
+    private async Task KeyAsync(KeyboardEventArgs e)
+    {
+        if (e.Key != "Enter" || Disabled)
+        {
+            return;
+        }
+
+        if (!TimeText.TryRead(_typed, out var time))
+        {
+            _error = _typed.Trim().Length == 0 ? null : TimeText.Refusal;
+            return;
+        }
+
+        _error = null;
+        try
+        {
+            await JS.InvokeVoidAsync("nudgePicker.hide", _id);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+
+        await ChooseAsync(time);
+    }
+}

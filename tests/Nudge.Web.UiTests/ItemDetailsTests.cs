@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Nudge.Core;
+using Nudge.Web.Components;
 using Nudge.Web.Data;
 using static Microsoft.Playwright.Assertions;
 
@@ -47,6 +48,33 @@ public sealed class ItemDetailsTests
     {
         return page.Locator(
             $"[data-section='{section}'] [name='{name}']");
+    }
+
+    /// <summary>A section's date or time picker, by its field's name.
+    /// </summary>
+    private static ILocator Picker(
+        IPage page,
+        string section,
+        string name)
+    {
+        return page.Locator(
+            $"[data-section='{section}'] .picker:has([name='{name}'])");
+    }
+
+    /// <summary>Opens a picker, types into its box and presses Enter,
+    /// as the owner would.</summary>
+    private static async Task TypeIntoPickerAsync(
+        IPage page,
+        string section,
+        string name,
+        string words)
+    {
+        var picker = Picker(page, section, name);
+        await picker.Locator(".picker-button").ClickAsync();
+        var typed = picker.Locator(".picker-typed");
+        await Expect(typed).ToBeVisibleAsync();
+        await typed.FillAsync(words);
+        await typed.PressAsync("Enter");
     }
 
     private static async Task SeedAsync(
@@ -132,8 +160,7 @@ public sealed class ItemDetailsTests
             i => i.Priority == Priority.High);
         Assert.Equal(Priority.High, saved.Priority);
 
-        await Field(page, "due", "date").FillAsync("2099-03-04");
-        await Field(page, "due", "date").BlurAsync();
+        await TypeIntoPickerAsync(page, "due", "date", "2099-03-04");
 
         saved = await SavedAsync(
             host,
@@ -266,8 +293,7 @@ public sealed class ItemDetailsTests
         await Field(page, "title", "title").FillAsync("Invented errand, quick");
         await Field(page, "notes", "notes").FocusAsync();
         await Field(page, "priority", "priority").SelectOptionAsync("Low");
-        await Field(page, "defer", "deferUntil").FillAsync("2099-05-06");
-        await Field(page, "defer", "deferUntil").BlurAsync();
+        await TypeIntoPickerAsync(page, "defer", "deferUntil", "6 May 2099");
         Assert.Empty(await WebChangesAsync(host));
         host.Saves.Release();
 
@@ -561,15 +587,15 @@ public sealed class ItemDetailsTests
         await using var browser = await playwright.Chromium.LaunchAsync(
             new BrowserTypeLaunchOptions { Headless = true });
         var page = await OpenAsync(browser, host, item);
-        var defer = Field(page, "defer", "deferUntil");
-        await defer.EvaluateAsync("e => e.type = 'text'");
 
-        await defer.FillAsync("soon");
-        await defer.BlurAsync();
+        await TypeIntoPickerAsync(page, "defer", "deferUntil", "soon");
 
-        await Expect(Alert(page, "defer"))
-            .ToHaveTextAsync(new System.Text.RegularExpressions.Regex(".+"));
-        await Expect(defer).ToHaveValueAsync("soon");
+        var picker = Picker(page, "defer", "deferUntil");
+        await Expect(picker.Locator(".date-panel .error"))
+            .ToHaveTextAsync(DateText.Refusal);
+        await Expect(picker.Locator(".picker-typed")).ToHaveValueAsync("soon");
+        await Expect(picker.Locator("[popover]")).ToBeVisibleAsync();
+        await Expect(Field(page, "defer", "deferUntil")).ToHaveValueAsync("");
         Assert.Null((await ItemAsync(host, item.Id)).DeferUntil);
         Assert.Empty(await WebChangesAsync(host));
     }
@@ -699,8 +725,9 @@ public sealed class ItemDetailsTests
         var page = await OpenAsync(browser, host, item);
         await Expect(Field(page, "due", "time")).ToHaveValueAsync("09:30:45");
 
-        await Field(page, "due", "date").FillAsync("2099-03-03");
-        await Field(page, "due", "date").BlurAsync();
+        await Expect(Picker(page, "due", "time").Locator(".picker-button"))
+            .ToHaveTextAsync("09:30:45");
+        await TypeIntoPickerAsync(page, "due", "date", "2099-03-03");
 
         var saved = await SavedAsync(
             host,
@@ -728,8 +755,8 @@ public sealed class ItemDetailsTests
         var page = await OpenAsync(browser, host, item);
         var start = Field(page, "repeat", "start");
 
-        await start.FillAsync("2099-03-10");
-        await start.BlurAsync();
+        await TypeIntoPickerAsync(page, "repeat", "start", "10 mar 2099");
+        await Expect(start).ToHaveValueAsync("2099-03-10");
         await Task.Delay(500);
         Assert.Empty(await WebChangesAsync(host));
 
@@ -765,11 +792,12 @@ public sealed class ItemDetailsTests
             new BrowserTypeLaunchOptions { Headless = true });
         var page = await OpenAsync(browser, host, item);
         var time = Field(page, "due", "time");
+        var picker = Picker(page, "due", "time");
 
-        await time.FillAsync("10:00");
-        await time.BlurAsync();
-        await time.FillAsync("09:00");
-        await time.BlurAsync();
+        await picker.Locator(".picker-button").ClickAsync();
+        await picker.Locator("[data-time='10:00']").ClickAsync();
+        await picker.Locator(".picker-button").ClickAsync();
+        await picker.Locator("[data-time='09:00']").ClickAsync();
 
         await Expect(page.Locator(".notice.in-place"))
             .ToContainTextAsync(

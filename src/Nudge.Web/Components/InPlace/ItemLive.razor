@@ -120,25 +120,19 @@ else if (_item is { } item)
             <div class="line due">
                 <div class="field-row" data-section="due">
                     <span class="name" aria-hidden="true">Due</span>
-                    <input type="date"
-                           name="date"
-                           value="@_dueDate"
-                           @onchange="e => SaveDueDateAsync(Text(e))"
-                           aria-label="Due date"
-                           disabled="@(!Connected)" />
-                    @* The step before the value: the browser drops the
-                       seconds of a value given while the step is still a
-                       minute. *@
-                    <input type="time"
-                           step="1"
-                           name="time"
-                           value="@_dueTime"
-                           @onchange="e => SaveDueTimeAsync(Text(e))"
-                           aria-label="Due time"
-                           disabled="@(!Connected)" />
+                    <DateField Name="date"
+                               Value="@_dueDate"
+                               Label="Due date"
+                               Disabled="!Connected"
+                               Changed="SaveDueDateAsync" />
+                    <TimeField Name="time"
+                               Value="@_dueTime"
+                               Label="Due time"
+                               Disabled="!Connected"
+                               Changed="SaveDueTimeAsync" />
                     @if (!Embedded)
                     {
-                        <span class="hint">A time needs a date. Empty to clear.</span>
+                        <span class="hint">A time needs a date.</span>
                     }
                     <FieldError Message="@ErrorOf("due")" />
                 </div>
@@ -226,15 +220,14 @@ else if (_item is { } item)
                         <span class="sum">@DeferWords(item)</span>
                     </summary>
                     <div class="field-row" data-section="defer">
-                        <label>
-                            Until
-                            <input type="date"
-                                   name="deferUntil"
-                                   value="@_defer"
-                                   @onchange="e => SaveDeferAsync(Text(e))"
-                                   disabled="@(!Connected)" />
-                        </label>
-                        <span class="hint">Empty to stop deferring.</span>
+                        <span class="name" aria-hidden="true">Until</span>
+                        <DateField Name="deferUntil"
+                                   Value="@_defer"
+                                   Label="Defer until"
+                                   Empty="Not deferred"
+                                   Disabled="!Connected"
+                                   Changed="SaveDeferAsync" />
+                        <span class="hint">No date to stop deferring.</span>
                         <FieldError Message="@ErrorOf("defer")" />
                     </div>
                 </details>
@@ -288,17 +281,18 @@ else if (_item is { } item)
                                 }
                             </select>
                         </label>
-                        <label>
-                            Starting
-                            <input type="date"
-                                   name="start"
-                                   value="@_start"
-                                   @onchange="e => _start = Text(e)"
-                                   disabled="@(!Connected)" />
-                        </label>
+                        <div class="field-row">
+                            <span class="name" aria-hidden="true">Starting</span>
+                            <DateField Name="start"
+                                       Value="@_start"
+                                       Label="Repeat starting"
+                                       Empty="From the due date"
+                                       Disabled="!Connected"
+                                       Changed="StartAsync" />
+                        </div>
                         <span class="hint">
-                            Empty to start from the due date. Sent with the next
-                            change of how often or the mode.
+                            No date to start from the due date. Sent with the
+                            next change of how often or the mode.
                         </span>
                         <FieldError Message="@ErrorOf("repeat")" />
                     </form>
@@ -920,6 +914,14 @@ else if (_item is { } item)
             key => Edits.DueAsync(key, Id, DueField.Time, time));
     }
 
+    /// <summary>The repeat's start is held until the rule is sent.
+    /// </summary>
+    private Task StartAsync(string start)
+    {
+        _start = start;
+        return Task.CompletedTask;
+    }
+
     /// <summary>How often was changed: Custom just chosen, with the
     /// rule left as shown, only opens the rule to be typed.</summary>
     private Task SavePresetAsync()
@@ -1183,13 +1185,6 @@ else if (_item is { } item)
         return item.OccurrenceDate is { } date
             ? Plain.Absolute(date, _today)
             : "";
-    }
-
-    /// <summary>A date or time field's value as sent, like a form's
-    /// field.</summary>
-    private static string Text(ChangeEventArgs e)
-    {
-        return e.Value?.ToString() ?? "";
     }
 
     private static string Occurrence(Item item)

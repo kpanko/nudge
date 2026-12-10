@@ -1,14 +1,14 @@
-@inject TimeProvider Clock
-@inject OwnerTimeZone Zone
 @using Microsoft.JSInterop
 @inject IJSRuntime JS
 
 @* A row's quick date control: a small button that opens a menu of
    dates. The menu is a popover, so the browser opens and closes it:
    it closes on Escape, on a tap or click outside, and on a choice,
-   and Tab moves from the button into it. DateMenu.razor.js keeps the
-   click that closes it, and a choice's second click, from reaching
-   what is underneath. *@
+   and Tab moves from the button into it. What it holds is a date
+   picker's (see DatePanel): typed date words, the quick choices,
+   No date for a plain item, and a month calendar. DateMenu.razor.js
+   keeps the click that closes it, and a choice's second click, from
+   reaching what is underneath. *@
 <div class="when" style="@($"anchor-name: --{MenuId}")">
     @* Drawn again when clicked, so the days shown are today's even
        on a page left open overnight. Not held after a write, so that
@@ -20,7 +20,7 @@
             aria-label="@($"Due date for '{Item.Title}'")"
             title="Due date"
             disabled="@(!RendererInfo.IsInteractive)"
-            @onclick="() => { }">
+            @onclick="() => _panel?.Open()">
         <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
             <rect x="3" y="4.5" width="14" height="12" rx="2" />
             <path d="M3 8.5h14M7 3v3M13 3v3" />
@@ -32,43 +32,14 @@
          role="group"
          aria-label="@($"Due date for '{Item.Title}'")"
          style="@($"position-anchor: --{MenuId}")">
-        @foreach (var choice in QuickDates.For(Today()))
-        {
-            var name = choice.Name;
-            <button type="button"
-                    popovertarget="@MenuId"
-                    popovertargetaction="hide"
-                    disabled="@(!Ready)"
-                    @onclick="() => ChooseAsync(name)">
-                <span>@choice.Name</span>
-                <span class="day">@Plain.Absolute(choice.Date, Today())</span>
-            </button>
-        }
-        <div class="pick">
-            <label>
-                Pick a date
-                <input type="date"
-                       value="@_picked"
-                       @onchange="e => _picked = e.Value?.ToString() ?? string.Empty" />
-            </label>
-            <button type="button"
-                    popovertarget="@MenuId"
-                    popovertargetaction="hide"
-                    disabled="@(!Ready)"
-                    @onclick="PickAsync">
-                Set
-            </button>
-        </div>
-        @if (Item.DueDate is not null && Item.Recurrence is null)
-        {
-            <button type="button"
-                    popovertarget="@MenuId"
-                    popovertargetaction="hide"
-                    disabled="@(!Ready)"
-                    @onclick="() => SetAsync(null)">
-                Clear
-            </button>
-        }
+        <DatePanel @ref="_panel"
+                   PopoverId="@MenuId"
+                   Label="@($"'{Item.Title}'")"
+                   Selected="Item.DueDate"
+                   Clearable="@(Item.DueDate is not null
+                                && Item.Recurrence is null)"
+                   Ready="Ready"
+                   Chosen="SetAsync" />
     </div>
     @if (_error is not null)
     {
@@ -83,7 +54,7 @@
 
     private string _key = WebWrites.NewKey();
     private (Guid, DateOnly?, TimeOnly?)? _shown;
-    private string _picked = "";
+    private DatePanel? _panel;
     private string? _error;
 
     [Parameter, EditorRequired]
@@ -115,11 +86,6 @@
 
     private string ButtonId => MenuId + "-button";
 
-    private DateOnly Today()
-    {
-        return QuickDates.Today(Clock.GetUtcNow(), Zone.Zone);
-    }
-
     /// <summary>A new due date, from here or elsewhere, gets a new key
     /// and loses the last refusal.</summary>
     protected override void OnParametersSet()
@@ -129,28 +95,8 @@
         {
             _shown = shown;
             _key = WebWrites.NewKey();
-            _picked = Words.Date(Item.DueDate);
             _error = null;
         }
-    }
-
-    /// <summary>A choice by name: its day is worked out now, in the
-    /// owner's zone, not when the menu was drawn.</summary>
-    private Task ChooseAsync(string name)
-    {
-        var date = QuickDates.For(Today()).Single(c => c.Name == name).Date;
-        return SetAsync(date);
-    }
-
-    private async Task PickAsync()
-    {
-        if (!Words.TryDate(_picked, out var date) || date is null)
-        {
-            _error = "Pick a date first.";
-            return;
-        }
-
-        await SetAsync(date);
     }
 
     /// <summary>Sends the write, then gives the focus back to this
