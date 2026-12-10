@@ -6,6 +6,22 @@
 owner's acceptance after daily use (M2 on hold)
 
 ## In Progress
+- Repeat rule shown as Custom (owner's report, 2026-12-09): PR #58,
+  branch `claude/repeat-rule-weekday`, no issue. A weekly rule on a
+  weekday other than the due date's (or with no due date) matched no
+  preset and showed as Custom with its raw RRULE; the rule's own
+  "every week" / "every 2 weeks" preset is now offered and selected,
+  and the Custom rule field links to the icalendar.org RRULE
+  reference and lists the parts Nudge reads (DECISIONS.md,
+  2026-12-09). CI passed and CodeRabbit had no actionable comments
+  on b7b7d88; main (with #57) was then merged in (71d5c59, the
+  DECISIONS.md conflict kept both entries), Core 230 and Web 1438
+  passed locally. Next: merge with a merge commit once CI passes on
+  71d5c59, check `/healthz`. Not tried on the deployed app.
+  https://github.com/kpanko/nudge/pull/58
+- Date and time pickers: the owner found them bare bones (they are
+  the browser's native inputs). A separate session is building a
+  Todoist-style picker in its own PR.
 - M6, MCP server and cutover, started on 2026-12-08. Design:
   DECISIONS.md, 2026-12-08 "MCP server design". A survey found that
   planning-agent does not use MCP: it imports a copy of todoist-mcp's
@@ -14,19 +30,30 @@ owner's acceptance after daily use (M2 on hold)
   server), #55 (switch planning-agent, a code change in
   kpanko/planning-agent), #56 (import Todoist's `no_reschedule`
   label as `doNotAutoReschedule`, before the owner's real import).
-  - #54: PR #57 opened on 2026-12-08, branch `claude/m6-mcp-server`;
-    it ticks the M6 task and marks M6 `in-progress`. `/mcp` in the
-    web app (official C# SDK, Streamable HTTP, stateless), API
-    tokens only, planning-agent's nine tool names and text format;
-    writes go through `WriteRunner` like the REST API's. An
-    independent review found five issues, all fixed with tests
-    (2f8caca). Locally at cb7c42f Core 230 and Web 1424 passed
-    (browser tests not run). CodeRabbit review requested on
-    2026-12-08; CI not yet reported. Next: answer CodeRabbit (or
-    merge without it after about an hour), merge with a merge commit
-    once CI passes, check `/healthz` for the new commit. Not tried
-    on the deployed app or from planning-agent.
+  - #54: PR #57 merged on 2026-12-09 with a merge commit (92ff60e);
+    #54 closed, its M6 task ticked. Deployed: `/healthz` answered
+    0.1.192, commit 92ff60e (no migration); the deployed `/mcp`
+    answers 401 without a token. `/mcp` in the web app (official C#
+    SDK, Streamable HTTP, stateless), API tokens only,
+    planning-agent's nine tool names and text format; writes go
+    through `WriteRunner` like the REST API's. An independent review
+    found five issues (fixed in 2f8caca); CodeRabbit's five comments
+    were fixed in b300dd9, each with a test that fails without the
+    fix, threads answered and resolved (DECISIONS.md, 2026-12-09
+    "MCP server: answers to CodeRabbit's review (#54)"): refusals
+    (finished item, p1 for `reschedule_tasks`) checked again inside
+    the write's transaction, one clock reading for `find_tasks`,
+    contexts differing only in non-ASCII case told apart, filter
+    names keep inner spaces. Locally at b300dd9 Core 230 and Web 1432
+    passed; CI passed. Not yet tried with a token on the deployed
+    app, nor from planning-agent (#55).
     https://github.com/kpanko/nudge/pull/57
+  - Flaky browser test found on PR #57 (also fails on main):
+    `ReminderAlertTests.Alert_ComesDueWhileThePageIsOpen`. Its clock
+    starts before the host and browser launch and the reminder is due
+    3 s later; when setup takes over about 4 s the page sees "next
+    due" already passed and waits a minute, past the 15 s wait. Fix
+    the test's timing (a follow-up).
 - M4, Todoist import, started on 2026-12-07. Issues #45 (recurrence
   translator), #46 (state import from the live account), #47
   (history from the export), #48 (completions since the export),
@@ -766,9 +793,8 @@ pending migrations to the production database at `/data/nudge.db`.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-- M6: merge PR #57 (#54) once CI and CodeRabbit are answered. Then
-  #56 (the `no_reschedule` label, before the owner's real import),
-  then #55 in kpanko/planning-agent (an MCP toolset pointed at
+- M6: #54 is merged and deployed (PR #57). Next #56 (the
+  `no_reschedule` label, before the owner's real import), then #55 in kpanko/planning-agent (an MCP toolset pointed at
   `https://nudge-gtd.fly.dev/mcp` with the `planning-agent` token,
   and its snapshot and nightly replan moved off Todoist).
 - M4: every task is ticked (PR #52 merged and deployed); the
