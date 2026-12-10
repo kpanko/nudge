@@ -11,6 +11,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The official C# MCP SDK, for the MCP server at /mcp (M6). -->
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Google sign-in for the web UI. On the same 10.0 patch as the
          framework, like the OpenAPI package. -->
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.15" />
