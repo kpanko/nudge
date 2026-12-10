@@ -231,7 +231,7 @@ public sealed class PickerTests
         // The list opens at the time chosen.
         await button.ClickAsync();
         var chosen = picker.Locator(".time-list [data-time='09:30']");
-        await Expect(chosen).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(chosen).ToHaveClassAsync("chosen");
         await Expect(chosen).ToBeInViewportAsync();
         await picker.Locator(".time-list [data-time='16:45']").ClickAsync();
 

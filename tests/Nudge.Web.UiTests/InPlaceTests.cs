@@ -198,7 +198,8 @@ public sealed class InPlaceTests
         await Expect(row.GetByLabel("List")).ToHaveValueAsync("NextAction");
         await Expect(row.GetByLabel("Project"))
             .ToHaveValueAsync(gate.Project!.Id.ToString());
-        await Expect(row.GetByLabel("Defer until")).ToHaveValueAsync("2099-01-15");
+        await Expect(row.Locator("input[name=deferUntil]"))
+            .ToHaveValueAsync("2099-01-15");
         await Button(row, "Process").ClickAsync();
 
         await Expect(row).ToHaveCountAsync(0);

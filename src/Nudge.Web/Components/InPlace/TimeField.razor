@@ -33,12 +33,12 @@
          style="@($"position-anchor: --{_id}")">
         <input type="text"
                class="picker-typed"
-               value="@_typed"
+               @bind="_typed"
+               @bind:event="oninput"
                placeholder="Type a time"
                aria-label="@($"Type a time for {Label}")"
                autocomplete="off"
                disabled="@Disabled"
-               @oninput="e => _typed = e.Value?.ToString() ?? string.Empty"
                @onkeydown="KeyAsync" />
         @if (_error is not null)
         {
@@ -61,8 +61,11 @@
             {
                 var value = time;
                 <button type="button"
+                        class="@(value == Time ? "chosen" : null)"
                         data-time="@Words.Time(value)"
-                        aria-pressed="@(value == Time ? "true" : "false")"
+                        aria-label="@(value == Time
+                            ? Words.Time(value) + ", chosen"
+                            : null)"
                         popovertarget="@_id"
                         popovertargetaction="hide"
                         disabled="@Disabled"
@@ -133,9 +136,12 @@
 
     private Task ChooseAsync(TimeOnly? time)
     {
-        return Disabled
+        // The time already chosen changes nothing: the save has no
+        // check of its own, as the field drops fractions of a second.
+        var text = Words.TimeValue(time);
+        return Disabled || text == Value
             ? Task.CompletedTask
-            : Changed.InvokeAsync(Words.TimeValue(time));
+            : Changed.InvokeAsync(text);
     }
 
     /// <summary>Enter reads the box: a time it reads is chosen and
@@ -143,7 +149,7 @@
     /// </summary>
     private async Task KeyAsync(KeyboardEventArgs e)
     {
-        if (e.Key != "Enter" || Disabled)
+        if (e.Key != "Enter" || e.IsComposing || Disabled)
         {
             return;
         }

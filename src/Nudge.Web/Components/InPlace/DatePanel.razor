@@ -13,12 +13,12 @@
 <div class="date-panel">
     <input type="text"
            class="picker-typed"
-           value="@_typed"
+           @bind="_typed"
+           @bind:event="oninput"
            placeholder="Type a date"
            aria-label="@($"Type a date for {Label}")"
            autocomplete="off"
            disabled="@(!Ready)"
-           @oninput="e => _typed = e.Value?.ToString() ?? string.Empty"
            @onkeydown="KeyAsync" />
     @if (_error is not null)
     {
@@ -90,7 +90,6 @@
                         data-day="@Words.Date(date)"
                         tabindex="@(date == FocusDay() ? 0 : -1)"
                         aria-label="@Long(date)"
-                        aria-pressed="@(date == Selected ? "true" : "false")"
                         aria-current="@(date == _today ? "date" : null)"
                         popovertarget="@PopoverId"
                         popovertargetaction="hide"
@@ -228,9 +227,15 @@
         return classes;
     }
 
-    private static string Long(DateOnly date)
+    /// <summary>A day read out in full, and whether it is the one
+    /// chosen (a pressed state would be read out beside the popover's
+    /// own expanded state).</summary>
+    private string Long(DateOnly date)
     {
-        return date.ToString("dddd d MMMM yyyy", CultureInfo.InvariantCulture);
+        var words = date.ToString(
+            "dddd d MMMM yyyy",
+            CultureInfo.InvariantCulture);
+        return date == Selected ? words + ", chosen" : words;
     }
 
     /// <summary>A quick choice by name: its day is worked out now, in
@@ -242,9 +247,13 @@
         return ChooseAsync(date);
     }
 
+    /// <summary>A choice, unless it is the date already chosen,
+    /// which closes the picker and changes nothing.</summary>
     private Task ChooseAsync(DateOnly? date)
     {
-        return Ready ? Chosen.InvokeAsync(date) : Task.CompletedTask;
+        return Ready && date != Selected
+            ? Chosen.InvokeAsync(date)
+            : Task.CompletedTask;
     }
 
     /// <summary>Enter reads the box: a date it reads is chosen and
@@ -252,7 +261,7 @@
     /// and nothing changes.</summary>
     private async Task KeyAsync(KeyboardEventArgs e)
     {
-        if (e.Key != "Enter" || !Ready)
+        if (e.Key != "Enter" || e.IsComposing || !Ready)
         {
             return;
         }
@@ -272,7 +281,7 @@
 
         _error = null;
         await HideAsync();
-        await Chosen.InvokeAsync(date);
+        await ChooseAsync(date);
     }
 
     private async Task HideAsync()

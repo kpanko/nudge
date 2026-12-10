@@ -99,7 +99,9 @@ public sealed class PickerTests : IDisposable
         Assert.Equal("Today", Date("2026-12-09")
             .Find(".picker-button > span").TextContent);
         var empty = Date("");
-        Assert.Equal("No date", empty.Find(".picker-button > span").TextContent);
+        Assert.Equal(
+            "No date",
+            empty.Find(".picker-button > span").TextContent);
         Assert.Contains("empty", empty.Find(".picker-button").ClassList);
     }
 
@@ -119,11 +121,18 @@ public sealed class PickerTests : IDisposable
         var today = field.Find("[data-day='2026-12-09']");
         Assert.Equal("date", today.GetAttribute("aria-current"));
         Assert.Contains("today", today.ClassList);
-        Assert.Contains("past", field.Find("[data-day='2026-12-08']").ClassList);
+        Assert.Contains(
+            "past",
+            field.Find("[data-day='2026-12-08']").ClassList);
 
         var chosen = field.Find("[data-day='2026-12-24']");
-        Assert.Equal("true", chosen.GetAttribute("aria-pressed"));
-        Assert.Equal("Thursday 24 December 2026", chosen.GetAttribute("aria-label"));
+        Assert.Contains("chosen", chosen.ClassList);
+        Assert.Equal(
+            "Thursday 24 December 2026, chosen",
+            chosen.GetAttribute("aria-label"));
+        Assert.Equal(
+            "Wednesday 23 December 2026",
+            field.Find("[data-day='2026-12-23']").GetAttribute("aria-label"));
 
         // Only the chosen day is reached by Tab; the arrows do the rest.
         Assert.Equal(
@@ -165,7 +174,7 @@ public sealed class PickerTests : IDisposable
     [Fact]
     public void QuickChoices_ShowTheirDays_AndSaveThem()
     {
-        var field = Date("");
+        var field = Date("2026-12-24");
 
         var choices = field.FindAll(".choices > button")
             .Select(b => System.Text.RegularExpressions.Regex.Replace(
@@ -211,7 +220,10 @@ public sealed class PickerTests : IDisposable
 
         field.Find(".picker-typed").Input("next friday");
         Assert.Empty(_saved);
-        field.Find(".picker-typed").KeyDown(new KeyboardEventArgs { Key = "a" });
+        field.Find(".picker-typed").KeyDown(new KeyboardEventArgs
+        {
+            Key = "a",
+        });
         Assert.Empty(_saved);
         field.Find(".picker-typed").KeyDown(Enter);
 
@@ -265,10 +277,13 @@ public sealed class PickerTests : IDisposable
         Assert.Equal("09:30", plain.Find(".picker-button > span").TextContent);
 
         var seconds = Time("09:30:45");
-        Assert.Equal("09:30:45", seconds.Find(".picker-button > span").TextContent);
         Assert.Equal(
             "09:30:45",
-            seconds.Find("input[type=hidden][name=time]").GetAttribute("value"));
+            seconds.Find(".picker-button > span").TextContent);
+        Assert.Equal(
+            "09:30:45",
+            seconds.Find("input[type=hidden][name=time]")
+                .GetAttribute("value"));
 
         var none = Time("");
         Assert.Equal("Time", none.Find(".picker-button > span").TextContent);
@@ -286,7 +301,7 @@ public sealed class PickerTests : IDisposable
         Assert.Equal("23:45", times[^1].GetAttribute("data-time"));
         Assert.Equal(
             ["09:30"],
-            field.FindAll(".time-list > [aria-pressed='true']")
+            field.FindAll(".time-list > .chosen")
                 .Select(t => t.GetAttribute("data-time")));
 
         field.Find(".time-list > [data-time='14:15']").Click();
@@ -313,6 +328,42 @@ public sealed class PickerTests : IDisposable
 
         Assert.Equal(["21:15:30"], _saved);
         Assert.Empty(field.FindAll(".time-menu .error"));
+    }
+
+    /// <summary>The day or time already chosen, picked again or left
+    /// in the box and Entered, closes the picker and saves nothing:
+    /// the time's save has no check of its own.</summary>
+    [Fact]
+    public void TheChoiceAlreadyMade_SavesNothing()
+    {
+        var date = Date("2026-12-24");
+        date.Find("[data-day='2026-12-24']").Click();
+        date.Find(".picker-button").Click();
+        date.Find(".picker-typed").KeyDown(Enter);
+
+        var time = Time("09:30:45");
+        time.Find(".picker-button").Click();
+        time.Find(".picker-typed").KeyDown(Enter);
+        var nine = Time("09:30");
+        nine.Find(".time-list > [data-time='09:30']").Click();
+
+        Assert.Empty(_saved);
+    }
+
+    /// <summary>Enter that ends a word being composed (an input
+    /// method's) is not a choice.</summary>
+    [Fact]
+    public void EnterWhileComposing_IsNotAChoice()
+    {
+        var field = Date("");
+        field.Find(".picker-typed").Input("tomorrow");
+        field.Find(".picker-typed").KeyDown(new KeyboardEventArgs
+        {
+            Key = "Enter",
+            IsComposing = true,
+        });
+
+        Assert.Empty(_saved);
     }
 
     [Fact]

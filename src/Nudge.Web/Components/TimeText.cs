@@ -16,7 +16,7 @@ public static class TimeText
         "Not a time Nudge reads. Try 9am, 14:30 or noon.";
 
     private static readonly Regex Clock = new(
-        @"^(?<h>\d{1,2})(?:[:.](?<m>\d{2})(?::(?<s>\d{2}))?)?"
+        @"^(?<h>[0-9]{1,2})(?:[:.](?<m>[0-9]{2})(?::(?<s>[0-9]{2}))?)?"
             + @"\s*(?<half>a\.?m\.?|p\.?m\.?|a|p)?$",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 

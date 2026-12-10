@@ -13,6 +13,9 @@
 (() => {
     const fine = () => window.matchMedia('(pointer: fine)').matches;
 
+    // A month turned by the keyboard, not yet drawn.
+    let turning = false;
+
     const iso = date => {
         const pad = n => String(n).padStart(2, '0');
         return `${date.getFullYear()}-${pad(date.getMonth() + 1)}`
@@ -34,7 +37,7 @@
 
         const list = menu.querySelector('.time-list');
         if (list) {
-            const at = list.querySelector('[aria-pressed="true"]')
+            const at = list.querySelector('.chosen')
                 ?? list.querySelector('[data-time="09:00"]');
             if (at) {
                 list.scrollTop = at.offsetTop - list.offsetTop
@@ -55,13 +58,22 @@
             return;
         }
 
-        if (e.key === 'Enter' && target.matches('.picker-typed')) {
+        if (e.key === 'Enter'
+            && !e.isComposing
+            && target.matches('.picker-typed')) {
             e.preventDefault();
             return;
         }
 
         if (!target.matches('.calendar-grid [data-day]')
             || e.altKey || e.ctrlKey || e.metaKey) {
+            return;
+        }
+
+        // A key pressed while the month is still turning would count
+        // from the old one: it is dropped.
+        if (turning) {
+            e.preventDefault();
             return;
         }
 
@@ -100,15 +112,25 @@
         // Another month: turn to it, then wait for Blazor to draw it.
         const months = (to.getFullYear() - from.getFullYear()) * 12
             + to.getMonth() - from.getMonth();
-        calendar.querySelector(`.month-step[data-step="${Math.sign(months)}"]`)
-            ?.click();
+        const step = calendar.querySelector(
+            `.month-step[data-step="${Math.sign(months)}"]`);
+        if (!step || step.disabled) {
+            return;
+        }
+
+        turning = true;
+        step.click();
         let tries = 0;
         const wait = () => {
             const day = calendar.querySelector(`[data-day="${want}"]`);
             if (day) {
+                turning = false;
                 go(calendar, day);
-            } else if (++tries < 40) {
+            } else if (++tries < 80) {
                 setTimeout(wait, 25);
+            } else {
+                turning = false;
+                calendar.querySelector('[data-day][tabindex="0"]')?.focus();
             }
         };
         wait();

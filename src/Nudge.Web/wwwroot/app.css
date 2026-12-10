@@ -1036,7 +1036,7 @@ button.check:disabled {
 }
 
 .calendar-grid > button.chosen,
-.time-list > button[aria-pressed="true"] {
+.time-list > button.chosen {
     background: var(--accent);
     border-color: var(--accent);
     color: var(--on-accent);

@@ -3145,6 +3145,11 @@ and "Scheduler in detail") is the model.
   the month in words, since Nudge writes dates day first and Todoist
   reads them by the owner's settings. Enter applies; words it cannot
   read are refused under the box, and nothing changes.
+  A weekday before a date must be that date's ("Mon 11 Dec 2026" is
+  refused, since 11 Dec 2026 is a Friday); digits are 0 to 9 only.
+- Choosing the date or time already set closes the picker and writes
+  nothing, as the native fields only fired on a change (the time's
+  save has no check of its own).
 - Typed times (`TimeText`): 9, 9am, 9:30, 9.30pm, 21:30, 21:30:15,
   noon, midnight; like Todoist, "1300" without a colon is refused.
   Times are shown on the 24-hour clock, as the rest of Nudge shows
@@ -3160,6 +3165,9 @@ and "Scheduler in detail") is the model.
   A small script, `wwwroot/pickers.js`, moves the focus, keeps Enter in
   the typed box from submitting a form around it, and scrolls the
   time list to the chosen time; the rest is Blazor.
+- The `t` shortcut now lands in the typed box, as Todoist's does.
+  The 2026-12-07 shortcut decision kept it on the first choice only
+  because the menu had no typed box then.
 
 **Alternatives considered:** A component library (MudBlazor,
 Radzen, Blazorise): a large dependency and its own look, for three

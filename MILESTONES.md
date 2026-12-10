@@ -137,6 +137,10 @@ the owner's phone before building the real app.
 - [x] Reminders alert on any open page: shown at the top, and as a
       browser notification if allowed, with Complete, Snooze and
       Dismiss (DECISIONS.md, 2026-12-08)
+- [x] Date and time pickers after Todoist's scheduler in place of
+      the browser's date and time fields: typed words, quick
+      choices, a month calendar, times every 15 minutes (#59;
+      DECISIONS.md, 2026-12-09)
 
 ---
 

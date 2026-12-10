@@ -69,6 +69,11 @@ public sealed class DateTextTests
     [InlineData("next")]
     [InlineData("2026-13-01")]
     [InlineData("32/1")]
+    [InlineData("Mon 11 Dec 2026")]
+    [InlineData("wed 12 jan")]
+    [InlineData("１２ jan")]
+    [InlineData("in ٣ days")]
+    [InlineData("٢٠٢٦-١٢-٢٥")]
     public void RefusesWhatItDoesNotRead(string text)
     {
         Assert.False(DateText.TryRead(text, Today, out var date, out var why));
@@ -145,6 +150,8 @@ public sealed class DateTextTests
     [InlineData("9:60")]
     [InlineData("9:5")]
     [InlineData("later")]
+    [InlineData("９am")]
+    [InlineData("٩:٣٠")]
     public void RefusesWhatIsNotATime(string text)
     {
         Assert.False(TimeText.TryRead(text, out var time));

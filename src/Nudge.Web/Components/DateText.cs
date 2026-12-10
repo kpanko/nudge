@@ -29,29 +29,30 @@ public static class DateText
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase;
 
     private static readonly Regex In = new(
-        @"^(?:in|\+)\s*(?<n>\d{1,3})\s*(?<unit>days?|weeks?|months?|d|w)$",
+        @"^(?:in|\+)\s*(?<n>[0-9]{1,3})\s*(?<unit>days?|weeks?|months?|d|w)$",
         Options);
 
     private static readonly Regex NextDay = new(
         @"^next\s+(?<day>[a-z]+)$",
         Options);
 
-    // A weekday before the day is allowed, and must be one: the box
-    // holds the chosen date as "Fri 11 Dec 2026" when it opens.
+    // A weekday before the day is allowed, and must be the date's:
+    // the box holds the chosen date as "Fri 11 Dec 2026" when it
+    // opens. Digits are 0 to 9 only, as int.Parse reads them.
     private const string Weekday = @"^(?:(?<weekday>[a-z]{3,9})\.?,?\s+)?";
 
     private static readonly Regex DayMonth = new(
-        Weekday + @"(?<day>\d{1,2})(?:st|nd|rd|th)?\s+(?<month>[a-z]+)\.?"
-            + @"(?:,?\s+(?<year>\d{4}))?$",
+        Weekday + @"(?<day>[0-9]{1,2})(?:st|nd|rd|th)?\s+(?<month>[a-z]+)\.?"
+            + @"(?:,?\s+(?<year>[0-9]{4}))?$",
         Options);
 
     private static readonly Regex MonthDay = new(
-        Weekday + @"(?<month>[a-z]+)\.?\s+(?<day>\d{1,2})(?:st|nd|rd|th)?"
-            + @"(?:,?\s+(?<year>\d{4}))?$",
+        Weekday + @"(?<month>[a-z]+)\.?\s+(?<day>[0-9]{1,2})(?:st|nd|rd|th)?"
+            + @"(?:,?\s+(?<year>[0-9]{4}))?$",
         Options);
 
     private static readonly Regex Slashed = new(
-        @"^(?<a>\d{1,2})/(?<b>\d{1,2})(?:/(?<year>\d{4}))?$",
+        @"^(?<a>[0-9]{1,2})/(?<b>[0-9]{1,2})(?:/(?<year>[0-9]{4}))?$",
         Options);
 
     /// <summary>
@@ -216,7 +217,11 @@ public static class DateText
         }
 
         var day = Number(match.Groups["day"]);
-        return Day(match.Groups["year"], month, day, today);
+        var date = Day(match.Groups["year"], month, day, today);
+        var weekday = match.Groups["weekday"];
+        return weekday.Success && date?.DayOfWeek != DayOf(weekday.Value)
+            ? null
+            : date;
     }
 
     /// <summary>The day in the year given, or, with none, the next
