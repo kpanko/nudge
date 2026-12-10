@@ -251,19 +251,29 @@ public sealed class ReminderAlertTests
     {
         var clock = new FixedClock(DateTimeOffset.UtcNow);
         await using var host = await BrowserHost.StartAsync(clock);
-        await SeedAsync(host, (Call, clock.Now.AddSeconds(3)));
         using var playwright = await Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync(
             new BrowserTypeLaunchOptions { Headless = true });
         var (context, page) = await OpenAsync(browser, host, "/today");
         await using var _ = context;
         await BrowserHost.WaitUntilLiveAsync(page);
+        // The page times its next look by the browser's real clock, so
+        // the reminder must still be ahead of that once the page is
+        // up. The host, the browser and the first load of a page are
+        // slow to start, so only now, with all three warm, start the
+        // app's clock at the real time, seed the reminder a little
+        // ahead of it, and load the page again.
+        clock.Now = DateTimeOffset.UtcNow;
+        var due = clock.Now.AddSeconds(6);
+        await SeedAsync(host, (Call, due));
+        await page.ReloadAsync();
+        await BrowserHost.WaitUntilLiveAsync(page);
         await page.EvaluateAsync("() => { window.nudgeNoLoad = true; }");
         await Expect(Alerts(page)).ToHaveCountAsync(0);
 
         // The page asks again when the server said the next one is
         // due; by then the server's clock has passed it.
-        clock.Now = clock.Now.AddSeconds(10);
+        clock.Now = due.AddSeconds(5);
 
         await Expect(AlertFor(page, Call)).ToBeVisibleAsync(
             new LocatorAssertionsToBeVisibleOptions { Timeout = 15_000 });

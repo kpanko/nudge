@@ -16,8 +16,10 @@ owner's acceptance after daily use (M2 on hold)
   2026-12-09). CI passed and CodeRabbit had no actionable comments
   on b7b7d88; main (with #57) was then merged in (71d5c59, the
   DECISIONS.md conflict kept both entries), Core 230 and Web 1438
-  passed locally. Next: merge with a merge commit once CI passes on
-  71d5c59, check `/healthz`. Not tried on the deployed app.
+  passed locally; CI passed on 71d5c59. Merged on 2026-12-09 with a
+  merge commit (c7a8576) at the owner's go-ahead. Deploy not yet
+  checked: `/healthz` should answer commit c7a8576 or later. Not
+  tried on the deployed app.
   https://github.com/kpanko/nudge/pull/58
 - Date and time pickers: the owner found them bare bones (they are
   the browser's native inputs). A separate session is building a
@@ -52,8 +54,10 @@ owner's acceptance after daily use (M2 on hold)
     `ReminderAlertTests.Alert_ComesDueWhileThePageIsOpen`. Its clock
     starts before the host and browser launch and the reminder is due
     3 s later; when setup takes over about 4 s the page sees "next
-    due" already passed and waits a minute, past the 15 s wait. Fix
-    the test's timing (a follow-up).
+    due" already passed and waits a minute, past the 15 s wait.
+    Fixed in the test only by PR #61 (merge 365f16f, 2026-12-09):
+    6 of 6 cold runs passed; CodeRabbit did not review (limit).
+    https://github.com/kpanko/nudge/pull/61
 - M4, Todoist import, started on 2026-12-07. Issues #45 (recurrence
   translator), #46 (state import from the live account), #47
   (history from the export), #48 (completions since the export),
