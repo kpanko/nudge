@@ -150,6 +150,12 @@ public sealed class NavMenuTests
         await Button(page, "Menu").ClickAsync();
         await Expect(Link(menu, "Changes")).ToBeVisibleAsync();
         await Expect(Button(page, "Keyboard shortcuts")).ToBeVisibleAsync();
+        var agent = Link(menu, "Planning agent");
+        await Expect(agent).ToBeVisibleAsync();
+        await Expect(agent).ToHaveAttributeAsync(
+            "href",
+            PlanningAgentLink.Default);
+        await Expect(agent).ToHaveAttributeAsync("target", "_blank");
         await Expect(Button(page, "Sign out")).ToBeVisibleAsync();
 
         // Focus moving out of it closes it; Escape is then left to
@@ -159,6 +165,8 @@ public sealed class NavMenuTests
         await Expect(Link(menu, "Changes")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Tab");
         await Expect(Button(page, "Keyboard shortcuts")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Tab");
+        await Expect(agent).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Tab");
         await page.Keyboard.PressAsync("Tab");
         await Expect(menu).ToBeHiddenAsync();

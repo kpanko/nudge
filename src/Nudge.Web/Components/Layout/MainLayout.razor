@@ -1,6 +1,7 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @inject NavigationManager Navigation
+@inject IConfiguration Configuration
 
 <header class="top">
     <a class="brand" href="/">Nudge</a>
@@ -33,6 +34,14 @@
                 <button type="button" data-shortcuts-open>
                     Keyboard shortcuts
                 </button>
+                @* A separate app, in a tab of its own; see
+                   PlanningAgentLink. *@
+                @if (PlanningAgentUrl is { } planningAgent)
+                {
+                    <a href="@planningAgent"
+                       target="_blank"
+                       rel="noopener">Planning agent</a>
+                }
                 <form class="sign-out"
                       method="post"
                       action="@OwnerAuthentication.SignOutPath">
@@ -77,6 +86,9 @@
 @code {
     [CascadingParameter]
     private HttpContext? HttpContext { get; set; }
+
+    private string? PlanningAgentUrl =>
+        PlanningAgentLink.From(Configuration);
 
     private bool SignedIn =>
         HttpContext is not null
