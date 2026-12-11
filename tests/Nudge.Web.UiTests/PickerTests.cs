@@ -12,8 +12,11 @@ namespace Nudge.Web.UiTests;
 /// a day picked in the calendar, by mouse or by keyboard, a time
 /// picked from the list or typed, Escape leaving things as they were,
 /// no browser date or time fields left, and the picker as a sheet
-/// along the bottom on a phone. The pickers' parts are tested on their
-/// own in Nudge.Web.Tests (PickerTests, DateTextTests).
+/// along the bottom on a phone, and under its button in the item
+/// dialog over a scrolled list, in Chromium and in WebKit (Safari's
+/// engine), where it once opened off the top of the screen. The
+/// pickers' parts are tested on their own in Nudge.Web.Tests
+/// (PickerTests, DateTextTests).
 /// </summary>
 public sealed class PickerTests
 {
@@ -263,6 +266,117 @@ public sealed class PickerTests
         saved = await SavedAsync(host, item.Id, i => i.DueTime is null);
         Assert.Null(saved.DueTime);
         await Expect(button).ToHaveTextAsync("Time");
+    }
+
+    [PlaywrightTheory]
+    [InlineData("chromium")]
+    [InlineData("webkit")]
+    public async Task InTheItemDialog_OverAScrolledList_ThePickerIsUnderItsButton(
+        string engine)
+    {
+        await using var host = await BrowserHost.StartAsync();
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider
+                .GetRequiredService<NudgeDbContext>();
+            db.Source = "seed";
+            db.Description = "Invented data for the picker test";
+            db.Items.AddRange(Enumerable.Range(1, 40)
+                .Select(n => new Item($"Invented errand {n}")));
+            await db.SaveChangesAsync();
+        }
+
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright[engine].LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var context = await browser.NewContextAsync(
+            new BrowserNewContextOptions
+            {
+                BaseURL = host.BaseAddress,
+                IgnoreHTTPSErrors = true,
+                ViewportSize = new ViewportSize { Width = 1280, Height = 900 },
+            });
+        await using var _ = context;
+        var page = await context.NewPageAsync();
+        await InboxDisclosureTests.OpenInboxAsync(page);
+        var links = page.Locator("main li.item > a");
+        await Expect(links).ToHaveCountAsync(40);
+
+        // The list scrolled well down, then an item opened over it.
+        await links.Last.ScrollIntoViewIfNeededAsync();
+        var scrolled = await page.EvaluateAsync<double>("() => window.scrollY");
+        Assert.True(scrolled > 300, $"scrolled only {scrolled}px");
+        await links.Last.ClickAsync();
+        var dialog = page.Locator("dialog.item-dialog[open]");
+        await Expect(dialog.Locator("[data-live]")).ToHaveCountAsync(1);
+
+        await ExpectUnderItsButtonAsync(
+            engine, page, dialog, "date", scrolled);
+
+        // Further down the dialog, the calendar drawn after the picker
+        // opens makes it taller than it was when first placed.
+        await dialog.Locator("summary:has(h2:text-is('Defer'))")
+            .ClickAsync();
+        await ExpectUnderItsButtonAsync(
+            engine, page, dialog, "deferUntil", scrolled);
+        await dialog.Locator("summary:has(h2:text-is('Repeat'))")
+            .ClickAsync();
+        await ExpectUnderItsButtonAsync(
+            engine, page, dialog, "start", scrolled);
+    }
+
+    /// <summary>Opens the picker of the field of that name, and checks,
+    /// once its calendar is drawn, that it is on the screen, and next
+    /// to its button, under it or above it, where there is room for
+    /// it; then closes it.</summary>
+    private static async Task ExpectUnderItsButtonAsync(
+        string engine,
+        IPage page,
+        ILocator dialog,
+        string name,
+        double scrolled)
+    {
+        var picker = dialog.Locator($".picker:has([name='{name}'])");
+        var button = picker.Locator(".picker-button");
+        var popover = picker.Locator("[popover]");
+        await button.ScrollIntoViewIfNeededAsync();
+        await button.ClickAsync();
+        await Expect(popover.Locator(".calendar")).ToBeVisibleAsync();
+
+        var where = "";
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        while (true)
+        {
+            var under = (await button.BoundingBoxAsync())!;
+            var box = (await popover.BoundingBoxAsync())!;
+            where = $"{engine} {name}:"
+                + $" button {under.Y}..{under.Y + under.Height},"
+                + $" picker {box.Y}..{box.Y + box.Height},"
+                + $" {box.X}..{box.X + box.Width}, scrolled {scrolled}";
+            // Next to its button where there is room for it, under
+            // or above; on the screen in any case.
+            var room = under.Y + under.Height + box.Height <= 900
+                || under.Y - box.Height >= 0;
+            var fits = box.Y >= 0
+                && box.Y + box.Height <= 900
+                && box.X >= 0
+                && box.X + box.Width <= 1280
+                && (!room
+                    || Math.Abs(box.Y - (under.Y + under.Height)) <= 16
+                    || Math.Abs(box.Y + box.Height - under.Y) <= 16);
+            if (fits)
+            {
+                break;
+            }
+
+            Assert.True(DateTime.UtcNow < deadline, where);
+            await Task.Delay(100);
+        }
+
+        // Escape closes the picker, not the dialog under it.
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(popover).ToBeHiddenAsync();
+        await Expect(dialog).ToHaveCountAsync(1);
     }
 
     [PlaywrightFact]
