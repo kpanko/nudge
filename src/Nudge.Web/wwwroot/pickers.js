@@ -9,7 +9,9 @@
 //   reads the box on its own keydown);
 // - in a calendar the arrow keys move by a day or a week, Home and
 //   End to the ends of the week, Page Up and Page Down by a month,
-//   turning the month over by its own buttons when they leave it.
+//   turning the month over by its own buttons when they leave it;
+// - a picker the browser has anchored off the screen is put under
+//   its button by hand (see place).
 (() => {
     const fine = () => window.matchMedia('(pointer: fine)').matches;
 
@@ -27,13 +29,64 @@
         return new Date(y, m - 1, d);
     };
 
+    const placedBy = ['position-area', 'inset', 'margin'];
+
+    // WebKit (desktop Safari) places a popover anchored inside a modal
+    // dialog as if the page under the dialog were not scrolled, so
+    // over a scrolled list the picker lands above the top of the
+    // screen. Where an anchored picker (not the sheet on a phone, nor
+    // the centred one where the browser cannot anchor) ends up off
+    // the screen, it is put under its anchor, the element around it,
+    // or above it where there is no room below, by fixed position.
+    const place = menu => {
+        if (getComputedStyle(menu).getPropertyValue('position-area')
+                .trim() !== 'none') {
+            const box = menu.getBoundingClientRect();
+            const high = window.innerHeight;
+            if (box.top >= 0 && box.bottom <= high) {
+                return;
+            }
+
+            const at = menu.parentElement.getBoundingClientRect();
+            const wide = document.documentElement.clientWidth;
+            const gap = 4;
+            let top = at.bottom + gap;
+            if (top + box.height > high
+                && at.top - gap - box.height >= 0) {
+                top = at.top - gap - box.height;
+            }
+
+            top = Math.max(0, Math.min(top, high - box.height));
+            // The pickers open to the right of their button, the
+            // rows' quick date menu to the left of its own.
+            let left = menu.classList.contains('picker-menu')
+                ? at.left
+                : at.right - box.width;
+            left = Math.max(0, Math.min(left, wide - box.width));
+            menu.style.setProperty('position-area', 'none');
+            menu.style.setProperty(
+                'inset', `${top}px auto auto ${left}px`);
+            menu.style.setProperty('margin', '0');
+        }
+    };
+
     document.addEventListener('toggle', e => {
         const menu = e.target;
-        if (e.newState !== 'open'
-            || !(menu instanceof Element)
+        if (!(menu instanceof HTMLElement)
             || !menu.classList.contains('when-menu')) {
             return;
         }
+
+        if (e.newState !== 'open') {
+            // Placed again on the next opening, from where it is then.
+            for (const name of placedBy) {
+                menu.style.removeProperty(name);
+            }
+
+            return;
+        }
+
+        place(menu);
 
         const list = menu.querySelector('.time-list');
         if (list) {

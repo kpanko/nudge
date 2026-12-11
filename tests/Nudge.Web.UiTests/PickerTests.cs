@@ -15,7 +15,8 @@ namespace Nudge.Web.UiTests;
 /// along the bottom on a phone, and under its button in the item
 /// dialog over a scrolled list, in Chromium and in WebKit (Safari's
 /// engine), where it once opened off the top of the screen. The
-/// pickers' parts are tested on their own in Nudge.Web.Tests (PickerTests, DateTextTests).
+/// pickers' parts are tested on their own in Nudge.Web.Tests
+/// (PickerTests, DateTextTests).
 /// </summary>
 public sealed class PickerTests
 {
