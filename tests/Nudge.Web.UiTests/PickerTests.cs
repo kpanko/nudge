@@ -326,8 +326,9 @@ public sealed class PickerTests
     }
 
     /// <summary>Opens the picker of the field of that name, and checks,
-    /// once its calendar is drawn, that it is on the screen and next to
-    /// its button, under it or above it; then closes it.</summary>
+    /// once its calendar is drawn, that it is on the screen, and next
+    /// to its button, under it or above it, where there is room for
+    /// it; then closes it.</summary>
     private static async Task ExpectUnderItsButtonAsync(
         string engine,
         IPage page,
@@ -352,11 +353,16 @@ public sealed class PickerTests
                 + $" button {under.Y}..{under.Y + under.Height},"
                 + $" picker {box.Y}..{box.Y + box.Height},"
                 + $" {box.X}..{box.X + box.Width}, scrolled {scrolled}";
+            // Next to its button where there is room for it, under
+            // or above; on the screen in any case.
+            var room = under.Y + under.Height + box.Height <= 900
+                || under.Y - box.Height >= 0;
             var fits = box.Y >= 0
                 && box.Y + box.Height <= 900
                 && box.X >= 0
                 && box.X + box.Width <= 1280
-                && (Math.Abs(box.Y - (under.Y + under.Height)) <= 16
+                && (!room
+                    || Math.Abs(box.Y - (under.Y + under.Height)) <= 16
                     || Math.Abs(box.Y + box.Height - under.Y) <= 16);
             if (fits)
             {

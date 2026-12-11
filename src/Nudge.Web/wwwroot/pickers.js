@@ -31,7 +31,8 @@
 
     const placedBy = ['position-area', 'inset', 'margin', 'max-height'];
 
-    // Pickers placed by hand, each with what watches its size.
+    // Open pickers being watched: what watches each one's size, and
+    // whether it has been pinned.
     const placed = new Map();
 
     // Puts a picker under its anchor, the element around it, or above
@@ -68,23 +69,32 @@
     // WebKit (desktop Safari) places a popover anchored inside a modal
     // dialog as if the page under the dialog were not scrolled, so
     // over a scrolled list the picker lands above the top of the
-    // screen. Where an anchored picker (not the sheet on a phone, nor
-    // the centred one where the browser cannot anchor) ends up off
-    // the screen, it is pinned (see pin), and pinned again whenever
-    // its content changes size, such as the calendar drawn after it
-    // opens or a month with one more week, until it closes.
+    // screen; and in any browser a picker can grow past the screen
+    // once its calendar is drawn, after it opens, or turns to a month
+    // with one more week, where the browser does not place it again.
+    // So while an anchored picker (not the sheet on a phone, nor the
+    // centred one where the browser cannot anchor) is open, it is
+    // watched: once it is off the screen it is pinned (see pin), and
+    // pinned again whenever its content changes size, until it closes.
+    const offScreen = menu => {
+        const box = menu.getBoundingClientRect();
+        return box.top < 0 || box.bottom > window.innerHeight;
+    };
+
+    const check = menu => {
+        if (placed.get(menu)?.pinned || offScreen(menu)) {
+            pin(menu);
+            placed.get(menu).pinned = true;
+        }
+    };
+
     const place = menu => {
         if (getComputedStyle(menu).getPropertyValue('position-area')
                 .trim() === 'none') {
             return;
         }
 
-        const box = menu.getBoundingClientRect();
-        if (box.top >= 0 && box.bottom <= window.innerHeight) {
-            return;
-        }
-
-        pin(menu);
+        unplace(menu);
         let pending = false;
         const watch = new ResizeObserver(() => {
             if (pending) {
@@ -95,7 +105,7 @@
             requestAnimationFrame(() => {
                 pending = false;
                 if (placed.has(menu)) {
-                    pin(menu);
+                    check(menu);
                 }
             });
         });
@@ -103,11 +113,12 @@
             watch.observe(part);
         }
 
-        placed.set(menu, watch);
+        placed.set(menu, { watch, pinned: false });
+        check(menu);
     };
 
     const unplace = menu => {
-        placed.get(menu)?.disconnect();
+        placed.get(menu)?.watch.disconnect();
         placed.delete(menu);
         for (const name of placedBy) {
             menu.style.removeProperty(name);
