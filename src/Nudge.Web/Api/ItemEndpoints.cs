@@ -236,6 +236,11 @@ internal static class ItemEndpoints
 
         item.DeferUntil = body.DeferUntil;
         item.DoNotAutoReschedule = body.DoNotAutoReschedule ?? false;
+        item.Deadline = body.Deadline;
+        if (body.Duration is { } duration)
+        {
+            Domain.Call(() => item.Duration = duration, "duration");
+        }
 
         var contextIds = body.ContextIds ?? [];
         if (contextIds.Distinct().Count() != contextIds.Count)
@@ -333,6 +338,17 @@ internal static class ItemEndpoints
         {
             item.DoNotAutoReschedule = body.DoNotAutoReschedule
                 ?? throw NotNull(nameof(body.DoNotAutoReschedule));
+        }
+
+        if (write.Has(nameof(ItemPatch.Duration)))
+        {
+            var duration = body.Duration;
+            Domain.Call(() => item.Duration = duration, "duration");
+        }
+
+        if (write.Has(nameof(ItemPatch.Deadline)))
+        {
+            item.Deadline = body.Deadline;
         }
 
         return WriteOutcome.Ok(() => ItemView.Of(item));

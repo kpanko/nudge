@@ -82,6 +82,10 @@ public sealed record EntryView(
 /// </param>
 /// <param name="DoNotAutoReschedule">Tells the planning agent to leave
 /// the due date alone.</param>
+/// <param name="Duration">How long it takes, in whole minutes; null
+/// if not said.</param>
+/// <param name="Deadline">The day it must be done by; null if none.
+/// Apart from the due date.</param>
 /// <param name="Due">When the current occurrence is due; null if the
 /// item has no due date.</param>
 /// <param name="Repeat">How the item repeats; null if it does not.
@@ -99,6 +103,8 @@ public sealed record ItemView(
     IReadOnlyList<Guid> ContextIds,
     DateOnly? DeferUntil,
     bool DoNotAutoReschedule,
+    int? Duration,
+    DateOnly? Deadline,
     DueView? Due,
     RepeatView? Repeat,
     IReadOnlyList<ReminderView> Reminders,
@@ -119,6 +125,8 @@ public sealed record ItemView(
                 .ToList(),
             item.DeferUntil,
             item.DoNotAutoReschedule,
+            item.Duration,
+            item.Deadline,
             item.DueDate is { } date ? new DueView(date, item.DueTime) : null,
             item.Recurrence is { } recurrence
                 && item.OccurrenceDate is { } occurrence

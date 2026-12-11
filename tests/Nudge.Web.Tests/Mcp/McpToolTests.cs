@@ -619,6 +619,62 @@ public sealed class McpToolTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DurationAndDeadline_AreShown_AddedAndCleared()
+    {
+        var added = await OkAsync(
+            "add_task",
+            ("content", "Paint the fence"),
+            ("duration", 90),
+            ("deadline_date", "2026-12-20"));
+        Assert.EndsWith(
+            "| p4 | list: inbox | duration: 1h 30m | deadline: 2026-12-20",
+            added);
+
+        var updated = await OkAsync(
+            "update_task",
+            ("task_id", _milk),
+            ("duration", 2),
+            ("duration_unit", "day"),
+            ("deadline_date", "2026-11-30"));
+        Assert.Contains("| duration: 48h | deadline: 2026-11-30", updated);
+        var item = await _api.GetAsync($"/api/items/{_milk}");
+        Assert.Equal(2880, item["duration"]!.GetValue<int>());
+
+        var cleared = await OkAsync(
+            "update_task",
+            ("task_id", _milk),
+            ("duration", 0),
+            ("deadline_date", "none"));
+        Assert.DoesNotContain("duration:", cleared);
+        Assert.DoesNotContain("deadline:", cleared);
+    }
+
+    [Fact]
+    public async Task DurationAndDeadline_OutOfRange_AreRefused()
+    {
+        var before = _api.Count("Changes");
+        var cases = new (
+            (string Name, object Value)[] Arguments,
+            string Reason)[]
+        {
+            ([("duration", 8), ("duration_unit", "day")], "to a week"),
+            ([("duration", -3)], "1 minute to a week"),
+            ([("duration", 5), ("duration_unit", "hour")], "duration_unit"),
+            ([("deadline_date", "soon")], "is not YYYY-MM-DD"),
+        };
+        foreach (var (arguments, reason) in cases)
+        {
+            var (text, error) = await CallAsync(
+                "update_task",
+                [("task_id", _milk), .. arguments]);
+            Assert.True(error, reason);
+            Assert.Contains(reason, text);
+        }
+
+        Assert.Equal(before, _api.Count("Changes"));
+    }
+
+    [Fact]
     public async Task AnEmptyDueString_IsNoDueDate()
     {
         Assert.Contains(

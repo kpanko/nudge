@@ -30,6 +30,8 @@ public sealed class OpenApiTests : IDisposable
                 ["projectId"] = "null",
                 ["deferUntil"] = "\"2026-11-18\"",
                 ["doNotAutoReschedule"] = "true",
+                ["duration"] = "90",
+                ["deadline"] = "\"2026-11-20\"",
             },
             ["/api/projects/{id}"] = new()
             {

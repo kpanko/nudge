@@ -18,6 +18,7 @@ public sealed class Item
     private string _title;
     private ItemState _state = ItemState.Inbox;
     private Priority _priority;
+    private int? _duration;
 
     public Item(string title)
     {
@@ -62,6 +63,41 @@ public sealed class Item
     /// <summary>Tells the planning agent to leave the due date alone.
     /// </summary>
     public bool DoNotAutoReschedule { get; set; }
+
+    /// <summary>
+    /// How long the item takes, in whole minutes, or null if not
+    /// said. It is not tied to the due time: rescheduling the item or
+    /// moving a repeating item to its next occurrence keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is
+    /// not between 1 and <see cref="MaxDurationMinutes"/>.</exception>
+    public int? Duration
+    {
+        get => _duration;
+        set
+        {
+            if (value is < 1 or > MaxDurationMinutes)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(value),
+                    value,
+                    $"A duration is 1 to {MaxDurationMinutes} minutes.");
+            }
+
+            _duration = value;
+        }
+    }
+
+    /// <summary>The longest duration: a week.</summary>
+    public const int MaxDurationMinutes = 7 * 24 * 60;
+
+    /// <summary>
+    /// The day the item must be done by, or null. It is apart from
+    /// the due date, the day it is planned for: rescheduling,
+    /// completing an occurrence or finishing the item never changes
+    /// it.
+    /// </summary>
+    public DateOnly? Deadline { get; set; }
 
     public IReadOnlyCollection<Context> Contexts => _contexts;
 

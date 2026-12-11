@@ -104,6 +104,8 @@ public sealed class ChangeWordsTests
     [InlineData(
         "doNotAutoReschedule",
         "Set 'Fix the gate' not to reschedule on its own")]
+    [InlineData("duration", "Set the duration of 'Fix the gate' to 1h 30m")]
+    [InlineData("deadline", "Set the deadline of 'Fix the gate' to Mon 7 Dec")]
     public void Edited_OneField_SaysWhatItBecame(
         string field,
         string expected)
@@ -115,6 +117,8 @@ public sealed class ChangeWordsTests
             Project = new Project("House"),
             DeferUntil = new DateOnly(2026, 12, 7),
             DoNotAutoReschedule = true,
+            Duration = 90,
+            Deadline = new DateOnly(2026, 12, 7),
         };
 
         Assert.Equal(
@@ -123,6 +127,8 @@ public sealed class ChangeWordsTests
     }
 
     [Theory]
+    [InlineData("duration", "Cleared the duration of 'Fix the gate'")]
+    [InlineData("deadline", "Cleared the deadline of 'Fix the gate'")]
     [InlineData("priority", "Set 'Fix the gate' to no priority")]
     [InlineData("projectId", "Took 'Fix the gate' out of its project")]
     [InlineData("deferUntil", "Stopped deferring 'Fix the gate'")]

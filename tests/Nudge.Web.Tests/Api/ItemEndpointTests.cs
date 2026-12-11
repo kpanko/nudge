@@ -525,4 +525,65 @@ public sealed class ItemEndpointTests : IDisposable
                 $"{query}: {(int)reply.Status}");
         }
     }
+
+    [Fact]
+    public async Task DurationAndDeadline_AreSetCleared_AndUndone()
+    {
+        var item = await _api.CreateItemAsync(
+            """
+            {"title":"Paint the fence","duration":90,
+             "deadline":"2026-12-20","due":{"date":"2026-12-01"}}
+            """);
+        var id = Id(item);
+        Assert.Equal(90, item["duration"]!.GetValue<int>());
+        Assert.Equal("2026-12-20", item["deadline"]!.GetValue<string>());
+
+        // Rescheduling leaves both alone.
+        var moved = await _api.WriteAsync(
+            "PUT",
+            $"/api/items/{id}/due",
+            """{"date":"2026-12-05"}""");
+        Assert.Equal(90, moved["duration"]!.GetValue<int>());
+        Assert.Equal("2026-12-20", moved["deadline"]!.GetValue<string>());
+
+        var cleared = await _api.SendAsync(
+            "PATCH",
+            $"/api/items/{id}",
+            """{"duration":null,"deadline":null}""");
+        Assert.Equal(HttpStatusCode.OK, cleared.Status);
+        Assert.Null(cleared.Json["data"]!["duration"]);
+        Assert.Null(cleared.Json["data"]!["deadline"]);
+
+        await _api.WriteAsync("POST", $"/api/changes/{cleared.ChangeId}/undo");
+
+        var back = await _api.GetAsync($"/api/items/{id}");
+        Assert.Equal(90, back["duration"]!.GetValue<int>());
+        Assert.Equal("2026-12-20", back["deadline"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("10081")]
+    public async Task Duration_OutsideOneMinuteToAWeek_IsRefused(
+        string minutes)
+    {
+        var id = Id(await _api.CreateItemAsync("""{"title":"Fix it"}"""));
+        var before = _api.Everything();
+
+        var edit = await _api.SendAsync(
+            "PATCH",
+            $"/api/items/{id}",
+            $$"""{"duration":{{minutes}}}""");
+        var create = await _api.SendAsync(
+            "POST",
+            "/api/items",
+            $$"""{"title":"Fix it","duration":{{minutes}}}""");
+
+        Assert.Equal(HttpStatusCode.BadRequest, edit.Status);
+        Assert.Contains("10080 minutes", edit.Error("duration"));
+        Assert.Equal(HttpStatusCode.BadRequest, create.Status);
+        Assert.Contains("10080 minutes", create.Error("duration"));
+        Assert.Equal(before, _api.Everything());
+    }
 }

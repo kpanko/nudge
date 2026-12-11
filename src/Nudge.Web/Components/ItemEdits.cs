@@ -91,6 +91,39 @@ public sealed class ItemEdits(
             "doNotAutoReschedule");
     }
 
+    /// <summary>Minutes, or hours and minutes as "1h 30m"; empty
+    /// clears the duration.</summary>
+    public Task<WebWriteResult> DurationAsync(
+        string key,
+        Guid id,
+        string duration)
+    {
+        return Words.TryDuration(duration, out var minutes)
+            ? EditAsync(
+                key,
+                id,
+                new ItemPatch { Duration = minutes },
+                "duration")
+            : Invalid(
+                "Give the duration in minutes, or as 1h 30m, up to a"
+                + " week.");
+    }
+
+    /// <summary>An empty date clears the deadline.</summary>
+    public Task<WebWriteResult> DeadlineAsync(
+        string key,
+        Guid id,
+        string deadline)
+    {
+        return Words.TryDate(deadline, out var date)
+            ? EditAsync(
+                key,
+                id,
+                new ItemPatch { Deadline = date },
+                "deadline")
+            : Invalid("Give the deadline as yyyy-mm-dd.");
+    }
+
     /// <summary>An empty date stops deferring.</summary>
     public Task<WebWriteResult> DeferAsync(
         string key,

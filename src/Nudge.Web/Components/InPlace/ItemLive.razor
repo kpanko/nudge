@@ -151,6 +151,36 @@ else if (_item is { } item)
                     </form>
                 }
             </div>
+            <div class="line deadline">
+                <div class="field-row" data-section="deadline">
+                    <span class="name" aria-hidden="true">Deadline</span>
+                    <DateField Name="deadline"
+                               Value="@_deadline"
+                               Label="Deadline"
+                               Empty="No deadline"
+                               Disabled="!Connected"
+                               Changed="SaveDeadlineAsync" />
+                    @if (!Embedded)
+                    {
+                        <span class="hint">Apart from the due date.</span>
+                    }
+                    <FieldError Message="@ErrorOf("deadline")" />
+                </div>
+            </div>
+            <form class="fields line"
+                  data-section="duration"
+                  @onsubmit="SaveDurationAsync">
+                <label>
+                    Duration
+                    <input type="text"
+                           name="duration"
+                           placeholder="30m, 1h 30m"
+                           @bind="_duration"
+                           @bind:after="SaveDurationAsync"
+                           disabled="@(!Connected)" />
+                </label>
+                <FieldError Message="@ErrorOf("duration")" />
+            </form>
             <div class="fields line" data-section="priority">
                 <label>
                     Priority
@@ -444,6 +474,8 @@ else if (_item is { } item)
     private string _project = "";
     private bool _noAuto;
     private string _defer = "";
+    private string _deadline = "";
+    private string _duration = "";
     private string _dueDate = "";
     private string _dueTime = "";
     private string _preset = "";
@@ -587,6 +619,8 @@ else if (_item is { } item)
         "do-not-auto-reschedule",
         "defer",
         "due",
+        "deadline",
+        "duration",
         "repeat",
     ];
 
@@ -617,6 +651,12 @@ else if (_item is { } item)
                 break;
             case "defer":
                 _defer = Words.Date(item.DeferUntil);
+                break;
+            case "deadline":
+                _deadline = Words.Date(item.Deadline);
+                break;
+            case "duration":
+                _duration = Words.Duration(item.Duration);
                 break;
             case "due":
                 _dueDate = Words.Date(item.DueDate);
@@ -902,6 +942,25 @@ else if (_item is { } item)
             "defer",
             item => until == Words.Date(item.DeferUntil),
             key => Edits.DeferAsync(key, Id, until));
+    }
+
+    private Task SaveDeadlineAsync(string deadline)
+    {
+        _deadline = deadline;
+        return SaveAsync(
+            "deadline",
+            item => deadline == Words.Date(item.Deadline),
+            key => Edits.DeadlineAsync(key, Id, deadline));
+    }
+
+    private Task SaveDurationAsync()
+    {
+        var duration = _duration;
+        return SaveAsync(
+            "duration",
+            item => Words.TryDuration(duration, out var minutes)
+                && minutes == item.Duration,
+            key => Edits.DurationAsync(key, Id, duration));
     }
 
     private Task SaveDueDateAsync(string date)

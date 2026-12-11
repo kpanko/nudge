@@ -276,6 +276,84 @@ public sealed class UiOperationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Deadline_SetsTheDate_AndUndoTakesItBack()
+    {
+        var id = await InboxItemAsync();
+
+        var after = await WriteAndUndoAsync(
+            id,
+            "deadline",
+            "Set the deadline of 'Call the plumber' to Tue 1 Dec",
+            ("deadline", "2026-12-01"));
+
+        Assert.Equal("2026-12-01", after["deadline"]!.GetValue<string>());
+        Assert.Null(after["due"]);
+    }
+
+    [Theory]
+    [InlineData("90", 90)]
+    [InlineData("1h 30m", 90)]
+    [InlineData("1.5h", 90)]
+    [InlineData("1h30m", 90)]
+    [InlineData("90 min", 90)]
+    public async Task Duration_IsTyped_AndUndoTakesItBack(
+        string typed,
+        int minutes)
+    {
+        var id = await InboxItemAsync();
+
+        var after = await WriteAndUndoAsync(
+            id,
+            "duration",
+            "Set the duration of 'Call the plumber' to 1h 30m",
+            ("duration", typed));
+
+        Assert.Equal(minutes, after["duration"]!.GetValue<int>());
+    }
+
+    [Theory]
+    [InlineData("4.1h")]
+    [InlineData("4.1 hours")]
+    [InlineData("4h 6m")]
+    public async Task Duration_InDecimalHours_IsExact(string typed)
+    {
+        // 60 * 4.1 is 245.99999999999997 in binary floating point.
+        var id = await InboxItemAsync();
+
+        var after = await WriteAndUndoAsync(
+            id,
+            "duration",
+            "Set the duration of 'Call the plumber' to 4h 6m",
+            ("duration", typed));
+
+        Assert.Equal(246, after["duration"]!.GetValue<int>());
+    }
+
+    [Theory]
+    [InlineData("soon")]
+    [InlineData("0")]
+    [InlineData("10081")]
+    [InlineData("8 days")]
+    [InlineData("1.25m")]
+    [InlineData("0.01h")]
+    [InlineData("\uFF14\uFF15")]
+    public async Task Refusal_ForABadDuration_ChangesNothing(string typed)
+    {
+        var id = await InboxItemAsync();
+        var changes = _host.Count("Changes");
+        var page = await UiPage.OpenAsync(_host, $"/items/{id}");
+
+        var result = await _inPlace.SubmitAsync(
+            page,
+            "duration",
+            ("duration", typed));
+
+        Assert.Contains("1h 30m", result.Error);
+        Assert.Null(result.ChangeId);
+        Assert.Equal(changes, _host.Count("Changes"));
+    }
+
+    [Fact]
     public async Task EditRecurrence_SetsTheRule_AndUndoTakesItBack()
     {
         var id = await _host.CreateItemAsync(

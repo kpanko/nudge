@@ -105,7 +105,13 @@ public sealed class TodoistImport(
     private static readonly Dictionary<string, string> Defaults = new()
     {
         ["noreschedule"] = "false",
+        ["duration"] = "",
+        ["deadline"] = "",
     };
+
+    /// <summary>The line imports before Nudge had deadlines put in
+    /// an item's notes, followed by the date.</summary>
+    private const string OldDeadlineLine = "Deadline in Todoist: ";
 
     private readonly List<TodoistReportLine> _report = [];
     private readonly Dictionary<(string Kind, string Id), TodoistLink>
@@ -652,6 +658,16 @@ public sealed class TodoistImport(
                 var failed = Apply(linked, wanted, apply, task.Id, title);
                 apply.ExceptWith(failed);
                 Revert(link, last, failed);
+                if (!apply.Contains("notes")
+                    && DropOldDeadline(
+                        linked,
+                        link,
+                        last,
+                        wanted.Fields))
+                {
+                    apply.Add("notes");
+                }
+
                 Updated(apply, TodoistKinds.Item, task.Id, title);
                 continue;
             }
@@ -668,6 +684,73 @@ public sealed class TodoistImport(
         }
 
         return seen;
+    }
+
+    /// <summary>
+    /// Takes out of an item's notes the deadline line an import made
+    /// before Nudge had deadlines, where the notes were edited here
+    /// since, so that the import did not replace them. Only that
+    /// paragraph goes, and only when it can be told for the import's:
+    /// on a link made before Nudge had deadlines
+    /// (<paramref name="before"/>, the link's record before this
+    /// import, has no deadline), and exactly the line for the deadline
+    /// Todoist gives now, which the item's field takes. Not while the
+    /// import still writes it (a deadline it cannot read). A paragraph
+    /// that only begins the same way may be Todoist's own description
+    /// and is kept. It goes from the link's record of the notes too,
+    /// so that the next import does not see Todoist's notes as
+    /// changed.
+    /// </summary>
+    /// <returns>Whether the item's notes were changed.</returns>
+    private static bool DropOldDeadline(
+        Item item,
+        TodoistLink link,
+        Dictionary<string, string> before,
+        Dictionary<string, string> wanted)
+    {
+        // Only the line for the deadline the item now gets: a
+        // paragraph that merely begins the same way may be the task's
+        // own description, and is left alone.
+        if (before.ContainsKey("deadline")
+            || wanted["deadline"] is not { Length: > 0 } deadline)
+        {
+            return false;
+        }
+
+        var last = Read(link);
+        if (!last.TryGetValue("notes", out var written))
+        {
+            return false;
+        }
+
+        var line = OldDeadlineLine + deadline;
+        if (!Paragraphs(written).Contains(line)
+            || Paragraphs(wanted["notes"]).Contains(line))
+        {
+            return false;
+        }
+
+        last["notes"] = Without(written, line);
+        link.Imported = Write(last);
+        if (!Paragraphs(item.Notes).Contains(line))
+        {
+            return false;
+        }
+
+        item.Notes = Without(item.Notes, line);
+        return true;
+
+        static List<string> Paragraphs(string text) =>
+            [.. text.Split("\n\n")];
+
+        static string Without(
+            string text,
+            string paragraph)
+        {
+            var parts = Paragraphs(text);
+            parts.Remove(paragraph);
+            return string.Join("\n\n", parts);
+        }
     }
 
     /// <summary>What an item should hold, field by field, as text;
@@ -709,18 +792,53 @@ public sealed class TodoistImport(
             notes.Add("Subtask of: " + Title(parentTitle));
         }
 
+        var deadlineDate = "";
         if (task.Deadline is { Date.Length: > 0 } deadline)
         {
-            notes.Add("Deadline in Todoist: " + deadline.Date);
-            Say("note", TodoistKinds.Item, task.Id, title,
-                "its deadline is in the notes");
+            if (DateOnly.TryParseExact(
+                    deadline.Date,
+                    "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out var day))
+            {
+                deadlineDate = Day(day);
+            }
+            else
+            {
+                notes.Add(OldDeadlineLine + deadline.Date);
+                Say("note", TodoistKinds.Item, task.Id, title,
+                    $"its deadline '{deadline.Date}' was not understood;"
+                    + " it is in the notes");
+            }
         }
 
-        if (task.Duration is { Amount: > 0 } duration)
+        var duration = "";
+        if (task.Duration is { Amount: > 0 } length)
         {
-            Say("note", TodoistKinds.Item, task.Id, title,
-                $"its duration ({duration.Amount} {duration.Unit}) was"
-                + " left out");
+            var minutes = length.Unit switch
+            {
+                "minute" => (long)length.Amount,
+                "day" => (long)length.Amount * 24 * 60,
+                _ => (long?)null,
+            };
+            if (minutes is >= 1 and <= Item.MaxDurationMinutes)
+            {
+                duration = minutes.Value.ToString(
+                    CultureInfo.InvariantCulture);
+                if (length.Unit == "day")
+                {
+                    Say("note", TodoistKinds.Item, task.Id, title,
+                        $"its duration of {length.Amount} day(s) became"
+                        + $" {duration} minutes");
+                }
+            }
+            else
+            {
+                Say("note", TodoistKinds.Item, task.Id, title,
+                    $"its duration ({length.Amount} {length.Unit}) was"
+                    + " left out: Nudge keeps 1 minute to a week");
+            }
         }
 
         // The due date and repeat rule.
@@ -813,6 +931,8 @@ public sealed class TodoistImport(
             ["project"] = Id(project?.Id),
             ["contexts"] = Ids(contexts),
             ["noreschedule"] = Flag(task.Labels.Any(IsNoReschedule)),
+            ["duration"] = duration,
+            ["deadline"] = deadlineDate,
             ["repeat"] = repeat,
             ["due"] = due,
             ["reminders"] = string.Join(
@@ -932,6 +1052,23 @@ public sealed class TodoistImport(
         if (apply.Contains("noreschedule"))
         {
             item.DoNotAutoReschedule = fields["noreschedule"] == Flag(true);
+        }
+
+        if (apply.Contains("duration"))
+        {
+            item.Duration = fields["duration"] is { Length: > 0 } minutes
+                ? int.Parse(minutes, CultureInfo.InvariantCulture)
+                : null;
+        }
+
+        if (apply.Contains("deadline"))
+        {
+            item.Deadline = fields["deadline"] is { Length: > 0 } day
+                ? DateOnly.ParseExact(
+                    day,
+                    "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture)
+                : null;
         }
 
         var (dueDate, dueTime) = (item.DueDate, item.DueTime);
@@ -1314,6 +1451,11 @@ public sealed class TodoistImport(
             ["contexts"] = Ids(
                 item.Contexts.Where(c => !c.IsDeleted).Select(c => c.Id)),
             ["noreschedule"] = Flag(item.DoNotAutoReschedule),
+            ["duration"] = item.Duration?.ToString(
+                CultureInfo.InvariantCulture) ?? "",
+            ["deadline"] = item.Deadline is { } deadline
+                ? Day(deadline)
+                : "",
             ["repeat"] = item.Recurrence is { } r
                 ? Repeat(r.Rule, r.Mode)
                 : "",
@@ -1350,6 +1492,9 @@ public sealed class TodoistImport(
         value = "";
         return false;
     }
+
+    private static string Day(DateOnly date) =>
+        date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static string Ids(IEnumerable<Guid> ids) =>
         string.Join(

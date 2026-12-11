@@ -270,6 +270,49 @@ public sealed class ItemDetailsTests
             await WebChangesAsync(host));
     }
 
+    // The duration is typed in words and shown back the same way;
+    // the deadline has the date picker; both are cleared by emptying.
+    [PlaywrightFact]
+    public async Task DurationAndDeadline_SaveInPlace_AndClear()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var item = new Item("Invented errand");
+        await SeedAsync(host, item);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host, item);
+        var duration = Field(page, "duration", "duration");
+
+        await duration.FillAsync("90 min");
+        await duration.BlurAsync();
+        var saved = await SavedAsync(host, item.Id, i => i.Duration == 90);
+        Assert.Equal(90, saved.Duration);
+        await Expect(duration).ToHaveValueAsync("1h 30m");
+        await Expect(page.Locator(".fact.duration")).ToHaveTextAsync("1h 30m");
+
+        await TypeIntoPickerAsync(page, "deadline", "deadline", "2099-03-04");
+        saved = await SavedAsync(
+            host,
+            item.Id,
+            i => i.Deadline is not null);
+        Assert.Equal(new DateOnly(2099, 3, 4), saved.Deadline);
+        Assert.Null(saved.DueDate);
+
+        await duration.FillAsync("");
+        await duration.BlurAsync();
+        saved = await SavedAsync(host, item.Id, i => i.Duration is null);
+        Assert.Null(saved.Duration);
+        Assert.Equal(
+            [
+                "Set the duration of 'Invented errand' to 1h 30m",
+                "Set the deadline of 'Invented errand' to Wed 4 Mar 2099",
+                "Cleared the duration of 'Invented errand'",
+            ],
+            await WebChangesAsync(host));
+        Assert.True(await page.EvaluateAsync<bool>(Marked), "a page loaded");
+    }
+
     // Edits made while the one before is still being saved wait their
     // turn: none is dropped, and they are saved in the order made.
     [PlaywrightFact]
