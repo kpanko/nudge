@@ -663,7 +663,7 @@ public sealed class TodoistImport(
                         linked,
                         link,
                         last,
-                        wanted.Fields["notes"]))
+                        wanted.Fields))
                 {
                     apply.Add("notes");
                 }
@@ -690,23 +690,29 @@ public sealed class TodoistImport(
     /// Takes out of an item's notes the deadline line an import made
     /// before Nudge had deadlines, where the notes were edited here
     /// since, so that the import did not replace them. Only that
-    /// paragraph goes, only as the import wrote it, only on a link
-    /// made before Nudge had deadlines (<paramref name="before"/>, the
-    /// link's record before this import, has no deadline: a later
-    /// link's notes are Todoist's own description, which may begin
-    /// the same way), and not while the import still writes it (a
-    /// deadline it cannot read). It goes
-    /// from the link's record of the notes too, so that the next
-    /// import does not see Todoist's notes as changed.
+    /// paragraph goes, and only when it can be told for the import's:
+    /// on a link made before Nudge had deadlines
+    /// (<paramref name="before"/>, the link's record before this
+    /// import, has no deadline), and exactly the line for the deadline
+    /// Todoist gives now, which the item's field takes. Not while the
+    /// import still writes it (a deadline it cannot read). A paragraph
+    /// that only begins the same way may be Todoist's own description
+    /// and is kept. It goes from the link's record of the notes too,
+    /// so that the next import does not see Todoist's notes as
+    /// changed.
     /// </summary>
     /// <returns>Whether the item's notes were changed.</returns>
     private static bool DropOldDeadline(
         Item item,
         TodoistLink link,
         Dictionary<string, string> before,
-        string wantedNotes)
+        Dictionary<string, string> wanted)
     {
-        if (before.ContainsKey("deadline"))
+        // Only the line for the deadline the item now gets: a
+        // paragraph that merely begins the same way may be the task's
+        // own description, and is left alone.
+        if (before.ContainsKey("deadline")
+            || wanted["deadline"] is not { Length: > 0 } deadline)
         {
             return false;
         }
@@ -717,10 +723,9 @@ public sealed class TodoistImport(
             return false;
         }
 
-        var line = Paragraphs(written).FirstOrDefault(
-            part => part.StartsWith(OldDeadlineLine, StringComparison.Ordinal)
-                && !part.Contains('\n'));
-        if (line is null || Paragraphs(wantedNotes).Contains(line))
+        var line = OldDeadlineLine + deadline;
+        if (!Paragraphs(written).Contains(line)
+            || Paragraphs(wanted["notes"]).Contains(line))
         {
             return false;
         }

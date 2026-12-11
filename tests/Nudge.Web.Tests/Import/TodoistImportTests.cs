@@ -1165,6 +1165,40 @@ public sealed class TodoistImportTests : IDisposable
     }
 
     [Fact]
+    public async Task ImportingAgain_OverOldLinks_ADescriptionLikeTheLine_IsKept()
+    {
+        // An old link whose task's own description begins like the
+        // line older imports wrote, and is not that line.
+        const string own = "Deadline in Todoist: check permit";
+        ChangeTask("1004", t => t with { Description = own });
+        await ImportAsync();
+        await using (var edit = _database.NewContext())
+        {
+            var link = edit.TodoistLinks.Single(
+                l => l.Kind == TodoistKinds.Item && l.TodoistId == "1004");
+            var old = System.Text.Json.Nodes.JsonNode.Parse(link.Imported)!
+                .AsObject();
+            old.Remove("duration");
+            old.Remove("deadline");
+            link.Imported = old.ToJsonString();
+            var seeds = Item(edit, "Seed list");
+            seeds.Notes += "\n\nMy own note";
+            await edit.SaveChangesAsync();
+        }
+
+        ChangeTask("1004", t => t with { Description = "Bring permit" });
+        await ImportAsync();
+
+        await using var db = _database.NewContext();
+        var item = Item(db, "Seed list");
+        Assert.StartsWith(own, item.Notes, StringComparison.Ordinal);
+        Assert.EndsWith(
+            "\n\nMy own note",
+            item.Notes,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ADeadlineThatCannotBeRead_StaysInTheNotes()
     {
         ChangeTask(
