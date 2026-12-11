@@ -310,23 +310,67 @@ public sealed class PickerTests
         var dialog = page.Locator("dialog.item-dialog[open]");
         await Expect(dialog.Locator("[data-live]")).ToHaveCountAsync(1);
 
-        var picker = dialog.Locator(".picker:has([name='date'])");
+        await ExpectUnderItsButtonAsync(
+            engine, page, dialog, "date", scrolled);
+
+        // Further down the dialog, the calendar drawn after the picker
+        // opens makes it taller than it was when first placed.
+        await dialog.Locator("summary:has(h2:text-is('Defer'))")
+            .ClickAsync();
+        await ExpectUnderItsButtonAsync(
+            engine, page, dialog, "deferUntil", scrolled);
+        await dialog.Locator("summary:has(h2:text-is('Repeat'))")
+            .ClickAsync();
+        await ExpectUnderItsButtonAsync(
+            engine, page, dialog, "start", scrolled);
+    }
+
+    /// <summary>Opens the picker of the field of that name, and checks,
+    /// once its calendar is drawn, that it is on the screen and next to
+    /// its button, under it or above it; then closes it.</summary>
+    private static async Task ExpectUnderItsButtonAsync(
+        string engine,
+        IPage page,
+        ILocator dialog,
+        string name,
+        double scrolled)
+    {
+        var picker = dialog.Locator($".picker:has([name='{name}'])");
         var button = picker.Locator(".picker-button");
         var popover = picker.Locator("[popover]");
+        await button.ScrollIntoViewIfNeededAsync();
         await button.ClickAsync();
-        await Expect(popover).ToBeVisibleAsync();
+        await Expect(popover.Locator(".calendar")).ToBeVisibleAsync();
 
-        var under = (await button.BoundingBoxAsync())!;
-        var box = (await popover.BoundingBoxAsync())!;
-        var where = $"{engine}: button {under.Y}..{under.Y + under.Height},"
-            + $" picker {box.Y}..{box.Y + box.Height}, scrolled {scrolled}";
-        Assert.True(box.Y >= 0 && box.Y + box.Height <= 900, where);
-        // Under its button, or above it where there is no room below.
-        Assert.True(
-            Math.Abs(box.Y - (under.Y + under.Height)) <= 16
-                || Math.Abs(box.Y + box.Height - under.Y) <= 16,
-            where);
-        Assert.True(box.X >= 0 && box.X + box.Width <= 1280, where);
+        var where = "";
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        while (true)
+        {
+            var under = (await button.BoundingBoxAsync())!;
+            var box = (await popover.BoundingBoxAsync())!;
+            where = $"{engine} {name}:"
+                + $" button {under.Y}..{under.Y + under.Height},"
+                + $" picker {box.Y}..{box.Y + box.Height},"
+                + $" {box.X}..{box.X + box.Width}, scrolled {scrolled}";
+            var fits = box.Y >= 0
+                && box.Y + box.Height <= 900
+                && box.X >= 0
+                && box.X + box.Width <= 1280
+                && (Math.Abs(box.Y - (under.Y + under.Height)) <= 16
+                    || Math.Abs(box.Y + box.Height - under.Y) <= 16);
+            if (fits)
+            {
+                break;
+            }
+
+            Assert.True(DateTime.UtcNow < deadline, where);
+            await Task.Delay(100);
+        }
+
+        // Escape closes the picker, not the dialog under it.
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(popover).ToBeHiddenAsync();
+        await Expect(dialog).ToHaveCountAsync(1);
     }
 
     [PlaywrightFact]

@@ -29,44 +29,88 @@
         return new Date(y, m - 1, d);
     };
 
-    const placedBy = ['position-area', 'inset', 'margin'];
+    const placedBy = ['position-area', 'inset', 'margin', 'max-height'];
+
+    // Pickers placed by hand, each with what watches its size.
+    const placed = new Map();
+
+    // Puts a picker under its anchor, the element around it, or above
+    // it where there is no room below, by fixed position, as tall as
+    // its content at most and never past the screen.
+    const pin = menu => {
+        const high = window.innerHeight;
+        const wide = document.documentElement.clientWidth;
+        const at = menu.parentElement.getBoundingClientRect();
+        const box = menu.getBoundingClientRect();
+        // Its content's height, even where its last placing cut it.
+        const tall = menu.scrollHeight
+            + menu.offsetHeight - menu.clientHeight;
+        const gap = 4;
+        let top = at.bottom + gap;
+        if (top + tall > high && at.top - gap - tall >= 0) {
+            top = at.top - gap - tall;
+        }
+
+        top = Math.max(0, Math.min(top, high - tall));
+        // The pickers open to the right of their button, the rows'
+        // quick date menu to the left of its own.
+        let left = menu.classList.contains('picker-menu')
+            ? at.left
+            : at.right - box.width;
+        left = Math.max(0, Math.min(left, wide - box.width));
+        menu.style.setProperty('position-area', 'none');
+        menu.style.setProperty('inset', `${top}px auto auto ${left}px`);
+        menu.style.setProperty('margin', '0');
+        // Taller than the screen, it scrolls.
+        menu.style.setProperty('max-height', `${high - top}px`);
+    };
 
     // WebKit (desktop Safari) places a popover anchored inside a modal
     // dialog as if the page under the dialog were not scrolled, so
     // over a scrolled list the picker lands above the top of the
     // screen. Where an anchored picker (not the sheet on a phone, nor
     // the centred one where the browser cannot anchor) ends up off
-    // the screen, it is put under its anchor, the element around it,
-    // or above it where there is no room below, by fixed position.
+    // the screen, it is pinned (see pin), and pinned again whenever
+    // its content changes size, such as the calendar drawn after it
+    // opens or a month with one more week, until it closes.
     const place = menu => {
         if (getComputedStyle(menu).getPropertyValue('position-area')
-                .trim() !== 'none') {
-            const box = menu.getBoundingClientRect();
-            const high = window.innerHeight;
-            if (box.top >= 0 && box.bottom <= high) {
+                .trim() === 'none') {
+            return;
+        }
+
+        const box = menu.getBoundingClientRect();
+        if (box.top >= 0 && box.bottom <= window.innerHeight) {
+            return;
+        }
+
+        pin(menu);
+        let pending = false;
+        const watch = new ResizeObserver(() => {
+            if (pending) {
                 return;
             }
 
-            const at = menu.parentElement.getBoundingClientRect();
-            const wide = document.documentElement.clientWidth;
-            const gap = 4;
-            let top = at.bottom + gap;
-            if (top + box.height > high
-                && at.top - gap - box.height >= 0) {
-                top = at.top - gap - box.height;
-            }
+            pending = true;
+            requestAnimationFrame(() => {
+                pending = false;
+                if (placed.has(menu)) {
+                    pin(menu);
+                }
+            });
+        });
+        for (const part of menu.children) {
+            watch.observe(part);
+        }
 
-            top = Math.max(0, Math.min(top, high - box.height));
-            // The pickers open to the right of their button, the
-            // rows' quick date menu to the left of its own.
-            let left = menu.classList.contains('picker-menu')
-                ? at.left
-                : at.right - box.width;
-            left = Math.max(0, Math.min(left, wide - box.width));
-            menu.style.setProperty('position-area', 'none');
-            menu.style.setProperty(
-                'inset', `${top}px auto auto ${left}px`);
-            menu.style.setProperty('margin', '0');
+        placed.set(menu, watch);
+    };
+
+    const unplace = menu => {
+        placed.get(menu)?.disconnect();
+        placed.delete(menu);
+        for (const name of placedBy) {
+            menu.style.removeProperty(name);
         }
     };
 
@@ -79,9 +123,7 @@
 
         if (e.newState !== 'open') {
             // Placed again on the next opening, from where it is then.
-            for (const name of placedBy) {
-                menu.style.removeProperty(name);
-            }
+            unplace(menu);
 
             return;
         }
