@@ -3351,7 +3351,8 @@ the flag: two things to keep in step, and a context nobody uses to
 pick work.
 
 **Consequences:** A `no_reschedule` context made by an import run
-before this change stays (it is still linked), but items lose it on
-the next import, as the label no longer maps to it; the owner can
-delete it. The history import is unchanged: it makes finished items
-only.
+before this change stays (it is still linked). Items lose it on the
+next import, as the label no longer maps to it, unless their
+contexts were also changed in Nudge, where Nudge's contexts are kept
+whole; the owner can delete the context by hand either way. The
+history import is unchanged: it makes finished items only.

@@ -438,12 +438,22 @@ public sealed class TodoistImport(
             ImportLabel(id, name);
         }
 
-        if (snapshot.Labels.FirstOrDefault(
-                label => !label.IsDeleted && IsNoReschedule(label.Name))
-            is { } noReschedule)
+        // One note, whether the label is in the owner's list or only
+        // on tasks (a label shared by someone else).
+        var noReschedule = snapshot.Labels
+            .Where(label => !label.IsDeleted && IsNoReschedule(label.Name))
+            .Select(label => (label.Id, Name: label.Name.Trim()))
+            .Concat(snapshot.Items
+                .Where(task => !task.Checked && !task.IsDeleted)
+                .SelectMany(task => task.Labels)
+                .Where(IsNoReschedule)
+                .Select(name => (Id: ByName + NoRescheduleLabel,
+                    Name: name.Trim())))
+            .FirstOrDefault();
+        if (noReschedule.Name is not null)
         {
             Say("note", TodoistKinds.Label, noReschedule.Id,
-                noReschedule.Name.Trim(),
+                noReschedule.Name,
                 "not a context; its tasks are marked do not"
                 + " auto-reschedule");
         }

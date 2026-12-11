@@ -887,6 +887,9 @@ public sealed class TodoistImportTests : IDisposable
             ["Phone", "errands"],
             db.Contexts.Select(c => c.Name).AsEnumerable()
                 .Order(StringComparer.Ordinal).ToArray());
+        Assert.Single(
+            report,
+            l => l.Kind == "note" && l.What == TodoistKinds.Label);
         Assert.Contains(
             report,
             l => l.Kind == "note" && l.TodoistId == "602");
@@ -904,8 +907,12 @@ public sealed class TodoistImportTests : IDisposable
             "1000",
             t => t with { Labels = ["phone", "no_reschedule"] });
 
-        await ImportAsync();
+        var (_, report) = await ImportAsync();
 
+        Assert.Single(
+            report,
+            l => l.Kind == "note" && l.What == TodoistKinds.Label
+                && l.Name == "no_reschedule");
         await using var db = _database.NewContext();
         Assert.True(Item(db, "Buy stamps").DoNotAutoReschedule);
         Assert.DoesNotContain(
@@ -971,8 +978,12 @@ public sealed class TodoistImportTests : IDisposable
         ChangeTask(
             "1002",
             t => t with { Labels = ["errands", "no_reschedule"] });
-        await ImportAsync();
+        var (_, report) = await ImportAsync();
 
+        Assert.Single(
+            report,
+            l => l.Kind == "note" && l.What == TodoistKinds.Label
+                && l.Name == "no_reschedule");
         await using var db = _database.NewContext();
         Assert.True(Item(db, "Buy stamps").DoNotAutoReschedule);
         Assert.True(Item(db, "Call plumber").DoNotAutoReschedule);
