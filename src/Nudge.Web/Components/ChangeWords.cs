@@ -67,6 +67,14 @@ public static class ChangeWords
             "doNotAutoReschedule" => item.DoNotAutoReschedule
                 ? $"Set {title} not to reschedule on its own"
                 : $"Set {title} to reschedule on its own",
+            "duration" => item.Duration is { } minutes
+                ? $"Set the duration of {title} to"
+                    + $" {Words.Duration(minutes)}"
+                : $"Cleared the duration of {title}",
+            "deadline" => item.Deadline is { } deadline
+                ? $"Set the deadline of {title} to"
+                    + $" {Plain.Absolute(deadline, today)}"
+                : $"Cleared the deadline of {title}",
             _ => $"Edited {title}",
         };
     }

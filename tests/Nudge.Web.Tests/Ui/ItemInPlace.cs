@@ -108,6 +108,14 @@ internal sealed class ItemInPlace(WebUiHost host)
                         id,
                         Field("doNotAutoReschedule") == "true"),
                     "defer" => edits.DeferAsync(key, id, Field("deferUntil")),
+                    "deadline" => edits.DeadlineAsync(
+                        key,
+                        id,
+                        Field("deadline")),
+                    "duration" => edits.DurationAsync(
+                        key,
+                        id,
+                        Field("duration")),
                     "due" => changes.Single().Name == "time"
                         ? edits.DueAsync(key, id, DueField.Time, Field("time"))
                         : edits.DueAsync(key, id, DueField.Date, Field("date")),

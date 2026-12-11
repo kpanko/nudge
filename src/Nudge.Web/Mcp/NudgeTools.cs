@@ -220,10 +220,15 @@ public sealed class NudgeTools(
         [Description("1=lowest (p4), 2=p3, 3=p2, 4=highest (p1).")]
         int? priority = null,
         [Description("Context (label) names; each must exist.")]
-        List<string>? labels = null)
+        List<string>? labels = null,
+        [Description(DurationHelp)] int? duration = null,
+        [Description(DurationUnitHelp)] string? duration_unit = null,
+        [Description(DeadlineHelp)] string? deadline_date = null)
     {
         return Run(async () =>
         {
+            var minutes = Minutes(duration, duration_unit);
+            var deadline = Deadline(deadline_date);
             Guid? projectId = null;
             List<Guid> contextIds = [];
             await using (var scope = scopes.CreateAsyncScope())
@@ -265,8 +270,12 @@ public sealed class NudgeTools(
                 ContextIds = contextIds,
                 Due = due?.Due,
                 Repeat = due?.Repeat,
+                Duration = minutes.Value,
+                Deadline = deadline.Value,
             };
             var named = new List<string> { "title", "list", "contextIds" };
+            AddIf(named, minutes.Given, "duration");
+            AddIf(named, deadline.Given, "deadline");
             AddIf(named, description is not null, "notes");
             AddIf(named, priority is not null, "priority");
             AddIf(named, projectId is not null, "projectId");
@@ -287,8 +296,9 @@ public sealed class NudgeTools(
 
     [McpServerTool(Name = "update_task")]
     [Description(
-        "Update a task's title, notes, priority, contexts (labels) or"
-        + " project. Never use for due date changes; use"
+        "Update a task's title, notes, priority, contexts (labels),"
+        + " project, duration or deadline. Never use for due date"
+        + " changes; use"
         + " reschedule_tasks instead.")]
     public Task<CallToolResult> UpdateTask(
         [Description("The item's id.")] string task_id,
@@ -303,10 +313,16 @@ public sealed class NudgeTools(
         [Description(
             "Move to this project (an id from get_projects), or to the"
             + " inbox with \"inbox\".")]
-        string? project_id = null)
+        string? project_id = null,
+        [Description(DurationHelp + " 0 clears it.")] int? duration = null,
+        [Description(DurationUnitHelp)] string? duration_unit = null,
+        [Description(DeadlineHelp + " \"none\" clears it.")]
+        string? deadline_date = null)
     {
         return Run(async () =>
         {
+            var minutes = Minutes(duration, duration_unit, clear: true);
+            var deadline = Deadline(deadline_date, clear: true);
             Item item;
             List<Context> wanted = [];
             Guid? projectId = null;
@@ -338,6 +354,8 @@ public sealed class NudgeTools(
             AddIf(named, content is not null, "title");
             AddIf(named, description is not null, "notes");
             AddIf(named, newPriority is not null, "priority");
+            AddIf(named, minutes.Given, "duration");
+            AddIf(named, deadline.Given, "deadline");
             ItemState? list = null;
             if (project_id is { Length: > 0 })
             {
@@ -374,6 +392,8 @@ public sealed class NudgeTools(
                         Priority = newPriority,
                         ProjectId = projectId,
                         List = list,
+                        Duration = minutes.Value,
+                        Deadline = deadline.Value,
                     },
                     named,
                     route,
@@ -719,6 +739,75 @@ public sealed class NudgeTools(
                 "priority must be 1 (p4, lowest) to 4 (p1, highest).");
         }
     }
+
+    private const string DurationHelp =
+        "How long it takes: a whole number of duration_unit, up to a"
+        + " week.";
+
+    private const string DurationUnitHelp =
+        "\"minute\" (the default) or \"day\".";
+
+    private const string DeadlineHelp =
+        "The day it must be done by, YYYY-MM-DD, \"today\" or"
+        + " \"tomorrow\"; apart from the due date.";
+
+    /// <summary>The duration asked for, in minutes; with
+    /// <paramref name="clear"/>, 0 asks to clear it.</summary>
+    private static Wanted<int?> Minutes(
+        int? amount,
+        string? unit,
+        bool clear = false)
+    {
+        var perUnit = (unit?.Trim().ToLowerInvariant() ?? "minute") switch
+        {
+            "minute" or "minutes" => 1,
+            "day" or "days" => 24 * 60,
+            _ => throw Error(
+                $"duration_unit '{unit}' is not \"minute\" or \"day\"."),
+        };
+        if (amount is not { } given)
+        {
+            return unit is null
+                ? default
+                : throw Error("duration_unit needs a duration.");
+        }
+
+        if (clear && given == 0)
+        {
+            return new Wanted<int?>(true, null);
+        }
+
+        var minutes = (long)given * perUnit;
+        return minutes is >= 1 and <= Item.MaxDurationMinutes
+            ? new Wanted<int?>(true, (int)minutes)
+            : throw Error(
+                "duration must come to 1 minute to a week"
+                + (clear ? ", or be 0 to clear it." : "."));
+    }
+
+    /// <summary>The deadline asked for; with
+    /// <paramref name="clear"/>, "none" asks to clear it.</summary>
+    private Wanted<DateOnly?> Deadline(
+        string? text,
+        bool clear = false)
+    {
+        if (text is null)
+        {
+            return default;
+        }
+
+        return clear && text.Trim().Equals(
+            "none",
+            StringComparison.OrdinalIgnoreCase)
+            ? new Wanted<DateOnly?>(true, null)
+            : new Wanted<DateOnly?>(true, Date(text, "deadline_date"));
+    }
+
+    /// <summary>A value a tool was or was not given; given, it may
+    /// be null to clear.</summary>
+    private readonly record struct Wanted<T>(
+        bool Given,
+        T Value);
 
     private DateOnly Date(
         string? text,

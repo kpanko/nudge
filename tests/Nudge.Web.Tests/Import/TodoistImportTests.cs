@@ -176,15 +176,15 @@ public sealed class TodoistImportTests : IDisposable
         Assert.Equal(
             "Tomatoes first\n\n"
             + "Subtask of: Water plants\n\n"
-            + "Deadline in Todoist: 2031-04-01\n\n"
             + "Comments from Todoist:\n"
             + "- 2031-02-01: Use the blue pots\n"
             + "- 2031-02-02:  [attachment: plan.pdf"
             + " https://example.com/plan.pdf]",
             seeds.Notes);
-        Assert.Contains(
-            report,
-            l => l.TodoistId == "1004" && l.Detail.Contains("duration"));
+        Assert.Equal(30, seeds.Duration);
+        Assert.Equal(new DateOnly(2031, 4, 1), seeds.Deadline);
+        Assert.DoesNotContain(report, l => l.TodoistId == "1004"
+            && l.Kind == "note");
 
         Assert.Equal(ItemState.WaitingFor, Item(db, "Reply from Sam").State);
         Assert.Contains(
@@ -993,5 +993,209 @@ public sealed class TodoistImportTests : IDisposable
                 && !l.Imported.Contains(
                     "noreschedule",
                     StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Duration_InDays_IsMinutes_AndTooLongIsLeftOut()
+    {
+        ChangeTask(
+            "1000",
+            t => t with { Duration = new TodoistDuration
+            {
+                Amount = 2,
+                Unit = "day",
+            } });
+        ChangeTask(
+            "1002",
+            t => t with { Duration = new TodoistDuration
+            {
+                Amount = 8,
+                Unit = "day",
+            } });
+        var (_, report) = await ImportAsync();
+
+        await using var db = _database.NewContext();
+        Assert.Equal(2 * 24 * 60, Item(db, "Buy stamps").Duration);
+        Assert.Null(Item(db, "Call plumber").Duration);
+        Assert.Contains(
+            report,
+            l => l.TodoistId == "1000" && l.Kind == "note"
+                && l.Detail.Contains("2880 minutes"));
+        Assert.Contains(
+            report,
+            l => l.TodoistId == "1002" && l.Kind == "note"
+                && l.Detail.Contains("left out"));
+    }
+
+    [Fact]
+    public async Task ImportingAgain_FollowsDurationAndDeadline_KeepsEdits()
+    {
+        await ImportAsync();
+        await using (var edit = _database.NewContext())
+        {
+            Item(edit, "Seed list").Deadline = new DateOnly(2031, 5, 1);
+            await edit.SaveChangesAsync();
+        }
+
+        ChangeTask(
+            "1004",
+            t => t with
+            {
+                Duration = new TodoistDuration
+                {
+                    Amount = 45,
+                    Unit = "minute",
+                },
+                Deadline = new TodoistDeadline { Date = "2031-04-15" },
+            });
+        ChangeTask(
+            "1000",
+            t => t with { Deadline = new TodoistDeadline
+            {
+                Date = "2031-03-20",
+            } });
+        var (change, report) = await ImportAsync();
+
+        Assert.NotNull(change);
+        await using (var db = _database.NewContext())
+        {
+            var seeds = Item(db, "Seed list");
+            Assert.Equal(45, seeds.Duration);
+            Assert.Equal(new DateOnly(2031, 5, 1), seeds.Deadline);
+            Assert.Equal(
+                new DateOnly(2031, 3, 20),
+                Item(db, "Buy stamps").Deadline);
+        }
+
+        Assert.Contains(
+            report,
+            l => l.Kind == "kept" && l.TodoistId == "1004"
+                && l.Detail.Contains("deadline"));
+
+        // Cleared in Todoist, cleared here.
+        ChangeTask("1004", t => t with { Duration = null });
+        await ImportAsync();
+        await using (var db = _database.NewContext())
+        {
+            Assert.Null(Item(db, "Seed list").Duration);
+        }
+
+        var (again, _) = await ImportAsync();
+        Assert.Null(again);
+    }
+
+    [Fact]
+    public async Task ImportingAgain_OverOldLinks_MovesTheDeadlineOutOfNotes()
+    {
+        await ImportAsync();
+        const string line = "Deadline in Todoist: 2031-04-01";
+        await using (var edit = _database.NewContext())
+        {
+            // As an import before Nudge had deadlines left it.
+            var link = edit.TodoistLinks.Single(
+                l => l.Kind == TodoistKinds.Item && l.TodoistId == "1004");
+            var seeds = Item(edit, "Seed list");
+            var notes = seeds.Notes.Replace(
+                "Subtask of: Water plants\n\n",
+                "Subtask of: Water plants\n\n" + line + "\n\n",
+                StringComparison.Ordinal);
+            var old = System.Text.Json.Nodes.JsonNode.Parse(link.Imported)!
+                .AsObject();
+            old.Remove("duration");
+            old.Remove("deadline");
+            old["notes"] = notes;
+            link.Imported = old.ToJsonString();
+            seeds.Notes = notes + "\n\nMy own note";
+            seeds.Duration = null;
+            seeds.Deadline = null;
+            await edit.SaveChangesAsync();
+        }
+
+        var (_, report) = await ImportAsync();
+
+        await using var db = _database.NewContext();
+        var item = Item(db, "Seed list");
+        Assert.Equal(new DateOnly(2031, 4, 1), item.Deadline);
+        Assert.Equal(30, item.Duration);
+        Assert.DoesNotContain(line, item.Notes, StringComparison.Ordinal);
+        Assert.StartsWith(
+            "Tomatoes first\n\nSubtask of: Water plants\n\nComments",
+            item.Notes,
+            StringComparison.Ordinal);
+        Assert.EndsWith(
+            "\n\nMy own note",
+            item.Notes,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            report,
+            l => l.Kind == "updated" && l.TodoistId == "1004"
+                && l.Detail.Contains("notes"));
+
+        // The link forgets the line too: no conflict is seen later.
+        var (again, next) = await ImportAsync();
+        Assert.Null(again);
+        Assert.DoesNotContain(next, l => l.TodoistId == "1004");
+    }
+
+    [Fact]
+    public async Task ADeadlineThatCannotBeRead_StaysInTheNotes()
+    {
+        ChangeTask(
+            "1004",
+            t => t with { Deadline = new TodoistDeadline
+            {
+                Date = "next spring",
+            } });
+        var (_, report) = await ImportAsync();
+        var (again, _) = await ImportAsync();
+
+        Assert.Contains(
+            report,
+            l => l.TodoistId == "1004" && l.Kind == "note"
+                && l.Detail.Contains("not understood"));
+        Assert.Null(again);
+        await using var db = _database.NewContext();
+        var seeds = Item(db, "Seed list");
+        Assert.Null(seeds.Deadline);
+        Assert.Contains(
+            "Deadline in Todoist: next spring",
+            seeds.Notes,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ImportingAgain_OverOldLinks_UneditedNotesLoseTheLine()
+    {
+        await ImportAsync();
+        const string line = "Deadline in Todoist: 2031-04-01";
+        await using (var edit = _database.NewContext())
+        {
+            var link = edit.TodoistLinks.Single(
+                l => l.Kind == TodoistKinds.Item && l.TodoistId == "1004");
+            var seeds = Item(edit, "Seed list");
+            var notes = seeds.Notes.Replace(
+                "Subtask of: Water plants\n\n",
+                "Subtask of: Water plants\n\n" + line + "\n\n",
+                StringComparison.Ordinal);
+            var old = System.Text.Json.Nodes.JsonNode.Parse(link.Imported)!
+                .AsObject();
+            old.Remove("duration");
+            old.Remove("deadline");
+            old["notes"] = notes;
+            link.Imported = old.ToJsonString();
+            seeds.Notes = notes;
+            seeds.Duration = null;
+            seeds.Deadline = null;
+            await edit.SaveChangesAsync();
+        }
+
+        await ImportAsync();
+
+        await using var db = _database.NewContext();
+        var item = Item(db, "Seed list");
+        Assert.DoesNotContain(line, item.Notes, StringComparison.Ordinal);
+        Assert.Equal(new DateOnly(2031, 4, 1), item.Deadline);
+        var (again, _) = await ImportAsync();
+        Assert.Null(again);
     }
 }

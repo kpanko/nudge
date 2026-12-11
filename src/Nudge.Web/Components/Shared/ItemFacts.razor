@@ -8,6 +8,16 @@
             due @Plain.DayTime(due, Item.DueTime, Queries.Today())
         </span>
     }
+    @if (Item.Duration is { } minutes)
+    {
+        <span class="fact duration">@Words.Duration(minutes)</span>
+    }
+    @if (Item.Deadline is { } deadline)
+    {
+        <span class="@DeadlineClass(deadline)">
+            deadline @Plain.Day(deadline, Queries.Today())
+        </span>
+    }
     @if (ShowList && Item.State != Nudge.Core.ItemState.NextAction)
     {
         <span class="fact list">@Words.List(Item.State)</span>
@@ -74,5 +84,17 @@
             : due == today
                 ? "fact due-today"
                 : "fact";
+    }
+
+    /// <summary>A deadline gone by is shown as late, as a due date
+    /// is; the item may still be finished.</summary>
+    private string DeadlineClass(DateOnly deadline)
+    {
+        var today = Queries.Today();
+        return deadline < today && !Item.IsCompleted
+            ? "fact deadline overdue"
+            : deadline == today
+                ? "fact deadline due-today"
+                : "fact deadline";
     }
 }

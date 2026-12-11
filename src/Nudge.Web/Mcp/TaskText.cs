@@ -16,9 +16,9 @@ public static class TaskText
     public const string InboxId = "inbox";
 
     /// <summary>One item on one line. A list other than Next actions,
-    /// a deferral still to come, the mark that the item is not to be
-    /// moved by an agent's replan, and completion are added at the
-    /// end.</summary>
+    /// the duration and deadline, a deferral still to come, the mark
+    /// that the item is not to be moved by an agent's replan, and
+    /// completion are added at the end.</summary>
     public static string Line(
         Item item,
         DateOnly today)
@@ -42,6 +42,16 @@ public static class TaskText
         if (ListName(item.State) is { } list)
         {
             text += $" | list: {list}";
+        }
+
+        if (item.Duration is { } minutes)
+        {
+            text += $" | duration: {Components.Words.Duration(minutes)}";
+        }
+
+        if (item.Deadline is { } deadline)
+        {
+            text += $" | deadline: {Date(deadline)}";
         }
 
         if (item.DeferUntil is { } until && until > today)

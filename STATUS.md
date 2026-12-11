@@ -1,11 +1,24 @@
 # Status
 
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-11
 **Current milestone:** M6 MCP server and cutover (started
 2026-12-08); M4 awaits the owner's real imports; M3.5 awaits the
 owner's acceptance after daily use (M2 on hold)
 
 ## In Progress
+- Durations and deadlines (owner's decision, 2026-12-11, before the
+  real import): branch `claude/project-thread-npxr4g`, not yet a PR.
+  `Item.Duration` (minutes, 1 to 10080) and `Item.Deadline` (a day),
+  with a migration, REST, MCP (`duration`, `duration_unit`,
+  `deadline_date`), the item page and row facts, and the importer
+  bringing Todoist's duration and deadline onto them (and taking
+  the old "Deadline in Todoist" notes line out). Design: DECISIONS.md,
+  2026-12-11 "Durations and deadlines". A trial import of the
+  owner's account on a scratch database (kept outside the repo)
+  matched an earlier trial except the 2 durations and 2 deadlines
+  now on their fields; reruns changed nothing. Rerunning over a
+  database made by the old importer moved the two deadlines out of
+  the notes. Not deployed; the real import waits for it.
 - Repeat rule shown as Custom (owner's report, 2026-12-09): PR #58,
   branch `claude/repeat-rule-weekday`, no issue. A weekly rule on a
   weekday other than the due date's (or with no due date) matched no

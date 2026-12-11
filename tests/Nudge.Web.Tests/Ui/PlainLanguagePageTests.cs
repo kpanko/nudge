@@ -118,6 +118,26 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DurationAndDeadline_AreShownOnRowsAndTheItemPage()
+    {
+        var id = await _host.CreateItemAsync(
+            """
+            {"title":"File the report","list":"nextAction",
+             "duration":90,"deadline":"2026-11-12"}
+            """);
+
+        var list = await UiPage.OpenAsync(_host, "/next");
+        var item = await UiPage.OpenAsync(_host, $"/items/{id}");
+
+        Assert.Contains("1h 30m", list.Texts(".fact.duration"));
+        Assert.Contains(
+            "deadline Yesterday",
+            list.Texts(".fact.deadline.overdue"));
+        Assert.Equal("1h 30m", item.Section("duration")["duration"]);
+        Assert.Equal("2026-11-12", item.Section("deadline")["deadline"]);
+    }
+
+    [Fact]
     public async Task FormValues_StayIso()
     {
         var id = await RepeatingAsync("FREQ=WEEKLY;BYDAY=FR");

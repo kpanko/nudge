@@ -20,6 +20,11 @@ internal sealed class ItemConfiguration : IEntityTypeConfiguration<Item>
         "DueDate IS NOT NULL"
         + " OR (DueTime IS NULL AND RecurrenceRule IS NULL)";
 
+    // A duration is a whole number of minutes, up to a week.
+    private static readonly string DurationInRange =
+        "Duration IS NULL"
+        + $" OR Duration BETWEEN 1 AND {Item.MaxDurationMinutes}";
+
     public void Configure(EntityTypeBuilder<Item> builder)
     {
         // The checks repeat rules that Item already keeps, so that a
@@ -34,6 +39,9 @@ internal sealed class ItemConfiguration : IEntityTypeConfiguration<Item>
                 table.HasCheckConstraint(
                     "CK_Items_Due",
                     NoDueDateMeansNoTimeAndNoRule);
+                table.HasCheckConstraint(
+                    "CK_Items_Duration",
+                    DurationInRange);
             });
 
         // Ids are made by the entity, never by the database. Saying

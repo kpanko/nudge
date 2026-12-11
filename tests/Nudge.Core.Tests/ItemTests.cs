@@ -560,4 +560,45 @@ public class ItemTests
         Assert.Equal(November(2, 8), completion.CompletedAt);
         Assert.Equal(November(12, 8), item.CompletedAt);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(Item.MaxDurationMinutes + 1)]
+    public void Duration_OutsideOneMinuteToAWeek_IsRefused(int minutes)
+    {
+        var item = new Item("Paint the fence") { Duration = 30 };
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => item.Duration = minutes);
+        Assert.Equal(30, item.Duration);
+    }
+
+    [Fact]
+    public void DurationAndDeadline_SurviveRescheduleAndEachOccurrence()
+    {
+        var item = Repeating(
+            "FREQ=WEEKLY",
+            RecurrenceMode.FixedSchedule,
+            Day(2026, 11, 2));
+        item.Duration = Item.MaxDurationMinutes;
+        item.Deadline = Day(2026, 12, 24);
+
+        item.SetDue(Day(2026, 11, 4));
+        item.Complete(November(4, 9), NewYork);
+        item.Complete(November(11, 9), NewYork);
+
+        Assert.Equal(Day(2026, 11, 16), item.DueDate);
+        Assert.Equal(Item.MaxDurationMinutes, item.Duration);
+        Assert.Equal(Day(2026, 12, 24), item.Deadline);
+
+        item.StopRepeating();
+        item.Complete(November(12, 9), NewYork);
+        Assert.True(item.IsCompleted);
+        Assert.Equal(Day(2026, 12, 24), item.Deadline);
+        Assert.Equal(Item.MaxDurationMinutes, item.Duration);
+
+        item.Duration = null;
+        Assert.Null(item.Duration);
+    }
 }

@@ -3356,3 +3356,56 @@ next import, as the label no longer maps to it, unless their
 contexts were also changed in Nudge, where Nudge's contexts are kept
 whole; the owner can delete the context by hand either way. The
 history import is unchanged: it makes finished items only.
+
+---
+
+## 2026-12-11 Durations and deadlines
+
+**Context:** A trial import of the owner's Todoist account found
+tasks with a duration or a deadline, which the import could only
+leave out or write into the notes. The owner decided Nudge needs
+both as fields of their own before the real import.
+
+**Decision:**
+- `Item.Duration` is a whole number of minutes, 1 to 10080 (a week),
+  or null. Anything else is refused by the item, the API (400 on
+  `duration`) and a check constraint. It is not tied to the due time:
+  rescheduling or moving a repeating item on to its next occurrence
+  keeps it, as Todoist keeps a task's duration.
+- `Item.Deadline` is a day, or null, apart from the due date:
+  rescheduling, completing an occurrence (or `reschedule_tasks`) and
+  finishing the item never change it.
+- REST: `duration` and `deadline` in the item view, on create, and
+  in PATCH, where null clears them (as `deferUntil`).
+- MCP: task lines end with `| duration: 1h 30m` and
+  `| deadline: 2026-12-20` (after the list, before a deferral).
+  `add_task` and `update_task` take `duration` with `duration_unit`
+  (`minute`, the default, or `day`) and `deadline_date`, Todoist's
+  own names (planning-agent's tools have neither); in `update_task`,
+  `duration` 0 and `deadline_date` "none" clear them.
+- Web UI: the item page has a Deadline date field (the shared date
+  picker) and a Duration text field that takes minutes ("45") or
+  hours and minutes ("1h 30m", "1.5h", "90 min"); empty clears
+  either. Rows show the duration as "1h 30m" and the deadline as
+  "deadline Fri 20 Dec", red once it has passed (unless the item is
+  finished), as Todoist flags a late deadline.
+- Import: Todoist's duration in minutes is taken as is, in days as
+  days × 1440 minutes with a `note` line; one outside 1 minute to a
+  week is left out with a `note`. The deadline goes on the field
+  (one that is not a plain date still goes into the notes). Both are
+  fields of the three-way merge, and links made before them count
+  them as empty, so a value set by hand in Nudge is kept. A
+  "Deadline in Todoist: …" paragraph an earlier import put in the
+  notes goes: with the notes as imported, by the normal merge; where
+  the notes were edited here since, that one paragraph is taken out
+  and the rest kept.
+
+**Alternatives considered:** Duration as a TimeSpan or with a unit
+(Todoist keeps minutes or days): minutes alone are simpler and a
+week covers every real task. Deadline as an instant: Todoist's is a
+day. Keeping the notes line: it would not show on rows or sort.
+
+**Consequences:** Nothing sorts or filters by deadline yet (Todoist's
+deadline views are not copied); the Agenda and Today views are
+unchanged. The history import still makes finished items without
+either field.

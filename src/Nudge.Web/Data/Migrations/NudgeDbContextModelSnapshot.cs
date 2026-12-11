@@ -88,6 +88,9 @@ namespace Nudge.Web.Data.Migrations
                     b.Property<string>("CompletedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateOnly?>("Deadline")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateOnly?>("DeferUntil")
                         .HasColumnType("TEXT");
 
@@ -102,6 +105,9 @@ namespace Nudge.Web.Data.Migrations
 
                     b.Property<TimeOnly?>("DueTime")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("Duration")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Notes")
                         .IsRequired()
@@ -148,6 +154,8 @@ namespace Nudge.Web.Data.Migrations
                     b.ToTable("Items", null, t =>
                         {
                             t.HasCheckConstraint("CK_Items_Due", "DueDate IS NOT NULL OR (DueTime IS NULL AND RecurrenceRule IS NULL)");
+
+                            t.HasCheckConstraint("CK_Items_Duration", "Duration IS NULL OR Duration BETWEEN 1 AND 10080");
 
                             t.HasCheckConstraint("CK_Items_Recurrence", "(RecurrenceRule IS NULL) = (RecurrenceMode IS NULL) AND (RecurrenceRule IS NULL) = (RecurrenceAnchor IS NULL) AND (RecurrenceRule IS NULL) = (OccurrenceDate IS NULL)");
                         });
