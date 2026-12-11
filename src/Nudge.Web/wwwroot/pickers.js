@@ -32,8 +32,10 @@
     const placedBy = ['position-area', 'inset', 'margin', 'max-height'];
 
     // Open pickers being watched: what watches each one's size, and
-    // whether it has been pinned.
-    const placed = new Map();
+    // whether it has been pinned. Weak, so that a picker taken out of
+    // the page while open (Back closing the item dialog), which fires
+    // no closing toggle, is not kept.
+    const placed = new WeakMap();
 
     // Puts a picker under its anchor, the element around it, or above
     // it where there is no room below, by fixed position, as tall as
