@@ -86,7 +86,26 @@ public sealed class TodoistImport(
     NudgeDbContext db,
     TodoistImportOptions options)
 {
+    /// <summary>
+    /// The Todoist label (case ignored) that told planning-agent's
+    /// nightly replan to leave a task alone. It is not made a
+    /// context: a task that has it becomes an item with
+    /// <see cref="Item.DoNotAutoReschedule"/>, the field that does
+    /// the same job in Nudge.
+    /// </summary>
+    public const string NoRescheduleLabel = "no_reschedule";
+
     private const string Untitled = "(untitled)";
+
+    /// <summary>
+    /// What the import wrote, for fields added after a link was made:
+    /// the value every item had then, so that a later edit in Nudge
+    /// is still seen as one.
+    /// </summary>
+    private static readonly Dictionary<string, string> Defaults = new()
+    {
+        ["noreschedule"] = "false",
+    };
 
     private readonly List<TodoistReportLine> _report = [];
     private readonly Dictionary<(string Kind, string Id), TodoistLink>
@@ -393,7 +412,8 @@ public sealed class TodoistImport(
         // for a context of the old name.
         var listed = snapshot.Labels
             .Where(label => !label.IsDeleted
-                && !string.IsNullOrWhiteSpace(label.Name))
+                && !string.IsNullOrWhiteSpace(label.Name)
+                && !IsNoReschedule(label.Name))
             .Select(label => (label.Id, Name: label.Name.Trim()))
             .DistinctBy(label => label.Name.ToLowerInvariant())
             .OrderBy(label => _links.ContainsKey(
@@ -406,7 +426,8 @@ public sealed class TodoistImport(
         var onTasksOnly = snapshot.Items
             .Where(task => !task.Checked && !task.IsDeleted)
             .SelectMany(task => task.Labels)
-            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Where(name => !string.IsNullOrWhiteSpace(name)
+                && !IsNoReschedule(name))
             .Select(name => name.Trim())
             .Where(name => !listedNames.Contains(name.ToLowerInvariant()))
             .DistinctBy(name => name.ToLowerInvariant())
@@ -416,7 +437,23 @@ public sealed class TodoistImport(
         {
             ImportLabel(id, name);
         }
+
+        if (snapshot.Labels.FirstOrDefault(
+                label => !label.IsDeleted && IsNoReschedule(label.Name))
+            is { } noReschedule)
+        {
+            Say("note", TodoistKinds.Label, noReschedule.Id,
+                noReschedule.Name.Trim(),
+                "not a context; its tasks are marked do not"
+                + " auto-reschedule");
+        }
     }
+
+    private static bool IsNoReschedule(string name) =>
+        string.Equals(
+            name.Trim(),
+            NoRescheduleLabel,
+            StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The link id for a label name seen only on tasks: that of a
@@ -765,6 +802,7 @@ public sealed class TodoistImport(
             ["priority"] = Priority(task.Priority).ToString(),
             ["project"] = Id(project?.Id),
             ["contexts"] = Ids(contexts),
+            ["noreschedule"] = Flag(task.Labels.Any(IsNoReschedule)),
             ["repeat"] = repeat,
             ["due"] = due,
             ["reminders"] = string.Join(
@@ -879,6 +917,11 @@ public sealed class TodoistImport(
             {
                 item.AddContext(_contexts[id]);
             }
+        }
+
+        if (apply.Contains("noreschedule"))
+        {
+            item.DoNotAutoReschedule = fields["noreschedule"] == Flag(true);
         }
 
         var (dueDate, dueTime) = (item.DueDate, item.DueTime);
@@ -1106,7 +1149,7 @@ public sealed class TodoistImport(
 
             var last = Read(link);
             var edited = Fields(item)
-                .Where(f => last.TryGetValue(f.Key, out var v) && v != f.Value)
+                .Where(f => LastWrote(last, f.Key, out var v) && v != f.Value)
                 .Select(f => f.Key)
                 .ToList();
             if (!asked.TryGetValue(link.TodoistId, out var askedFor)
@@ -1178,7 +1221,7 @@ public sealed class TodoistImport(
         foreach (var (field, value) in incoming)
         {
             var now = current.GetValueOrDefault(field, "");
-            if (!last.TryGetValue(field, out var before))
+            if (!LastWrote(last, field, out var before))
             {
                 // Not imported before: bring it in.
                 before = now;
@@ -1260,6 +1303,7 @@ public sealed class TodoistImport(
             ["project"] = Id(item.Project?.Id),
             ["contexts"] = Ids(
                 item.Contexts.Where(c => !c.IsDeleted).Select(c => c.Id)),
+            ["noreschedule"] = Flag(item.DoNotAutoReschedule),
             ["repeat"] = item.Recurrence is { } r
                 ? Repeat(r.Rule, r.Mode)
                 : "",
@@ -1276,6 +1320,26 @@ public sealed class TodoistImport(
     }
 
     private static string Id(Guid? id) => id?.ToString("D") ?? "";
+
+    private static string Flag(bool value) => value ? "true" : "false";
+
+    /// <summary>What the import last wrote to a field, if it is
+    /// known.</summary>
+    private static bool LastWrote(
+        Dictionary<string, string> last,
+        string field,
+        out string value)
+    {
+        if (last.TryGetValue(field, out var written)
+            || Defaults.TryGetValue(field, out written))
+        {
+            value = written;
+            return true;
+        }
+
+        value = "";
+        return false;
+    }
 
     private static string Ids(IEnumerable<Guid> ids) =>
         string.Join(

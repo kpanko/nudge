@@ -3324,3 +3324,34 @@ the seconds field stays.
 directly; the typed box is in the popover. Todoist's duration, time
 zone and repeat words in the date box are not offered. bUnit is now a
 test dependency (AngleSharp moved to 1.10.1 with it).
+
+## 2026-12-11 Todoist's `no_reschedule` label becomes a flag (#56)
+
+**Context:** planning-agent's nightly replan leaves alone Todoist
+tasks labelled `no_reschedule`. Nudge has `doNotAutoReschedule` on
+items for the same job, but the state import turned every label into
+a context, so the flag would have arrived as a context the replan
+does not read.
+
+**Decision:**
+- A task with the label `no_reschedule` (case ignored, whether the
+  label is in the owner's list or only on the task) becomes an item
+  with `doNotAutoReschedule` set. The label is not made a context;
+  the report says so with a `note` line.
+- The flag is one more field of the three-way merge (`noreschedule`,
+  `true` or `false`): a label added or removed in Todoist sets or
+  clears it, unless the flag was changed in Nudge too, where Nudge's
+  value is kept.
+- Links written before this field existed count it as `false`, the
+  value every imported item had, so a flag set by hand in Nudge is
+  seen as an edit and kept rather than cleared by the next import.
+
+**Alternatives considered:** Keeping the context as well as setting
+the flag: two things to keep in step, and a context nobody uses to
+pick work.
+
+**Consequences:** A `no_reschedule` context made by an import run
+before this change stays (it is still linked), but items lose it on
+the next import, as the label no longer maps to it; the owner can
+delete it. The history import is unchanged: it makes finished items
+only.

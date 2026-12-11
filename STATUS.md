@@ -42,6 +42,9 @@ owner's acceptance after daily use (M2 on hold)
   server), #55 (switch planning-agent, a code change in
   kpanko/planning-agent), #56 (import Todoist's `no_reschedule`
   label as `doNotAutoReschedule`, before the owner's real import).
+  - #56: PR open (2026-12-11). The state import sets
+    `doNotAutoReschedule` from the label and no longer makes it a
+    context (DECISIONS.md, 2026-12-11).
   - #54: PR #57 merged on 2026-12-09 with a merge commit (92ff60e);
     #54 closed, its M6 task ticked. Deployed: `/healthz` answered
     0.1.192, commit 92ff60e (no migration); the deployed `/mcp`
