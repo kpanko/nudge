@@ -1138,6 +1138,33 @@ public sealed class TodoistImportTests : IDisposable
     }
 
     [Fact]
+    public async Task ImportingAgain_ADescriptionLikeTheOldLine_IsKept()
+    {
+        // Todoist's own description, on a link made since Nudge has
+        // deadlines: not the line older imports wrote.
+        const string line = "Deadline in Todoist: 2031-04-01";
+        ChangeTask("1004", t => t with { Description = line });
+        await ImportAsync();
+        await using (var edit = _database.NewContext())
+        {
+            var seeds = Item(edit, "Seed list");
+            seeds.Notes += "\n\nMy own note";
+            await edit.SaveChangesAsync();
+        }
+
+        ChangeTask("1004", t => t with { Description = "Bring permit" });
+        await ImportAsync();
+
+        await using var db = _database.NewContext();
+        var item = Item(db, "Seed list");
+        Assert.Contains(line, item.Notes, StringComparison.Ordinal);
+        Assert.EndsWith(
+            "\n\nMy own note",
+            item.Notes,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ADeadlineThatCannotBeRead_StaysInTheNotes()
     {
         ChangeTask(

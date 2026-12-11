@@ -659,7 +659,11 @@ public sealed class TodoistImport(
                 apply.ExceptWith(failed);
                 Revert(link, last, failed);
                 if (!apply.Contains("notes")
-                    && DropOldDeadline(linked, link, wanted.Fields["notes"]))
+                    && DropOldDeadline(
+                        linked,
+                        link,
+                        last,
+                        wanted.Fields["notes"]))
                 {
                     apply.Add("notes");
                 }
@@ -686,8 +690,12 @@ public sealed class TodoistImport(
     /// Takes out of an item's notes the deadline line an import made
     /// before Nudge had deadlines, where the notes were edited here
     /// since, so that the import did not replace them. Only that
-    /// paragraph goes, only as the import wrote it, and not while the
-    /// import still writes it (a deadline it cannot read). It goes
+    /// paragraph goes, only as the import wrote it, only on a link
+    /// made before Nudge had deadlines (<paramref name="before"/>, the
+    /// link's record before this import, has no deadline: a later
+    /// link's notes are Todoist's own description, which may begin
+    /// the same way), and not while the import still writes it (a
+    /// deadline it cannot read). It goes
     /// from the link's record of the notes too, so that the next
     /// import does not see Todoist's notes as changed.
     /// </summary>
@@ -695,8 +703,14 @@ public sealed class TodoistImport(
     private static bool DropOldDeadline(
         Item item,
         TodoistLink link,
+        Dictionary<string, string> before,
         string wantedNotes)
     {
+        if (before.ContainsKey("deadline"))
+        {
+            return false;
+        }
+
         var last = Read(link);
         if (!last.TryGetValue("notes", out var written))
         {

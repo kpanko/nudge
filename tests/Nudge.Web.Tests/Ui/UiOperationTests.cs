@@ -312,11 +312,30 @@ public sealed class UiOperationTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData("4.1h")]
+    [InlineData("4.1 hours")]
+    [InlineData("4h 6m")]
+    public async Task Duration_InDecimalHours_IsExact(string typed)
+    {
+        // 60 * 4.1 is 245.99999999999997 in binary floating point.
+        var id = await InboxItemAsync();
+
+        var after = await WriteAndUndoAsync(
+            id,
+            "duration",
+            "Set the duration of 'Call the plumber' to 4h 6m",
+            ("duration", typed));
+
+        Assert.Equal(246, after["duration"]!.GetValue<int>());
+    }
+
+    [Theory]
     [InlineData("soon")]
     [InlineData("0")]
     [InlineData("10081")]
     [InlineData("8 days")]
     [InlineData("1.25m")]
+    [InlineData("0.01h")]
     [InlineData("\uFF14\uFF15")]
     public async Task Refusal_ForABadDuration_ChangesNothing(string typed)
     {

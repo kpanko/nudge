@@ -165,10 +165,10 @@ public static partial class Words
             return false;
         }
 
-        double total;
+        decimal total;
         if (match.Groups["plain"].Success)
         {
-            total = double.Parse(
+            total = decimal.Parse(
                 match.Groups["plain"].Value,
                 CultureInfo.InvariantCulture);
         }
@@ -177,14 +177,14 @@ public static partial class Words
             total = 0;
             if (match.Groups["hours"].Success)
             {
-                total += 60 * double.Parse(
+                total += 60 * decimal.Parse(
                     match.Groups["hours"].Value,
                     CultureInfo.InvariantCulture);
             }
 
             if (match.Groups["minutes"].Success)
             {
-                total += double.Parse(
+                total += decimal.Parse(
                     match.Groups["minutes"].Value,
                     CultureInfo.InvariantCulture);
             }
