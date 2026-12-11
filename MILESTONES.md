@@ -212,5 +212,5 @@ export for history" and "Todoist importer design".)
 - [ ] Switch planning-agent configuration (#55): a code change in
       planning-agent, which calls Todoist in process today, not
       through MCP
-- [ ] Import Todoist's `no_reschedule` label as
+- [x] Import Todoist's `no_reschedule` label as
       `doNotAutoReschedule` (#56), before the final import

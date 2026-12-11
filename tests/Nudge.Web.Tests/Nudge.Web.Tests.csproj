@@ -18,6 +18,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Pinned above what the test packages bring, which NuGet's
+         audit fails as vulnerable: Microsoft.Extensions.Validation
+         10.0.13 (GHSA-rqwp-67g9-2w53, fixed in 10.0.16). -->
+    <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 

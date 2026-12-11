@@ -855,4 +855,143 @@ public sealed class TodoistImportTests : IDisposable
             l => l.Kind == "kept" && l.TodoistId == "1002"
                 && l.Detail.Contains("due"));
     }
+
+    private void AddNoRescheduleLabel()
+    {
+        _todoist.Snapshot = _todoist.Snapshot with
+        {
+            Labels =
+            [
+                .. _todoist.Snapshot.Labels,
+                new TodoistLabel { Id = "602", Name = "no_reschedule" },
+            ],
+        };
+    }
+
+    [Fact]
+    public async Task Import_TheNoRescheduleLabelMarksTheItem_NotAContext()
+    {
+        AddNoRescheduleLabel();
+        ChangeTask(
+            "1002",
+            t => t with { Labels = ["errands", "No_Reschedule"] });
+
+        var (_, report) = await ImportAsync();
+
+        await using var db = _database.NewContext();
+        var plumber = Item(db, "Call plumber");
+        Assert.True(plumber.DoNotAutoReschedule);
+        Assert.Equal("errands", Assert.Single(plumber.Contexts).Name);
+        Assert.False(Item(db, "Buy stamps").DoNotAutoReschedule);
+        Assert.Equal(
+            ["Phone", "errands"],
+            db.Contexts.Select(c => c.Name).AsEnumerable()
+                .Order(StringComparer.Ordinal).ToArray());
+        Assert.Single(
+            report,
+            l => l.Kind == "note" && l.What == TodoistKinds.Label);
+        Assert.Contains(
+            report,
+            l => l.Kind == "note" && l.TodoistId == "602");
+
+        var (again, _) = await ImportAsync();
+        Assert.Null(again);
+    }
+
+    [Fact]
+    public async Task Import_TheNoRescheduleLabelOnATaskOnlyIsNotAContext()
+    {
+        // A label shared by someone else is on the task but not in
+        // the owner's list.
+        ChangeTask(
+            "1000",
+            t => t with { Labels = ["phone", "no_reschedule"] });
+
+        var (_, report) = await ImportAsync();
+
+        Assert.Single(
+            report,
+            l => l.Kind == "note" && l.What == TodoistKinds.Label
+                && l.Name == "no_reschedule");
+        await using var db = _database.NewContext();
+        Assert.True(Item(db, "Buy stamps").DoNotAutoReschedule);
+        Assert.DoesNotContain(
+            db.Contexts.AsEnumerable(),
+            c => c.Name.Equals(
+                "no_reschedule",
+                StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ImportingAgain_FollowsNoReschedule_KeepsAFlagSetHere()
+    {
+        await ImportAsync();
+        await using (var edit = _database.NewContext())
+        {
+            Item(edit, "Buy stamps").DoNotAutoReschedule = true;
+            await edit.SaveChangesAsync();
+        }
+
+        AddNoRescheduleLabel();
+        ChangeTask(
+            "1002",
+            t => t with { Labels = ["errands", "no_reschedule"] });
+        var (change, _) = await ImportAsync();
+
+        Assert.NotNull(change);
+        await using (var db = _database.NewContext())
+        {
+            Assert.True(Item(db, "Call plumber").DoNotAutoReschedule);
+            Assert.True(Item(db, "Buy stamps").DoNotAutoReschedule);
+        }
+
+        ChangeTask("1002", t => t with { Labels = ["errands"] });
+        await ImportAsync();
+
+        await using (var db = _database.NewContext())
+        {
+            Assert.False(Item(db, "Call plumber").DoNotAutoReschedule);
+            Assert.True(Item(db, "Buy stamps").DoNotAutoReschedule);
+        }
+    }
+
+    [Fact]
+    public async Task ImportingAgain_OverLinksWithoutTheFlag_KeepsOneSetHere()
+    {
+        await ImportAsync();
+        await using (var edit = _database.NewContext())
+        {
+            // Links written before the import knew the flag.
+            foreach (var link in edit.TodoistLinks)
+            {
+                link.Imported = link.Imported.Replace(
+                    "\"noreschedule\":\"false\",",
+                    "",
+                    StringComparison.Ordinal);
+            }
+
+            Item(edit, "Buy stamps").DoNotAutoReschedule = true;
+            await edit.SaveChangesAsync();
+        }
+
+        AddNoRescheduleLabel();
+        ChangeTask(
+            "1002",
+            t => t with { Labels = ["errands", "no_reschedule"] });
+        var (_, report) = await ImportAsync();
+
+        Assert.Single(
+            report,
+            l => l.Kind == "note" && l.What == TodoistKinds.Label
+                && l.Name == "no_reschedule");
+        await using var db = _database.NewContext();
+        Assert.True(Item(db, "Buy stamps").DoNotAutoReschedule);
+        Assert.True(Item(db, "Call plumber").DoNotAutoReschedule);
+        Assert.DoesNotContain(
+            db.TodoistLinks.AsEnumerable(),
+            l => l.Kind == TodoistKinds.Item
+                && !l.Imported.Contains(
+                    "noreschedule",
+                    StringComparison.Ordinal));
+    }
 }
