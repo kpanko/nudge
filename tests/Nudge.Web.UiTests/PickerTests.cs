@@ -12,8 +12,10 @@ namespace Nudge.Web.UiTests;
 /// a day picked in the calendar, by mouse or by keyboard, a time
 /// picked from the list or typed, Escape leaving things as they were,
 /// no browser date or time fields left, and the picker as a sheet
-/// along the bottom on a phone. The pickers' parts are tested on their
-/// own in Nudge.Web.Tests (PickerTests, DateTextTests).
+/// along the bottom on a phone, and under its button in the item
+/// dialog over a scrolled list, in Chromium and in WebKit (Safari's
+/// engine), where it once opened off the top of the screen. The
+/// pickers' parts are tested on their own in Nudge.Web.Tests (PickerTests, DateTextTests).
 /// </summary>
 public sealed class PickerTests
 {
@@ -263,6 +265,67 @@ public sealed class PickerTests
         saved = await SavedAsync(host, item.Id, i => i.DueTime is null);
         Assert.Null(saved.DueTime);
         await Expect(button).ToHaveTextAsync("Time");
+    }
+
+    [PlaywrightTheory]
+    [InlineData("chromium")]
+    [InlineData("webkit")]
+    public async Task InTheItemDialog_OverAScrolledList_ThePickerIsUnderItsButton(
+        string engine)
+    {
+        await using var host = await BrowserHost.StartAsync();
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider
+                .GetRequiredService<NudgeDbContext>();
+            db.Source = "seed";
+            db.Description = "Invented data for the picker test";
+            db.Items.AddRange(Enumerable.Range(1, 40)
+                .Select(n => new Item($"Invented errand {n}")));
+            await db.SaveChangesAsync();
+        }
+
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright[engine].LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var context = await browser.NewContextAsync(
+            new BrowserNewContextOptions
+            {
+                BaseURL = host.BaseAddress,
+                IgnoreHTTPSErrors = true,
+                ViewportSize = new ViewportSize { Width = 1280, Height = 900 },
+            });
+        await using var _ = context;
+        var page = await context.NewPageAsync();
+        await InboxDisclosureTests.OpenInboxAsync(page);
+        var links = page.Locator("main li.item > a");
+        await Expect(links).ToHaveCountAsync(40);
+
+        // The list scrolled well down, then an item opened over it.
+        await links.Last.ScrollIntoViewIfNeededAsync();
+        var scrolled = await page.EvaluateAsync<double>("() => window.scrollY");
+        Assert.True(scrolled > 300, $"scrolled only {scrolled}px");
+        await links.Last.ClickAsync();
+        var dialog = page.Locator("dialog.item-dialog[open]");
+        await Expect(dialog.Locator("[data-live]")).ToHaveCountAsync(1);
+
+        var picker = dialog.Locator(".picker:has([name='date'])");
+        var button = picker.Locator(".picker-button");
+        var popover = picker.Locator("[popover]");
+        await button.ClickAsync();
+        await Expect(popover).ToBeVisibleAsync();
+
+        var under = (await button.BoundingBoxAsync())!;
+        var box = (await popover.BoundingBoxAsync())!;
+        var where = $"{engine}: button {under.Y}..{under.Y + under.Height},"
+            + $" picker {box.Y}..{box.Y + box.Height}, scrolled {scrolled}";
+        Assert.True(box.Y >= 0 && box.Y + box.Height <= 900, where);
+        // Under its button, or above it where there is no room below.
+        Assert.True(
+            Math.Abs(box.Y - (under.Y + under.Height)) <= 16
+                || Math.Abs(box.Y + box.Height - under.Y) <= 16,
+            where);
+        Assert.True(box.X >= 0 && box.X + box.Width <= 1280, where);
     }
 
     [PlaywrightFact]
