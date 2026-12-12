@@ -29,7 +29,12 @@ public abstract class InPlaceView : ComponentBase
     /// <summary>How long the buttons wait after a write.</summary>
     public const int HoldMilliseconds = 1000;
 
-    private long _heldUntil;
+    /// <summary>How many holds are still running. Counted, rather
+    /// than compared with the time: the delay and the clock can
+    /// disagree by some milliseconds (on Windows), and a hold found
+    /// not quite over when its delay ends would leave the buttons
+    /// disabled, as nothing draws them again.</summary>
+    private int _holds;
 
     /// <summary>Done when no write of the list's own is running.
     /// </summary>
@@ -76,7 +81,7 @@ public abstract class InPlaceView : ComponentBase
     /// <summary>Whether the buttons work: as <see cref="Live"/>, and
     /// not just after a write.</summary>
     protected bool Ready =>
-        Live && Environment.TickCount64 >= _heldUntil;
+        Live && _holds == 0;
 
     protected override async Task OnInitializedAsync()
     {
@@ -161,7 +166,7 @@ public abstract class InPlaceView : ComponentBase
         {
             // From when the list is drawn again, refused or not, since
             // it may have moved either way.
-            _heldUntil = Environment.TickCount64 + HoldMilliseconds;
+            _holds++;
             _ = ReleaseAsync();
             Busy = false;
             _idle.TrySetResult();
@@ -214,14 +219,19 @@ public abstract class InPlaceView : ComponentBase
         StateHasChanged();
     }
 
-    /// <summary>Draws the buttons again once the hold is over, unless
-    /// the page has gone meanwhile.</summary>
+    /// <summary>Ends a hold when its time is up and draws the buttons
+    /// again, unless the page has gone meanwhile.</summary>
     private async Task ReleaseAsync()
     {
         await Task.Delay(HoldMilliseconds);
         try
         {
-            await InvokeAsync(StateHasChanged);
+            await InvokeAsync(
+                () =>
+                {
+                    _holds--;
+                    StateHasChanged();
+                });
         }
         catch (ObjectDisposedException)
         {
