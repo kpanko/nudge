@@ -346,11 +346,12 @@ public sealed class ItemDialogTests
         // CI uploads, to show why.
         await context.Tracing.StartAsync(
             new TracingStartOptions { Screenshots = true, Snapshots = true });
-        var console = new List<string>();
+        // Filled from Playwright's own thread, as the test runs.
+        var console = new System.Collections.Concurrent.ConcurrentQueue<string>();
         page.Console += (_, message) =>
-            console.Add($"{DateTimeOffset.UtcNow:O} {message.Type}: {message.Text}");
+            console.Enqueue($"{DateTimeOffset.UtcNow:O} {message.Type}: {message.Text}");
         page.PageError += (_, error) =>
-            console.Add($"{DateTimeOffset.UtcNow:O} pageerror: {error}");
+            console.Enqueue($"{DateTimeOffset.UtcNow:O} pageerror: {error}");
         try
         {
             var order = await OpenInboxAsync(page);
@@ -376,7 +377,7 @@ public sealed class ItemDialogTests
             Directory.CreateDirectory(artifacts);
             File.WriteAllLines(
                 Path.Combine(artifacts, "modified-click-console.txt"),
-                console);
+                console.ToArray());
             File.WriteAllLines(
                 Path.Combine(artifacts, "modified-click-server-log.txt"),
                 host.Log.Lines);
