@@ -3470,6 +3470,57 @@ Firefox and phones: it is not always on.
 **Consequences:** A PR's CI result is the cross-browser verdict; a
 failure names the phone or engine in its message.
 
+## 2026-12-12 Recurrence test cases are a shared data file
+
+**Context:** The Android app (M5) applies changes offline, repeating
+items included, so it needs a Kotlin recurrence engine that agrees
+with the C# one day for day (VISION.md, "Offline and sync").
+
+**Decision:** `testdata/recurrence-cases.json` holds the cases both
+engines must pass: rules that parse (with their canonical text),
+rules that are refused, `NextAfter` / `NextOnOrAfter` cases, and
+`NextAfterCompletion` cases in both modes. Dates are ISO days;
+`null` means the series has ended. `SharedRecurrenceCasesTests` in
+`Nudge.Core.Tests` runs it; the Kotlin tests will read the same
+file. The existing C# recurrence tests stay as they are, the named
+M1 regression test included.
+
+**Alternatives considered:** Generating the expected values from
+the C# engine at build time: the file would then only say what C#
+does, not what is right, and a C# bug would pass to Kotlin. A
+separate copy per language: the two would drift.
+
+**Consequences:** A recurrence behaviour change starts with a case
+in the file, and both engines must follow. Item-level behaviour
+(moving a due date, the repeat rule kept on a new date) is not in
+the file yet; it may be added when the Kotlin item model exists.
+
+## 2026-12-12 The Android app ships reminders first
+
+**Context:** The Todoist import (M4) and the planning-agent switch
+(M6) are done, so phone reminders are the last thing that keeps the
+owner on Todoist. M5 as written builds sync, offline edits, quick
+add, the Kotlin recurrence engine and alarms before the app is
+usable.
+
+**Decision:** The owner chose a reminders-first release: the app
+reads everything from the server, shows the lists, schedules every
+reminder as a local exact alarm, and offers Complete and Snooze from
+the notification. Completions made offline are queued and replayed
+with idempotency keys; the server's answer wins. The app signs in
+with a Nudge API token. Offline editing, quick add, the Kotlin
+recurrence engine, the delivery log, push and the health page come
+after (MILESTONES.md M5).
+
+**Alternatives considered:** The full M5 at once: the owner keeps
+paying for Todoist months longer. Pausing Android for web work: the
+web UI cannot alert with no page open.
+
+**Consequences:** Until the Kotlin engine exists, completing a
+repeating item offline shows it done on the phone and the next
+occurrence arrives at the next sync. All M5 acceptance criteria
+still stand for the milestone as a whole.
+
 ## 2026-12-12 The Android app keeps its copy in one JSON file
 
 **Context:** M5 planned a local database on the phone. The first

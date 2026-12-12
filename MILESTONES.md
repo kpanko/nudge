@@ -43,7 +43,7 @@ deployed and tested. Status values: planned | in-progress | done
 
 ---
 
-## M2: Alarm spike — `in-progress`
+## M2: Alarm spike — `done`
 **Goal:** Prove a Kotlin app can deliver reliable exact alarms on
 the owner's phone before building the real app.
 
@@ -55,9 +55,16 @@ the owner's phone before building the real app.
 - [x] Decision recorded: MAUI or Kotlin for the Android app
       (Kotlin, 2026-11-15)
 
+**Outcome (2026-12-12):** the owner sideloaded the spike and
+reported that it works on the phone. The owner chose to skip the
+long Doze, airplane-mode and reboot checks as more effort than they
+are worth; those criteria stay unticked and are left to the M5
+one-week soak.
+
 **Tasks:**
 - [x] Bare Kotlin Android app with `setAlarmClock` and boot receiver
-- [ ] Sideload and run the checklist on the phone
+      (PR #8)
+- [x] Sideload and try it on the phone (owner, 2026-12-12)
 
 ---
 
@@ -171,7 +178,7 @@ export for history" and "Todoist importer design".)
 
 ---
 
-## M5: Android app — `planned`
+## M5: Android app — `in-progress`
 **Goal:** Reminders that cannot be lost.
 
 **Acceptance criteria:**
@@ -185,15 +192,31 @@ export for history" and "Todoist importer design".)
       permissions
 - [ ] One-week soak on the phone with no missed reminder
 
-**Tasks:**
+**First release: reminders (owner's choice, 2026-12-12).** Enough
+for the phone to take over reminders from Todoist, before offline
+editing: it reads everything from the server, shows the lists, fires
+every reminder as a local exact alarm, and offers Complete and
+Snooze on the notification. A Complete made with no signal is queued
+and sent with an idempotency key when the signal returns.
+
+**Tasks, first release:**
 - [ ] Server: an endpoint for what changed since the last sync
-- [ ] Recurrence test cases as a data file, run by the C# engine
-- [ ] Kotlin and Compose app with a local database
-- [ ] Recurrence engine in Kotlin, passing the same test cases
-- [ ] Offline change queue and background sync
+- [x] Recurrence test cases as a data file, run by the C# engine
+- [ ] Kotlin and Compose app with a local database, signed in with
+      a Nudge API token
+- [ ] Read-only lists from the synced copy, background sync
 - [ ] Local alarm scheduling, boot receiver, notification actions
+      (Complete, Snooze), swipe re-notify
+- [ ] Queued Complete, replayed with idempotency keys
+- [ ] APK built by GitHub Actions, signed with one key so updates
+      install over each other
+
+**Tasks, after the first release:**
+- [ ] Recurrence engine in Kotlin, passing the same test cases
+- [ ] Quick add, schedule and other edits offline, in a change queue
+- [ ] Delivery log and the server's Missed reminders from it
 - [ ] Push for re-sync and backup delivery
-- [ ] APK built by GitHub Actions
+- [ ] Health page
 
 ---
 
