@@ -235,6 +235,10 @@ public sealed class TodayTests
             await page.Keyboard.PressAsync("Enter");
             await Expect(menu).ToBeVisibleAsync();
             await Expect(choice).ToBeEnabledAsync();
+            // The typed box takes the focus as the menu opens (see
+            // pickers.js), on the toggle event that comes after; a Tab
+            // pressed before it would start from the button instead.
+            await Expect(menu.Locator(".picker-typed")).ToBeFocusedAsync();
             for (var i = 0; i < tabs; i++)
             {
                 await page.Keyboard.PressAsync("Tab");

@@ -187,6 +187,35 @@ public sealed class ItemDialogTests
         await Expect(Link(page, second)).ToHaveCountAsync(1);
     }
 
+    // Found in CI: Back at once after a click on another view, and the
+    // other page's dialog asked to be attached after that page had
+    // gone. The script threw, which ended the circuit, so the page
+    // Back brought never came live.
+    [PlaywrightFact]
+    public async Task AttachForADialogThatHasGone_IsIgnored()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var ids = await SeedAsync(host);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host);
+        await using var _ = context;
+        var order = await OpenInboxAsync(page);
+
+        // As Blazor sends it: an element reference no longer in the
+        // page arrives as null.
+        Assert.Null(await page.EvaluateAsync<string?>(
+            "() => nudgeItemDialog.attach(null, null, 'gone')"));
+
+        // The page's own dialog is still the one attached.
+        await Links(page).Nth(0).ClickAsync();
+        await ExpectShowingAsync(page, order[0], ids[order[0]]);
+        Assert.DoesNotContain(
+            host.Log.Lines,
+            line => line.Contains("Unhandled exception"));
+    }
+
     [PlaywrightFact]
     public async Task Arrows_StepThroughTheList_AndFollowAnItemThatLeaves()
     {
@@ -310,18 +339,64 @@ public sealed class ItemDialogTests
             new BrowserTypeLaunchOptions { Headless = true });
         var (context, page) = await OpenAsync(browser, host);
         await using var _ = context;
-        var order = await OpenInboxAsync(page);
 
-        var tab = await context.RunAndWaitForPageAsync(
-            () => Links(page).Nth(0).ClickAsync(
-                new LocatorClickOptions
-                {
-                    Modifiers = [KeyboardModifier.ControlOrMeta],
-                }));
+        // Now and then in CI the new tab never comes, and it has not
+        // been seen anywhere else: a failure keeps a trace, the
+        // console and the server's log in playwright-artifacts, which
+        // CI uploads, to show why.
+        await context.Tracing.StartAsync(
+            new TracingStartOptions { Screenshots = true, Snapshots = true });
+        var console = new List<string>();
+        page.Console += (_, message) =>
+            console.Add($"{DateTimeOffset.UtcNow:O} {message.Type}: {message.Text}");
+        page.PageError += (_, error) =>
+            console.Add($"{DateTimeOffset.UtcNow:O} pageerror: {error}");
+        try
+        {
+            var order = await OpenInboxAsync(page);
 
-        await Expect(tab).ToHaveURLAsync(new Regex($"/items/{ids[order[0]]}$"));
-        await Expect(Dialog(page)).ToHaveCountAsync(0);
-        await Expect(page).ToHaveURLAsync(new Regex("/inbox$"));
+            var tab = await context.RunAndWaitForPageAsync(
+                () => Links(page).Nth(0).ClickAsync(
+                    new LocatorClickOptions
+                    {
+                        Modifiers = [KeyboardModifier.ControlOrMeta],
+                    }));
+
+            await Expect(tab).ToHaveURLAsync(
+                new Regex($"/items/{ids[order[0]]}$"));
+            await Expect(Dialog(page)).ToHaveCountAsync(0);
+            await Expect(page).ToHaveURLAsync(new Regex("/inbox$"));
+            await context.Tracing.StopAsync();
+        }
+        catch
+        {
+            var artifacts = Path.Combine(
+                AppContext.BaseDirectory,
+                "playwright-artifacts");
+            Directory.CreateDirectory(artifacts);
+            File.WriteAllLines(
+                Path.Combine(artifacts, "modified-click-console.txt"),
+                console);
+            File.WriteAllLines(
+                Path.Combine(artifacts, "modified-click-server-log.txt"),
+                host.Log.Lines);
+            try
+            {
+                await context.Tracing.StopAsync(
+                    new TracingStopOptions
+                    {
+                        Path = Path.Combine(
+                            artifacts,
+                            "modified-click-trace.zip"),
+                    });
+            }
+            catch (PlaywrightException)
+            {
+                // The test's own failure is what matters.
+            }
+
+            throw;
+        }
     }
 
     [PlaywrightFact]
