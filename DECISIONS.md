@@ -3494,3 +3494,29 @@ separate copy per language: the two would drift.
 in the file, and both engines must follow. Item-level behaviour
 (moving a due date, the repeat rule kept on a new date) is not in
 the file yet; it may be added when the Kotlin item model exists.
+
+## 2026-12-12 The Android app ships reminders first
+
+**Context:** The Todoist import (M4) and the planning-agent switch
+(M6) are done, so phone reminders are the last thing that keeps the
+owner on Todoist. M5 as written builds sync, offline edits, quick
+add, the Kotlin recurrence engine and alarms before the app is
+usable.
+
+**Decision:** The owner chose a reminders-first release: the app
+reads everything from the server, shows the lists, schedules every
+reminder as a local exact alarm, and offers Complete and Snooze from
+the notification. Completions made offline are queued and replayed
+with idempotency keys; the server's answer wins. The app signs in
+with a Nudge API token. Offline editing, quick add, the Kotlin
+recurrence engine, the delivery log, push and the health page come
+after (MILESTONES.md M5).
+
+**Alternatives considered:** The full M5 at once: the owner keeps
+paying for Todoist months longer. Pausing Android for web work: the
+web UI cannot alert with no page open.
+
+**Consequences:** Until the Kotlin engine exists, completing a
+repeating item offline shows it done on the phone and the next
+occurrence arrives at the next sync. All M5 acceptance criteria
+still stand for the milestone as a whole.

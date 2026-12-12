@@ -192,15 +192,31 @@ export for history" and "Todoist importer design".)
       permissions
 - [ ] One-week soak on the phone with no missed reminder
 
-**Tasks:**
+**First release: reminders (owner's choice, 2026-12-12).** Enough
+for the phone to take over reminders from Todoist, before offline
+editing: it reads everything from the server, shows the lists, fires
+every reminder as a local exact alarm, and offers Complete and
+Snooze on the notification. A Complete made with no signal is queued
+and sent with an idempotency key when the signal returns.
+
+**Tasks, first release:**
 - [ ] Server: an endpoint for what changed since the last sync
 - [x] Recurrence test cases as a data file, run by the C# engine
-- [ ] Kotlin and Compose app with a local database
-- [ ] Recurrence engine in Kotlin, passing the same test cases
-- [ ] Offline change queue and background sync
+- [ ] Kotlin and Compose app with a local database, signed in with
+      a Nudge API token
+- [ ] Read-only lists from the synced copy, background sync
 - [ ] Local alarm scheduling, boot receiver, notification actions
+      (Complete, Snooze), swipe re-notify
+- [ ] Queued Complete, replayed with idempotency keys
+- [ ] APK built by GitHub Actions, signed with one key so updates
+      install over each other
+
+**Tasks, after the first release:**
+- [ ] Recurrence engine in Kotlin, passing the same test cases
+- [ ] Quick add, schedule and other edits offline, in a change queue
+- [ ] Delivery log and the server's Missed reminders from it
 - [ ] Push for re-sync and backup delivery
-- [ ] APK built by GitHub Actions
+- [ ] Health page
 
 ---
 
