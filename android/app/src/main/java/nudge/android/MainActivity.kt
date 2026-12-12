@@ -40,9 +40,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -222,17 +227,28 @@ private fun StatusLine(state: MainState) {
 }
 
 /**
- * Today in the owner's zone, kept current: it is read again each
- * minute and changes at midnight while the screen stays open.
+ * Today in the owner's zone, kept current: read again whenever the
+ * screen resumes and at each midnight in that zone while it shows.
  */
 @Composable
-private fun rememberToday(zone: ZoneId): State<LocalDate> =
-    produceState(LocalDate.now(zone), zone) {
-        while (true) {
-            value = LocalDate.now(zone)
-            delay(60_000)
+private fun rememberToday(zone: ZoneId): State<LocalDate> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(LocalDate.now(zone), zone, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                value = LocalDate.now(zone)
+                delay(untilTomorrow(zone))
+            }
         }
     }
+}
+
+/** Milliseconds to just after the next midnight in [zone]. */
+private fun untilTomorrow(zone: ZoneId): Long {
+    val now = ZonedDateTime.now(zone)
+    val next = now.toLocalDate().plusDays(1).atStartOfDay(zone)
+    return Duration.between(now, next).toMillis() + 1_000
+}
 
 private fun zoneOf(copy: LocalCopy): ZoneId =
     try {

@@ -5,7 +5,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** What the screen shows. */
@@ -26,8 +25,9 @@ class MainModel(app: Application) : AndroidViewModel(app) {
 
     init {
         // Background syncs change the copy too; show what they bring.
+        // The first value read again closes the gap since read() above.
         viewModelScope.launch {
-            Syncer.finished.drop(1).collect {
+            Syncer.finished.collect {
                 _state.value = read(syncing = _state.value.syncing)
             }
         }
