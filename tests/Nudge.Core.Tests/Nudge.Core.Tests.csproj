@@ -20,6 +20,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Shared with the Kotlin engine of the Android app. -->
+    <None Include="..\..\testdata\recurrence-cases.json"
+          Link="testdata\recurrence-cases.json"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Nudge.Core\Nudge.Core.csproj" />
   </ItemGroup>
 
