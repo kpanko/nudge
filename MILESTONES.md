@@ -200,7 +200,7 @@ Snooze on the notification. A Complete made with no signal is queued
 and sent with an idempotency key when the signal returns.
 
 **Tasks, first release:**
-- [ ] Server: an endpoint for what changed since the last sync
+- [x] Server: an endpoint for what changed since the last sync
 - [x] Recurrence test cases as a data file, run by the C# engine
 - [ ] Kotlin and Compose app with a local database, signed in with
       a Nudge API token

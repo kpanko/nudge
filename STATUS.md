@@ -15,8 +15,14 @@ owner's acceptance after daily use; M5 Android app started
   the spike APK in Actions (PR #68) was closed unmerged once the
   owner had already installed it. First M5 task done:
   `testdata/recurrence-cases.json`, run by
-  `SharedRecurrenceCasesTests` (DECISIONS.md, 2026-12-12). Next: the
-  sync endpoint, then the Kotlin and Compose app under `android/`.
+  `SharedRecurrenceCasesTests` (DECISIONS.md, 2026-12-12; PR #69,
+  merged). `GET /api/sync` merged in PR #70 (DECISIONS.md, "Sync
+  reads the change log"). Open: PR #73 (the app under `android/`:
+  sign in, sync, lists, APK workflow) and PR #75 (alarms with
+  Complete and Snooze, stacked on #73). Owner still to do: add the
+  signing-key secrets (see `android/README.md`), create a phone
+  token, install the APK. Alarm firing is unverified until it runs
+  on the owner's phone.
 - Durations and deadlines (owner's decision, 2026-12-11, before the
   real import): branch `claude/project-thread-npxr4g`, not yet a PR.
   `Item.Duration` (minutes, 1 to 10080) and `Item.Deadline` (a day),
