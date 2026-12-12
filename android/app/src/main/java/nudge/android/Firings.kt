@@ -1,0 +1,161 @@
+package nudge.android
+
+import java.io.File
+import java.io.IOException
+import java.time.Instant
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+
+/** Where one firing of a reminder stands on this phone. */
+@Serializable
+enum class FiringState {
+    /** An alarm is set for [Firing.alarmAtMs]. */
+    Pending,
+
+    /** The notification is up and has not been answered. */
+    Showing,
+
+    /** Completed, or too old to show: nothing more to do. */
+    Done,
+}
+
+/**
+ * One reminder firing at one instant. The same reminder at another
+ * instant (the next occurrence, a new due date) is another firing,
+ * so answering one never silences the next.
+ */
+@Serializable
+data class Firing(
+    val key: String,
+    val itemId: String,
+    val reminderId: String,
+    val fireAtMs: Long,
+    val state: FiringState,
+    /** When the alarm goes off: the fire time, or later if snoozed
+     * or swiped. */
+    val alarmAtMs: Long,
+    /** The alarm's and the notification's id. */
+    val code: Int,
+    /** The occurrence of a repeating item the notification showed,
+     * so Complete names that one even if the copy has moved on. */
+    val occurrence: String? = null,
+)
+
+@Serializable
+data class FiringBook(
+    val firings: List<Firing> = emptyList(),
+    val nextCode: Int = 1,
+)
+
+/** What [Firings.plan] decided. */
+data class FiringPlan(
+    val book: FiringBook,
+    /** Firings to forget: their alarm and notification go. */
+    val dropped: List<Firing>,
+)
+
+object Firings {
+    /** A firing that came due longer ago than this is not shown:
+     * the web app's Missed page lists it. As the web alerts do. */
+    const val SHOW_FOR_MS = 24L * 60 * 60 * 1000
+
+    fun keyOf(time: ReminderTime): String = "${time.reminderId}@${time.fireAt}"
+
+    /**
+     * The firings the copy calls for now. Ones already known keep
+     * their state unless they came due more than [SHOW_FOR_MS] ago,
+     * which makes them done; new ones are set for their time, or for
+     * now if they came due in the last day; older ones are done.
+     * Firings of items being completed on this phone are done, and
+     * stay so until the copy no longer has them, so a completion sent
+     * before a failed sync cannot fire again. Firings no longer in
+     * the copy are dropped.
+     */
+    fun plan(
+        copy: LocalCopy?,
+        book: FiringBook,
+        completing: Set<String>,
+        nowMs: Long,
+    ): FiringPlan {
+        val known = book.firings.associateBy { it.key }
+        var nextCode = book.nextCode
+        val kept = mutableListOf<Firing>()
+        for (time in copy?.reminderTimes.orEmpty()) {
+            val key = keyOf(time)
+            val old = known[key]
+            if (old != null) {
+                val over = time.itemId in completing
+                    || old.fireAtMs <= nowMs - SHOW_FOR_MS
+                kept += if (over) old.copy(state = FiringState.Done) else old
+                continue
+            }
+
+            val fireAt = Instant.parse(time.fireAt).toEpochMilli()
+            val state = if (
+                time.itemId !in completing && fireAt > nowMs - SHOW_FOR_MS
+            ) {
+                FiringState.Pending
+            } else {
+                FiringState.Done
+            }
+            kept += Firing(
+                key = key,
+                itemId = time.itemId,
+                reminderId = time.reminderId,
+                fireAtMs = fireAt,
+                state = state,
+                alarmAtMs = maxOf(fireAt, nowMs),
+                code = nextCode++,
+            )
+        }
+
+        val keptKeys = kept.map { it.key }.toSet()
+        return FiringPlan(
+            FiringBook(kept, nextCode),
+            book.firings.filter { it.key !in keptKeys },
+        )
+    }
+
+    /**
+     * The book with every firing of [itemId] done, not only the one
+     * answered: saved before the completion can be sent, so another
+     * firing of the item cannot go off if the queue empties before
+     * a sync brings the completed item.
+     */
+    fun completeItem(book: FiringBook, itemId: String): FiringBook =
+        book.copy(
+            firings = book.firings.map {
+                if (it.itemId == itemId) {
+                    it.copy(state = FiringState.Done)
+                } else {
+                    it
+                }
+            },
+        )
+}
+
+/** Keeps a [FiringBook] in one file, saved as [CopyStore] saves. */
+class FiringStore(private val file: File) {
+    fun load(): FiringBook {
+        if (!file.exists()) {
+            return FiringBook()
+        }
+
+        return try {
+            NudgeJson.decodeFromString(FiringBook.serializer(), file.readText())
+        } catch (e: SerializationException) {
+            FiringBook()
+        } catch (e: IllegalArgumentException) {
+            FiringBook()
+        }
+    }
+
+    fun save(book: FiringBook) {
+        val temp = File(file.parentFile, file.name + ".new")
+        temp.writeText(NudgeJson.encodeToString(FiringBook.serializer(), book))
+        if (!temp.renameTo(file)) {
+            temp.delete()
+            throw IOException("Could not replace ${file.name}")
+        }
+    }
+}

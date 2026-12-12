@@ -10,9 +10,12 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * One sync: asks the server for what changed since the copy's
- * cursor, or for everything, and saves the result. Syncs never
- * overlap, and a new server or token waits for a running sync.
+ * cursor, or for everything, saves the result and sets the alarms
+ * from it. Syncs never overlap, and a new server or token waits for
+ * a running sync.
  */
+data class SignIn(val serverUrl: String, val token: String)
+
 object Syncer {
     private val lock = Mutex()
     private val _finished = MutableStateFlow(0L)
@@ -30,6 +33,15 @@ object Syncer {
         } finally {
             _finished.value += 1
         }
+    }
+
+    /**
+     * The server and token, read together while no new ones are
+     * being saved, so work that uses both names one server.
+     */
+    suspend fun signIn(context: Context): SignIn = lock.withLock {
+        val settings = Settings(context)
+        SignIn(settings.serverUrl, settings.token)
     }
 
     /**
@@ -53,6 +65,7 @@ object Syncer {
         if (changed) {
             store(context).clear()
             settings.lastSyncAt = 0
+            Alarms.refresh(context)
         }
     }
 
@@ -71,6 +84,7 @@ object Syncer {
             store.save(copy?.apply(answer) ?: LocalCopy.of(answer))
             settings.lastSyncAt = System.currentTimeMillis()
             settings.lastError = ""
+            Alarms.refresh(context)
             true
         } catch (e: SyncFailure) {
             settings.lastError = e.message ?: "Sync failed."
