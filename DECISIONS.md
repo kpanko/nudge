@@ -3487,6 +3487,10 @@ name: an item from Items, ItemContexts, Completions and Reminders
 contexts from their tables. The cursor is read before the rows, so a
 change saved meanwhile may be sent twice but never missed. A cursor
 ahead of the server's (a restored database) gets a full answer.
+Every answer also carries the owner's time zone and, for the items
+it sends, `reminderTimes`: when each reminder fires, worked out by
+the server's own `Reminder.FireTime`, so the phone does not have to
+repeat the daylight-saving rules to schedule its alarms.
 
 **Alternatives considered:** An updated-at column on each table:
 needs a migration and every write to keep it, and clocks can go

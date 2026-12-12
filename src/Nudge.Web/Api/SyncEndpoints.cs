@@ -29,7 +29,9 @@ internal static class SyncEndpoints
                 + " or deleted) and is to be dropped; one that comes"
                 + " back, after an undo, is in the lists again. Ignore"
                 + " a context id on an item that the copy does not"
-                + " hold. A cursor ahead of the server's (the database"
+                + " hold. reminderTimes gives, for the items sent, when"
+                + " each reminder fires, worked out in the owner's time"
+                + " zone (timeZone) as the server does. A cursor ahead of the server's (the database"
                 + " was restored) gives a full answer. Something may"
                 + " be sent twice, never missed.")
             .Takes(
@@ -41,7 +43,8 @@ internal static class SyncEndpoints
 
     private static async Task<IResult> SyncAsync(
         HttpContext http,
-        NudgeDbContext db)
+        NudgeDbContext db,
+        OwnerTimeZone zone)
     {
         try
         {
@@ -56,7 +59,8 @@ internal static class SyncEndpoints
                 .MaxAsync(change => (long?)change.Id, aborted) ?? 0;
             if (after is not { } since || since > cursor)
             {
-                return TypedResults.Ok(await FullAsync(db, cursor, aborted));
+                return TypedResults.Ok(
+                    await FullAsync(db, zone, cursor, aborted));
             }
 
             var changes = await db.Changes
@@ -65,7 +69,7 @@ internal static class SyncEndpoints
                 .ToListAsync(aborted);
             var touched = await TouchedAsync(db, changes, aborted);
             return TypedResults.Ok(
-                await DeltaAsync(db, cursor, touched, aborted));
+                await DeltaAsync(db, zone, cursor, touched, aborted));
         }
         catch (ApiProblem problem)
         {
@@ -75,18 +79,23 @@ internal static class SyncEndpoints
 
     private static async Task<SyncView> FullAsync(
         NudgeDbContext db,
+        OwnerTimeZone zone,
         long cursor,
         CancellationToken aborted)
     {
-        var items = await db.Items.ToListAsync(aborted);
+        var items = Sorted(
+                (await db.Items.ToListAsync(aborted))
+                    .Where(item => !item.IsCompleted),
+                i => i.Id)
+            .ToList();
         var projects = await db.Projects.ToListAsync(aborted);
         var contexts = await db.Contexts.ToListAsync(aborted);
         return new SyncView(
             cursor,
             true,
-            Sorted(items.Where(item => !item.IsCompleted), i => i.Id)
-                .Select(ItemView.Of)
-                .ToList(),
+            zone.Zone.Id,
+            items.Select(ItemView.Of).ToList(),
+            ReminderTimes(items, zone),
             Sorted(projects, p => p.Id).Select(ProjectView.Of).ToList(),
             Sorted(contexts, c => c.Id).Select(ContextView.Of).ToList(),
             [],
@@ -96,14 +105,17 @@ internal static class SyncEndpoints
 
     private static async Task<SyncView> DeltaAsync(
         NudgeDbContext db,
+        OwnerTimeZone zone,
         long cursor,
         Touched touched,
         CancellationToken aborted)
     {
-        var items = (await db.Items
-                .Where(item => touched.Items.Contains(item.Id))
-                .ToListAsync(aborted))
-            .Where(item => !item.IsCompleted)
+        var items = Sorted(
+                (await db.Items
+                    .Where(item => touched.Items.Contains(item.Id))
+                    .ToListAsync(aborted))
+                .Where(item => !item.IsCompleted),
+                i => i.Id)
             .ToList();
         var projects = await db.Projects
             .Where(project => touched.Projects.Contains(project.Id))
@@ -114,7 +126,9 @@ internal static class SyncEndpoints
         return new SyncView(
             cursor,
             false,
-            Sorted(items, i => i.Id).Select(ItemView.Of).ToList(),
+            zone.Zone.Id,
+            items.Select(ItemView.Of).ToList(),
+            ReminderTimes(items, zone),
             Sorted(projects, p => p.Id).Select(ProjectView.Of).ToList(),
             Sorted(contexts, c => c.Id).Select(ContextView.Of).ToList(),
             Gone(touched.Items, items.Select(i => i.Id)),
@@ -180,6 +194,25 @@ internal static class SyncEndpoints
         return touched;
     }
 
+    private static List<ReminderTime> ReminderTimes(
+        IEnumerable<Item> items,
+        OwnerTimeZone zone)
+    {
+        var times = new List<ReminderTime>();
+        foreach (var item in items)
+        {
+            foreach (var reminder in Sorted(item.Reminders, r => r.Id))
+            {
+                if (reminder.FireTime(item, zone.Zone) is { } fireAt)
+                {
+                    times.Add(new ReminderTime(item.Id, reminder.Id, fireAt));
+                }
+            }
+        }
+
+        return times;
+    }
+
     private static JsonObject? Parse(string? json)
     {
         return json is null ? null : JsonNode.Parse(json) as JsonObject;
@@ -235,16 +268,29 @@ internal static class SyncEndpoints
 /// covers; send it as after next time.</param>
 /// <param name="Full">True if this is everything, to replace the
 /// copy; false if it is only what changed.</param>
+/// <param name="TimeZone">The owner's time zone, an IANA id such as
+/// Europe/London, in which due dates and times are meant.</param>
 /// <param name="Items">Open items: not finished and not deleted.
+/// </param>
+/// <param name="ReminderTimes">When each reminder of the items sent
+/// fires; a relative reminder of an item with no due date has none.
 /// </param>
 /// <param name="ItemsGone">Items that changed and are no longer
 /// open; always empty on a full answer.</param>
 public sealed record SyncView(
     long Cursor,
     bool Full,
+    string TimeZone,
     IReadOnlyList<ItemView> Items,
+    IReadOnlyList<ReminderTime> ReminderTimes,
     IReadOnlyList<ProjectView> Projects,
     IReadOnlyList<ContextView> Contexts,
     IReadOnlyList<Guid> ItemsGone,
     IReadOnlyList<Guid> ProjectsGone,
     IReadOnlyList<Guid> ContextsGone);
+
+/// <summary>When one reminder fires.</summary>
+public sealed record ReminderTime(
+    Guid ItemId,
+    Guid ReminderId,
+    DateTimeOffset FireAt);

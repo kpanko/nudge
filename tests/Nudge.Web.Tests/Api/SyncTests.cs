@@ -73,6 +73,43 @@ public sealed class SyncTests : IDisposable
     }
 
     [Fact]
+    public async Task ReminderTimes_AreWorkedOutInTheOwnersZone()
+    {
+        var weekly = await _api.CreateWeeklyAsync();
+        await ItemAsync("No reminders here");
+
+        var sync = await SyncAsync();
+
+        Assert.Equal(
+            NudgeWebFactory.TimeZone,
+            sync["timeZone"]!.GetValue<string>());
+        var times = sync["reminderTimes"]!.AsArray()
+            .Select(t => t!["fireAt"]!.GetValue<string>())
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        // 30 minutes before 14:30 in New York on 20 November (EST),
+        // and the fixed instant.
+        Assert.Equal(["2026-11-19T14:00:00Z", "2026-11-20T19:00:00Z"], times);
+        Assert.All(
+            sync["reminderTimes"]!.AsArray(),
+            t => Assert.Equal(
+                weekly["id"]!.GetValue<string>(),
+                t!["itemId"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task ReminderTimes_LeaveOutARelativeReminderWithNoDueDate()
+    {
+        await _api.CreateItemAsync(
+            """{"title":"Buy compost","reminders":[{"offsetMinutes":-30}]}""");
+
+        var sync = await SyncAsync();
+
+        Assert.Empty(sync["reminderTimes"]!.AsArray());
+    }
+
+    [Fact]
     public async Task Full_OnAnEmptyDatabase_HasCursorZero()
     {
         var sync = await SyncAsync();
