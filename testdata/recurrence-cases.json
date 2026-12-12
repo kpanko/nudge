@@ -1,0 +1,368 @@
+{
+  "about": [
+    "Recurrence test cases shared by the C# engine (Nudge.Core) and",
+    "the Kotlin engine of the Android app (milestone M5). Both must",
+    "pass every case. Dates are ISO days in the owner's time zone;",
+    "expected null means the series has ended. Rules are RRULE text.",
+    "parse: rule must parse; canonical is its ToString().",
+    "reject: rule must be refused (unsupported or malformed).",
+    "next: kind 'after' is NextAfter(anchor, date), the first",
+    "occurrence strictly after date; 'onOrAfter' is",
+    "NextOnOrAfter(anchor, date).",
+    "completion: Recurrence(rule, mode, anchor).NextAfterCompletion(",
+    "occurrence, completedOn); mode is 'fixed' or 'afterCompletion'.",
+    "Invented data only."
+  ],
+  "parse": [
+    { "rule": "FREQ=DAILY", "canonical": "FREQ=DAILY" },
+    {
+      "rule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=FR",
+      "canonical": "FREQ=WEEKLY;INTERVAL=2;BYDAY=FR"
+    },
+    {
+      "rule": "FREQ=WEEKLY;BYDAY=MO,WE,FR;WKST=SU",
+      "canonical": "FREQ=WEEKLY;BYDAY=MO,WE,FR;WKST=SU"
+    },
+    {
+      "rule": "FREQ=MONTHLY;BYMONTHDAY=-1",
+      "canonical": "FREQ=MONTHLY;BYMONTHDAY=-1"
+    },
+    {
+      "rule": "FREQ=MONTHLY;BYDAY=-1FR",
+      "canonical": "FREQ=MONTHLY;BYDAY=-1FR"
+    },
+    {
+      "rule": "FREQ=MONTHLY;INTERVAL=6",
+      "canonical": "FREQ=MONTHLY;INTERVAL=6"
+    },
+    {
+      "rule": "FREQ=YEARLY;BYMONTH=11;BYDAY=4TH",
+      "canonical": "FREQ=YEARLY;BYMONTH=11;BYDAY=4TH"
+    },
+    {
+      "rule": "FREQ=DAILY;UNTIL=20270131",
+      "canonical": "FREQ=DAILY;UNTIL=20270131"
+    },
+    {
+      "rule": "rrule:freq=weekly;byday=fr;until=20270131T235959Z",
+      "canonical": "FREQ=WEEKLY;BYDAY=FR;UNTIL=20270131"
+    }
+  ],
+  "reject": [
+    "",
+    "INTERVAL=2",
+    "FREQ=HOURLY",
+    "FREQ=DAILY;FREQ=WEEKLY",
+    "FREQ=DAILY;INTERVAL=0",
+    "FREQ=DAILY;COUNT=5",
+    "FREQ=MONTHLY;BYDAY=MO;BYSETPOS=-1",
+    "FREQ=WEEKLY;BYDAY=2FR",
+    "FREQ=WEEKLY;BYDAY=XX",
+    "FREQ=WEEKLY;BYMONTHDAY=15",
+    "FREQ=MONTHLY;BYMONTHDAY=0",
+    "FREQ=MONTHLY;BYMONTHDAY=32",
+    "FREQ=MONTHLY;BYDAY=6MO",
+    "FREQ=YEARLY;BYMONTH=13",
+    "FREQ=YEARLY;BYDAY=20MO",
+    "FREQ=YEARLY;BYMONTHDAY=15",
+    "FREQ=DAILY;UNTIL=tomorrow",
+    "FREQ=DAILY;UNTIL=20270231",
+    "FREQ=DAILY;UNTIL=20270131T996199Z",
+    "FREQ=DAILY;UNTIL=20270131X235959Z",
+    "FREQ=YEARLY;INTERVAL=401",
+    "FREQ=MONTHLY;INTERVAL=4801",
+    "FREQ"
+  ],
+  "next": [
+    {
+      "name": "monthly on the 31st falls on 28 February",
+      "rule": "FREQ=MONTHLY",
+      "anchor": "2027-01-31",
+      "kind": "after",
+      "date": "2027-01-31",
+      "expected": "2027-02-28"
+    },
+    {
+      "name": "monthly on the 31st returns to the 31st in March",
+      "rule": "FREQ=MONTHLY",
+      "anchor": "2027-01-31",
+      "kind": "after",
+      "date": "2027-02-28",
+      "expected": "2027-03-31"
+    },
+    {
+      "name": "monthly on the 31st falls on 30 April",
+      "rule": "FREQ=MONTHLY",
+      "anchor": "2027-01-31",
+      "kind": "after",
+      "date": "2027-03-31",
+      "expected": "2027-04-30"
+    },
+    {
+      "name": "yearly on leap day falls on 28 February",
+      "rule": "FREQ=YEARLY",
+      "anchor": "2028-02-29",
+      "kind": "after",
+      "date": "2028-02-29",
+      "expected": "2029-02-28"
+    },
+    {
+      "name": "yearly on leap day returns in the next leap year",
+      "rule": "FREQ=YEARLY",
+      "anchor": "2028-02-29",
+      "kind": "after",
+      "date": "2031-12-31",
+      "expected": "2032-02-29"
+    },
+    {
+      "name": "last Friday of the month",
+      "rule": "FREQ=MONTHLY;BYDAY=-1FR",
+      "anchor": "2026-11-01",
+      "kind": "onOrAfter",
+      "date": "2026-11-01",
+      "expected": "2026-11-27"
+    },
+    {
+      "name": "last Friday of the next month",
+      "rule": "FREQ=MONTHLY;BYDAY=-1FR",
+      "anchor": "2026-11-01",
+      "kind": "after",
+      "date": "2026-11-27",
+      "expected": "2026-12-25"
+    },
+    {
+      "name": "second Tuesday of the month",
+      "rule": "FREQ=MONTHLY;BYDAY=2TU",
+      "anchor": "2026-11-01",
+      "kind": "onOrAfter",
+      "date": "2026-11-01",
+      "expected": "2026-11-10"
+    },
+    {
+      "name": "last day of the month",
+      "rule": "FREQ=MONTHLY;BYMONTHDAY=-1",
+      "anchor": "2028-01-15",
+      "kind": "after",
+      "date": "2028-01-15",
+      "expected": "2028-01-31"
+    },
+    {
+      "name": "last day of February in a leap year",
+      "rule": "FREQ=MONTHLY;BYMONTHDAY=-1",
+      "anchor": "2028-01-15",
+      "kind": "after",
+      "date": "2028-01-31",
+      "expected": "2028-02-29"
+    },
+    {
+      "name": "fourth Thursday of November",
+      "rule": "FREQ=YEARLY;BYMONTH=11;BYDAY=4TH",
+      "anchor": "2026-01-01",
+      "kind": "onOrAfter",
+      "date": "2026-01-01",
+      "expected": "2026-11-26"
+    },
+    {
+      "name": "every other week, weeks start on Monday",
+      "rule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE",
+      "anchor": "2026-11-04",
+      "kind": "after",
+      "date": "2026-11-04",
+      "expected": "2026-11-16"
+    },
+    {
+      "name": "every other week, weeks start on Sunday",
+      "rule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,WE;WKST=SU",
+      "anchor": "2026-11-04",
+      "kind": "after",
+      "date": "2026-11-04",
+      "expected": "2026-11-15"
+    },
+    {
+      "name": "longest allowed yearly interval",
+      "rule": "FREQ=YEARLY;INTERVAL=400",
+      "anchor": "2026-01-01",
+      "kind": "after",
+      "date": "2026-01-01",
+      "expected": "2426-01-01"
+    },
+    {
+      "name": "before the anchor starts at the anchor",
+      "rule": "FREQ=DAILY;INTERVAL=3",
+      "anchor": "2026-11-10",
+      "kind": "onOrAfter",
+      "date": "2026-01-01",
+      "expected": "2026-11-10"
+    },
+    {
+      "name": "every third day keeps to the anchor's cycle",
+      "rule": "FREQ=DAILY;INTERVAL=3",
+      "anchor": "2026-11-10",
+      "kind": "after",
+      "date": "2026-11-11",
+      "expected": "2026-11-13"
+    },
+    {
+      "name": "until is inclusive",
+      "rule": "FREQ=DAILY;UNTIL=20261114",
+      "anchor": "2026-11-01",
+      "kind": "after",
+      "date": "2026-11-13",
+      "expected": "2026-11-14"
+    },
+    {
+      "name": "nothing after until",
+      "rule": "FREQ=DAILY;UNTIL=20261114",
+      "anchor": "2026-11-01",
+      "kind": "after",
+      "date": "2026-11-14",
+      "expected": null
+    }
+  ],
+  "completion": [
+    {
+      "name": "daily completed on the day advances one day",
+      "rule": "FREQ=DAILY",
+      "mode": "fixed",
+      "anchor": "2026-11-01",
+      "occurrence": "2026-11-12",
+      "completedOn": "2026-11-12",
+      "expected": "2026-11-13"
+    },
+    {
+      "name": "weekly completed on the day advances one week",
+      "rule": "FREQ=WEEKLY;BYDAY=FR",
+      "mode": "fixed",
+      "anchor": "2026-11-06",
+      "occurrence": "2026-11-13",
+      "completedOn": "2026-11-13",
+      "expected": "2026-11-20"
+    },
+    {
+      "name": "six-monthly after completion advances once",
+      "rule": "FREQ=MONTHLY;INTERVAL=6",
+      "mode": "afterCompletion",
+      "anchor": "2026-01-01",
+      "occurrence": "2026-11-01",
+      "completedOn": "2026-11-12",
+      "expected": "2027-05-12"
+    },
+    {
+      "name": "fixed schedule stays on Fridays when completed late",
+      "rule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=FR",
+      "mode": "fixed",
+      "anchor": "2026-11-06",
+      "occurrence": "2026-11-06",
+      "completedOn": "2026-11-11",
+      "expected": "2026-11-20"
+    },
+    {
+      "name": "completed early does not repeat the occurrence",
+      "rule": "FREQ=WEEKLY;BYDAY=FR",
+      "mode": "fixed",
+      "anchor": "2026-11-06",
+      "occurrence": "2026-11-20",
+      "completedOn": "2026-11-18",
+      "expected": "2026-11-27"
+    },
+    {
+      "name": "long overdue skips missed occurrences",
+      "rule": "FREQ=DAILY",
+      "mode": "fixed",
+      "anchor": "2026-11-01",
+      "occurrence": "2026-11-02",
+      "completedOn": "2026-11-12",
+      "expected": "2026-11-13"
+    },
+    {
+      "name": "after completion counts from the completion day",
+      "rule": "FREQ=MONTHLY;INTERVAL=6",
+      "mode": "afterCompletion",
+      "anchor": "2026-01-01",
+      "occurrence": "2026-03-01",
+      "completedOn": "2026-05-17",
+      "expected": "2026-11-17"
+    },
+    {
+      "name": "after completion with a weekday waits a full interval",
+      "rule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=SA",
+      "mode": "afterCompletion",
+      "anchor": "2026-01-01",
+      "occurrence": "2026-11-07",
+      "completedOn": "2026-11-12",
+      "expected": "2026-11-28"
+    },
+    {
+      "name": "after completion applies only the written BY parts",
+      "rule": "FREQ=MONTHLY;BYMONTH=3",
+      "mode": "afterCompletion",
+      "anchor": "2026-01-01",
+      "occurrence": "2027-01-01",
+      "completedOn": "2027-01-15",
+      "expected": "2027-03-01"
+    },
+    {
+      "name": "after completion daily is the next day",
+      "rule": "FREQ=DAILY",
+      "mode": "afterCompletion",
+      "anchor": "2026-01-01",
+      "occurrence": "2026-11-01",
+      "completedOn": "2026-11-12",
+      "expected": "2026-11-13"
+    },
+    {
+      "name": "after completion monthly from the 31st",
+      "rule": "FREQ=MONTHLY",
+      "mode": "afterCompletion",
+      "anchor": "2026-01-01",
+      "occurrence": "2027-01-20",
+      "completedOn": "2027-01-31",
+      "expected": "2027-02-28"
+    },
+    {
+      "name": "after completion yearly from leap day",
+      "rule": "FREQ=YEARLY",
+      "mode": "afterCompletion",
+      "anchor": "2026-01-01",
+      "occurrence": "2028-02-20",
+      "completedOn": "2028-02-29",
+      "expected": "2029-02-28"
+    },
+    {
+      "name": "fixed monthly on the 31st falls on 28 February",
+      "rule": "FREQ=MONTHLY",
+      "mode": "fixed",
+      "anchor": "2027-01-31",
+      "occurrence": "2027-01-31",
+      "completedOn": "2027-01-31",
+      "expected": "2027-02-28"
+    },
+    {
+      "name": "fixed last Friday completed in the next month",
+      "rule": "FREQ=MONTHLY;BYDAY=-1FR",
+      "mode": "fixed",
+      "anchor": "2026-11-01",
+      "occurrence": "2026-11-27",
+      "completedOn": "2026-12-02",
+      "expected": "2026-12-25"
+    },
+    {
+      "name": "until: last occurrence is still given",
+      "rule": "FREQ=DAILY;UNTIL=20261114",
+      "mode": "fixed",
+      "anchor": "2026-11-01",
+      "occurrence": "2026-11-13",
+      "completedOn": "2026-11-13",
+      "expected": "2026-11-14"
+    },
+    {
+      "name": "until: completing the last occurrence ends the series",
+      "rule": "FREQ=DAILY;UNTIL=20261114",
+      "mode": "fixed",
+      "anchor": "2026-11-01",
+      "occurrence": "2026-11-14",
+      "completedOn": "2026-11-14",
+      "expected": null
+    }
+  ]
+}

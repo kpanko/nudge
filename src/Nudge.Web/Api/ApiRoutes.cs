@@ -37,6 +37,7 @@ public static class ApiRoutes
         ProjectEndpoints.Map(api);
         ContextEndpoints.Map(api);
         ChangeEndpoints.Map(api);
+        SyncEndpoints.Map(api);
         return api;
     }
 }
