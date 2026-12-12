@@ -339,18 +339,64 @@ public sealed class ItemDialogTests
             new BrowserTypeLaunchOptions { Headless = true });
         var (context, page) = await OpenAsync(browser, host);
         await using var _ = context;
-        var order = await OpenInboxAsync(page);
 
-        var tab = await context.RunAndWaitForPageAsync(
-            () => Links(page).Nth(0).ClickAsync(
-                new LocatorClickOptions
-                {
-                    Modifiers = [KeyboardModifier.ControlOrMeta],
-                }));
+        // Now and then in CI the new tab never comes, and it has not
+        // been seen anywhere else: a failure keeps a trace, the
+        // console and the server's log in playwright-artifacts, which
+        // CI uploads, to show why.
+        await context.Tracing.StartAsync(
+            new TracingStartOptions { Screenshots = true, Snapshots = true });
+        var console = new List<string>();
+        page.Console += (_, message) =>
+            console.Add($"{DateTimeOffset.UtcNow:O} {message.Type}: {message.Text}");
+        page.PageError += (_, error) =>
+            console.Add($"{DateTimeOffset.UtcNow:O} pageerror: {error}");
+        try
+        {
+            var order = await OpenInboxAsync(page);
 
-        await Expect(tab).ToHaveURLAsync(new Regex($"/items/{ids[order[0]]}$"));
-        await Expect(Dialog(page)).ToHaveCountAsync(0);
-        await Expect(page).ToHaveURLAsync(new Regex("/inbox$"));
+            var tab = await context.RunAndWaitForPageAsync(
+                () => Links(page).Nth(0).ClickAsync(
+                    new LocatorClickOptions
+                    {
+                        Modifiers = [KeyboardModifier.ControlOrMeta],
+                    }));
+
+            await Expect(tab).ToHaveURLAsync(
+                new Regex($"/items/{ids[order[0]]}$"));
+            await Expect(Dialog(page)).ToHaveCountAsync(0);
+            await Expect(page).ToHaveURLAsync(new Regex("/inbox$"));
+            await context.Tracing.StopAsync();
+        }
+        catch
+        {
+            var artifacts = Path.Combine(
+                AppContext.BaseDirectory,
+                "playwright-artifacts");
+            Directory.CreateDirectory(artifacts);
+            File.WriteAllLines(
+                Path.Combine(artifacts, "modified-click-console.txt"),
+                console);
+            File.WriteAllLines(
+                Path.Combine(artifacts, "modified-click-server-log.txt"),
+                host.Log.Lines);
+            try
+            {
+                await context.Tracing.StopAsync(
+                    new TracingStopOptions
+                    {
+                        Path = Path.Combine(
+                            artifacts,
+                            "modified-click-trace.zip"),
+                    });
+            }
+            catch (PlaywrightException)
+            {
+                // The test's own failure is what matters.
+            }
+
+            throw;
+        }
     }
 
     [PlaywrightFact]
