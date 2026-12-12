@@ -639,8 +639,8 @@ main > .projects {
     margin-bottom: 0;
 }
 
-/* A list's row: the round complete button, the title over one line
-   of facts, and on the right the quick date and organize buttons.
+/* A list's row: the round complete button, the title over a line
+   of its notes (when it has any) and one line of facts, and on the right the quick date and organize buttons.
    Anything else (the organize controls, a missed reminder, an
    error) goes below. */
 .item {
@@ -648,6 +648,7 @@ main > .projects {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-areas:
         "check title when more"
+        "check preview when more"
         "check facts when more";
     column-gap: var(--space-2);
     align-items: center;
@@ -659,6 +660,7 @@ main > .projects {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
         "title"
+        "preview"
         "facts";
 }
 
@@ -687,6 +689,18 @@ main > .projects {
 
 .item > .facts {
     grid-area: facts;
+}
+
+/* A quiet line of the item's notes, cut short with an ellipsis. */
+.item > .preview {
+    grid-area: preview;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
 .item > .when {

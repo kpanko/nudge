@@ -1,8 +1,7 @@
 @* An item in a list that updates in place: a round button to
    complete it, its title as a link to its page (which a plain click
-   opens in the list's item dialog instead; see ItemDialog), what is
-   set on it on
-   one line, and, where the list has one, a quick date control. The
+   opens in the list's item dialog instead; see ItemDialog), a line
+   of its notes when it has any, what is set on it on one line, and, where the list has one, a quick date control. The
    same markup as ItemRow, whose forms post the page instead. *@
 <li class="item">
     <form class="inline" @onsubmit="CompleteAsync">
@@ -19,6 +18,10 @@
     </form>
     <a href="@($"/items/{Item.Id}")"
        data-open-item="@Item.Id">@(TitleContent ?? PlainTitle)</a>
+    @if (NotesPreview.Of(Item.Notes) is { } preview)
+    {
+        <p class="preview">@preview</p>
+    }
     <ItemFacts Item="Item"
                Linked="false"
                ShowList="ShowList"

@@ -10,6 +10,10 @@
         {
             <li class="item">
                 <a href="@($"/items/{item.Id}")">@item.Title</a>
+                @if (NotesPreview.Of(item.Notes) is { } preview)
+                {
+                    <p class="preview">@preview</p>
+                }
                 <ItemFacts Item="item" Linked="false" />
             </li>
         }

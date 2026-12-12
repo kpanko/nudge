@@ -1,7 +1,8 @@
 @inject WebWrites Writes
 
 @* An item in a list: a round button to complete it, its title as a
-   link to its page, and what is set on it on one line. *@
+   link to its page, a line of its notes when it has any, and what is
+   set on it on one line. *@
 <li class="item">
     <ActionForm Name="@($"complete-{Scope}{Item.Id:N}")"
                 Action="CompleteAsync"
@@ -14,6 +15,10 @@
         </button>
     </ActionForm>
     <a href="@($"/items/{Item.Id}")">@Item.Title</a>
+    @if (NotesPreview.Of(Item.Notes) is { } preview)
+    {
+        <p class="preview">@preview</p>
+    }
     <ItemFacts Item="Item" Linked="false" />
     @ChildContent
 </li>
