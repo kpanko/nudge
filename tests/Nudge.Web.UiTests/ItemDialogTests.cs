@@ -187,6 +187,35 @@ public sealed class ItemDialogTests
         await Expect(Link(page, second)).ToHaveCountAsync(1);
     }
 
+    // Found in CI: Back at once after a click on another view, and the
+    // other page's dialog asked to be attached after that page had
+    // gone. The script threw, which ended the circuit, so the page
+    // Back brought never came live.
+    [PlaywrightFact]
+    public async Task AttachForADialogThatHasGone_IsIgnored()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var ids = await SeedAsync(host);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host);
+        await using var _ = context;
+        var order = await OpenInboxAsync(page);
+
+        // As Blazor sends it: an element reference no longer in the
+        // page arrives as null.
+        Assert.Null(await page.EvaluateAsync<string?>(
+            "() => nudgeItemDialog.attach(null, null, 'gone')"));
+
+        // The page's own dialog is still the one attached.
+        await Links(page).Nth(0).ClickAsync();
+        await ExpectShowingAsync(page, order[0], ids[order[0]]);
+        Assert.DoesNotContain(
+            host.Log.Lines,
+            line => line.Contains("Unhandled exception"));
+    }
+
     [PlaywrightFact]
     public async Task Arrows_StepThroughTheList_AndFollowAnItemThatLeaves()
     {
