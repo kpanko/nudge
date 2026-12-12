@@ -58,30 +58,25 @@ public static partial class NotesPreview
             return "";
         }
 
+        // Code spans are set aside first, so that their text stays as
+        // written: no links or marks are taken out of it.
+        var spans = new List<string>();
+        line = line.Replace("\uE000", "").Replace("\uE001", "");
+        line = Code().Replace(line, code =>
+        {
+            spans.Add(code.Groups[1].Value);
+            return $"\uE000{spans.Count - 1}\uE001";
+        });
         line = Image().Replace(line, "$1");
         line = Link().Replace(line, "$1");
         line = AutoLink().Replace(line, "$1");
-
-        // A code span's text is kept as it is: its * and _ are not
-        // marks.
-        var text = new System.Text.StringBuilder();
-        var at = 0;
-        foreach (Match code in Code().Matches(line))
-        {
-            text.Append(Inline(line[at..code.Index]));
-            text.Append(code.Groups[1].Value);
-            at = code.Index + code.Length;
-        }
-
-        text.Append(Inline(line[at..]));
-        return text.ToString().Trim();
-    }
-
-    private static string Inline(string text)
-    {
-        text = Strong().Replace(text, "$2");
-        text = Emphasis().Replace(text, "$2");
-        return Strike().Replace(text, "$1");
+        line = Strong().Replace(line, "$2");
+        line = Emphasis().Replace(line, "$2");
+        line = Strike().Replace(line, "$1");
+        line = Span().Replace(
+            line,
+            span => spans[int.Parse(span.Groups[1].Value)]);
+        return line.Trim();
     }
 
     /// <summary>What starts a line: quotes, headings, list markers and
@@ -122,6 +117,9 @@ public static partial class NotesPreview
 
     [GeneratedRegex(@"~~(?=\S)(.+?)(?<=\S)~~")]
     private static partial Regex Strike();
+
+    [GeneratedRegex("\uE000([0-9]+)\uE001")]
+    private static partial Regex Span();
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();

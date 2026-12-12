@@ -47,6 +47,8 @@ public sealed class NotesPreviewTests
     [InlineData("run `__init__` now", "run __init__ now")]
     [InlineData("**bold** `*kept*` _soft_", "bold *kept* soft")]
     [InlineData("```milk```", "milk")]
+    [InlineData("`[guide](https://example.test)`", "[guide](https://example.test)")]
+    [InlineData("**bold `code` bold**", "bold code bold")]
     [InlineData("```cs\nvar x = 1;\n```", "var x = 1;")]
     [InlineData("Low beam = 9006 (high = 9005).", "Low beam = 9006 (high = 9005).")]
     public void Markdown_IsTakenOut(
@@ -90,6 +92,12 @@ public sealed class NotesPreviewTests
         Assert.EndsWith("\u2026", preview);
         var body = preview[..^1];
         Assert.False(char.IsHighSurrogate(body[^1]), "a half character");
+    }
+
+    [Fact]
+    public void MarkersInTheNotes_AreDropped()
+    {
+        Assert.Equal("a7b c", NotesPreview.Of("a\uE0007\uE001b `c`"));
     }
 
     [Fact]
