@@ -10,8 +10,8 @@ owner's acceptance after daily use; M5 Android app started
 - M5, the Android app (started 2026-12-12, thread "Start the Nudge
   Android app"). M2 is done: the owner sideloaded the alarm spike,
   reported it works, and skipped the long Doze, airplane and reboot
-  checks (MILESTONES.md M2). PR #8 (the spike) is still open; the
-  owner decides whether to merge or close it. A workflow to build
+  checks (MILESTONES.md M2). PR #8 (the spike) was merged on
+  2026-12-12 at the owner's choice. A workflow to build
   the spike APK in Actions (PR #68) was closed unmerged once the
   owner had already installed it. First M5 task done:
   `testdata/recurrence-cases.json`, run by
