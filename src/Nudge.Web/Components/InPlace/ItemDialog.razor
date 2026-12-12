@@ -1,6 +1,7 @@
 @implements IAsyncDisposable
 @using Microsoft.JSInterop
 @inject IJSRuntime JS
+@inject ILogger<ItemDialog> Logger
 
 @* The item editor as a dialog over a list that updates in place, as
    Todoist opens a task: a plain click on a row's title opens it (a
@@ -176,6 +177,11 @@
         }
         catch (JSDisconnectedException)
         {
+        }
+        catch (JSException e)
+        {
+            // Not the circuit's end: the page around it still works.
+            Logger.LogWarning(e, "The item dialog's script failed.");
         }
     }
 

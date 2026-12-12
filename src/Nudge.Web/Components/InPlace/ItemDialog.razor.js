@@ -150,6 +150,13 @@
     window.nudgeItemDialog = {
         // Returns the item the address names, to open at once.
         attach(dotnet, element, id) {
+            // Gone already: an enhanced navigation (Back, a click on
+            // another view) replaced the page before the call came.
+            // The dialog on the page now attaches on its own.
+            if (!element?.isConnected) {
+                return null;
+            }
+
             ref = dotnet;
             dialog = element;
             token = id;
