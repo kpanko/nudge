@@ -281,6 +281,26 @@ public sealed class UiEndpointTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("/favicon.ico", "image/x-icon")]
+    [InlineData("/favicon.svg", "image/svg+xml")]
+    [InlineData("/apple-touch-icon.png", "image/png")]
+    [InlineData("/icon-192.png", "image/png")]
+    [InlineData("/icon-512.png", "image/png")]
+    [InlineData("/icon-maskable-512.png", "image/png")]
+    [InlineData("/site.webmanifest", "application/manifest+json")]
+    public async Task IconsAndManifest_AreServedToAnyone(
+        string path,
+        string contentType)
+    {
+        var reply = await _host.GetAsync(path, withCookies: false);
+
+        Assert.Equal(HttpStatusCode.OK, reply.StatusCode);
+        Assert.Equal(
+            contentType,
+            reply.Content.Headers.ContentType?.MediaType);
+    }
+
     [Fact]
     public async Task HealthCheck_IsUnchanged()
     {
