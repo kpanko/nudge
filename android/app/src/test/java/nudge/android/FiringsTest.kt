@@ -70,7 +70,7 @@ class FiringsTest {
     }
 
     @Test
-    fun itemsGoneOrBeingCompleted_LoseTheirFirings() {
+    fun itemsBeingCompleted_StayDone_AndGoneItemsLoseTheirFirings() {
         val copy = copyWith(
             time("a", "r1", "2026-11-20T19:00:00Z"),
             time("b", "r2", "2026-11-20T19:00:00Z"),
@@ -78,12 +78,40 @@ class FiringsTest {
         val book = Firings.plan(copy, FiringBook(), emptySet(), now).book
 
         val completing = Firings.plan(copy, book, setOf("a"), now)
+        // Sent, but the sync after it failed: the copy still has a.
+        val sent = Firings.plan(copy, completing.book, emptySet(), now)
         val gone = Firings.plan(null, book, emptySet(), now)
 
-        assertEquals(listOf("a"), completing.dropped.map { it.itemId })
-        assertEquals(listOf("b"), completing.book.firings.map { it.itemId })
+        val states = sent.book.firings.associate { it.itemId to it.state }
+        assertTrue(completing.dropped.isEmpty())
+        assertEquals(FiringState.Done, states["a"])
+        assertEquals(FiringState.Pending, states["b"])
         assertEquals(2, gone.dropped.size)
         assertTrue(gone.book.firings.isEmpty())
+    }
+
+    @Test
+    fun aNewFiringOfAnItemBeingCompleted_IsDone() {
+        val copy = copyWith(time("a", "r1", "2026-11-20T19:00:00Z"))
+
+        val plan = Firings.plan(copy, FiringBook(), setOf("a"), now)
+
+        assertEquals(FiringState.Done, plan.book.firings.single().state)
+    }
+
+    @Test
+    fun knownFiringsOlderThanADay_AreDone() {
+        val copy = copyWith(time("a", "r1", "2026-11-20T10:00:00Z"))
+        val book = Firings.plan(copy, FiringBook(), emptySet(), now).book
+        val showing = book.copy(
+            firings = book.firings.map { it.copy(state = FiringState.Showing) },
+        )
+
+        val nextDay = Firings.plan(copy, showing, emptySet(), now + 21 * hour)
+        val later = Firings.plan(copy, showing, emptySet(), now + 23 * hour)
+
+        assertEquals(FiringState.Showing, nextDay.book.firings.single().state)
+        assertEquals(FiringState.Done, later.book.firings.single().state)
     }
 
     @Test
@@ -102,7 +130,7 @@ class FiringsTest {
     @Test
     fun completeQueue_KeepsOnePerItem_AndForgetsBySentKey() {
         val dir = java.nio.file.Files.createTempDirectory("nudge").toFile()
-        val queue = CompleteQueue(dir.resolve("completes.json"))
+        val queue = CompleteQueue(dir.resolve("completes.json"), server)
 
         queue.add(PendingComplete("a", "2026-11-20"))
         queue.add(PendingComplete("a", "2026-11-20"))
@@ -113,4 +141,23 @@ class FiringsTest {
         assertEquals(setOf("b"), queue.itemIds())
         dir.deleteRecursively()
     }
+
+    @Test
+    fun completeQueue_KeepsEachServersCompletionsApart() {
+        val dir = java.nio.file.Files.createTempDirectory("nudge").toFile()
+        val file = dir.resolve("completes.json")
+        val first = CompleteQueue(file, server)
+        val other = CompleteQueue(file, "https://other.example.com")
+
+        first.add(PendingComplete("a", null))
+        other.add(PendingComplete("a", null))
+        other.remove(other.load().single().key)
+
+        assertEquals(setOf("a"), first.itemIds())
+        assertEquals(server, first.load().single().server)
+        assertTrue(other.load().isEmpty())
+        dir.deleteRecursively()
+    }
+
+    private val server = "https://nudge.example.com"
 }

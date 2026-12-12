@@ -10,9 +10,12 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Turns the reminder times of the copy into exact alarms
@@ -40,11 +43,18 @@ object Alarms {
     private const val CHANNEL_ID = "reminders"
 
     private val lock = Any()
+    private val _completed = MutableStateFlow(0L)
+
+    /** Counts Complete taps, so an open screen can hide the item. */
+    val completed: StateFlow<Long> = _completed
 
     fun firings(context: Context) = FiringStore(File(context.filesDir, "firings.json"))
 
-    fun completes(context: Context) =
-        CompleteQueue(File(context.filesDir, "completes.json"))
+    /** The completions waiting for the server now set up. */
+    fun completes(context: Context) = CompleteQueue(
+        File(context.filesDir, "completes.json"),
+        Settings(context).serverUrl,
+    )
 
     /**
      * Brings the alarms in line with the copy: after a sync, at
@@ -72,7 +82,11 @@ object Alarms {
             when (firing.state) {
                 FiringState.Pending -> setOrFire(context, firing, copy)
                 FiringState.Showing -> show(context, firing, copy)
-                FiringState.Done -> Unit
+                FiringState.Done -> {
+                    // Ones that just ran out of time may still show.
+                    alarmManager(context).cancel(fireIntent(context, firing))
+                    notifications(context).cancel(firing.code)
+                }
             }
         }
     }
@@ -102,18 +116,32 @@ object Alarms {
             }
 
             val now = System.currentTimeMillis()
-            when (action) {
-                ACTION_COMPLETE -> {
-                    notifications(context).cancel(firing.code)
+            val expired = firing.fireAtMs <= now - Firings.SHOW_FOR_MS
+            when {
+                action == ACTION_COMPLETE -> {
+                    // Queued first: if that fails, the notification
+                    // stays and can be tapped again.
+                    try {
+                        completes(context).add(
+                            PendingComplete(firing.itemId, firing.occurrence),
+                        )
+                    } catch (e: IOException) {
+                        return
+                    }
+
                     store.save(book.replace(firing.copy(state = FiringState.Done)))
-                    val item = Syncer.store(context).load()
-                        ?.items?.find { it.id == firing.itemId }
-                    completes(context).add(
-                        PendingComplete(firing.itemId, item?.repeat?.occurrence),
-                    )
+                    notifications(context).cancel(firing.code)
+                    _completed.value += 1
                 }
 
-                ACTION_SNOOZE_SHORT, ACTION_SNOOZE_LONG, ACTION_SWIPED -> {
+                action == ACTION_SWIPED && expired -> {
+                    // Gone at the end of its day; it does not return.
+                    store.save(book.replace(firing.copy(state = FiringState.Done)))
+                }
+
+                action == ACTION_SNOOZE_SHORT
+                    || action == ACTION_SNOOZE_LONG
+                    || action == ACTION_SWIPED -> {
                     notifications(context).cancel(firing.code)
                     val wait = when (action) {
                         ACTION_SNOOZE_SHORT -> SNOOZE_SHORT_MS
@@ -179,6 +207,15 @@ object Alarms {
         val notifications = notifications(context)
         ensureChannel(notifications)
         val item = copy?.items?.find { it.id == firing.itemId }
+        val occurrence = item?.repeat?.occurrence
+        if (occurrence != firing.occurrence) {
+            val store = firings(context)
+            val shown = firing.copy(occurrence = occurrence)
+            store.save(store.load().replace(shown))
+        }
+
+        val left = firing.fireAtMs + Firings.SHOW_FOR_MS -
+            System.currentTimeMillis()
         val zone = copy?.let { zoneOf(it.timeZone) } ?: ZoneId.systemDefault()
         val text = item?.due?.let { Words.due(it, LocalDate.now(zone)) }
             ?: Words.instant(Instant.ofEpochMilli(firing.fireAtMs), zone)
@@ -190,6 +227,7 @@ object Alarms {
             .setWhen(firing.fireAtMs)
             .setShowWhen(true)
             .setAutoCancel(false)
+            .setTimeoutAfter(maxOf(left, 1L))
             .setContentIntent(openApp(context, firing.code))
             .setDeleteIntent(actionIntent(context, ACTION_SWIPED, firing))
             .addAction(button("Complete", actionIntent(context, ACTION_COMPLETE, firing)))

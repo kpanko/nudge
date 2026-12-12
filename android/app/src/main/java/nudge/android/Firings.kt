@@ -36,6 +36,9 @@ data class Firing(
     val alarmAtMs: Long,
     /** The alarm's and the notification's id. */
     val code: Int,
+    /** The occurrence of a repeating item the notification showed,
+     * so Complete names that one even if the copy has moved on. */
+    val occurrence: String? = null,
 )
 
 @Serializable
@@ -60,10 +63,13 @@ object Firings {
 
     /**
      * The firings the copy calls for now. Ones already known keep
-     * their state; new ones are set for their time, or for now if
-     * they came due in the last day; older ones are marked done.
-     * Firings of items being completed on this phone, or no longer
-     * in the copy, are dropped.
+     * their state unless they came due more than [SHOW_FOR_MS] ago,
+     * which makes them done; new ones are set for their time, or for
+     * now if they came due in the last day; older ones are done.
+     * Firings of items being completed on this phone are done, and
+     * stay so until the copy no longer has them, so a completion sent
+     * before a failed sync cannot fire again. Firings no longer in
+     * the copy are dropped.
      */
     fun plan(
         copy: LocalCopy?,
@@ -75,19 +81,19 @@ object Firings {
         var nextCode = book.nextCode
         val kept = mutableListOf<Firing>()
         for (time in copy?.reminderTimes.orEmpty()) {
-            if (time.itemId in completing) {
-                continue
-            }
-
             val key = keyOf(time)
             val old = known[key]
             if (old != null) {
-                kept += old
+                val over = time.itemId in completing
+                    || old.fireAtMs <= nowMs - SHOW_FOR_MS
+                kept += if (over) old.copy(state = FiringState.Done) else old
                 continue
             }
 
             val fireAt = Instant.parse(time.fireAt).toEpochMilli()
-            val state = if (fireAt > nowMs - SHOW_FOR_MS) {
+            val state = if (
+                time.itemId !in completing && fireAt > nowMs - SHOW_FOR_MS
+            ) {
                 FiringState.Pending
             } else {
                 FiringState.Done
