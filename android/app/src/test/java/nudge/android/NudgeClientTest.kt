@@ -66,6 +66,58 @@ class NudgeClientTest {
     }
 
     @Test
+    fun complete_SendsTheOccurrenceAndTheKey() = runTest {
+        server.enqueue(MockResponse().setBody("{}"))
+
+        val outcome = client().complete(
+            PendingComplete("item-1", "2026-11-20", key = "key-1"),
+        )
+
+        val request = server.takeRequest()
+        assertEquals(CompleteOutcome.Done, outcome)
+        assertEquals("POST", request.method)
+        assertEquals("/api/items/item-1/complete", request.path)
+        assertEquals("key-1", request.getHeader("Idempotency-Key"))
+        assertEquals("""{"occurrence":"2026-11-20"}""", request.body.readUtf8())
+    }
+
+    @Test
+    fun complete_OfAnItemThatDoesNotRepeat_SendsAnEmptyObject() = runTest {
+        server.enqueue(MockResponse().setBody("{}"))
+
+        client().complete(PendingComplete("item-1", null))
+
+        assertEquals("{}", server.takeRequest().body.readUtf8())
+    }
+
+    @Test
+    fun complete_RefusedForGood_IsRefused() = runTest {
+        server.enqueue(MockResponse().setResponseCode(409))
+        server.enqueue(MockResponse().setResponseCode(404))
+
+        assertEquals(
+            CompleteOutcome.Refused,
+            client().complete(PendingComplete("item-1", "2026-11-20")),
+        )
+        assertEquals(
+            CompleteOutcome.Refused,
+            client().complete(PendingComplete("item-1", null)),
+        )
+    }
+
+    @Test
+    fun complete_ServerError_IsTriedAgainLater() = runTest {
+        server.enqueue(MockResponse().setResponseCode(503))
+
+        try {
+            client().complete(PendingComplete("item-1", null))
+            fail("no failure")
+        } catch (e: SyncFailure) {
+            assertTrue(e.message!!.contains("503"))
+        }
+    }
+
+    @Test
     fun sync_PlainHttpToAnotherHost_IsRefusedBeforeSending() = runTest {
         val client = NudgeClient("http://nudge.example.com", "invented-token")
 

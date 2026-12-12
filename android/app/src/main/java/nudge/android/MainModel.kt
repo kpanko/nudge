@@ -16,6 +16,10 @@ data class MainState(
     val lastSyncAt: Long,
     val lastError: String,
     val syncing: Boolean,
+    /** Items completed here and not yet sent. */
+    val completing: Set<String>,
+    val exactAlarms: Boolean,
+    val notifications: Boolean,
 )
 
 class MainModel(app: Application) : AndroidViewModel(app) {
@@ -32,6 +36,16 @@ class MainModel(app: Application) : AndroidViewModel(app) {
                 _state.value = read(syncing = _state.value.syncing)
             }
         }
+        // So does Complete on a notification while the screen is open.
+        viewModelScope.launch {
+            Alarms.completed.collect { reload() }
+        }
+    }
+
+    /** Reads the files again, for example after a notification
+     * action changed them. */
+    fun reload() {
+        _state.value = read(syncing = _state.value.syncing)
     }
 
     fun syncNow() {
@@ -69,6 +83,9 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         lastSyncAt = settings.lastSyncAt,
         lastError = settings.lastError,
         syncing = syncing,
+        completing = completing(),
+        exactAlarms = Alarms.canScheduleExact(getApplication()),
+        notifications = Alarms.notificationsEnabled(getApplication()),
     )
 
     /**
@@ -80,5 +97,12 @@ class MainModel(app: Application) : AndroidViewModel(app) {
             store.load()
         } catch (e: IOException) {
             null
+        }
+
+    private fun completing(): Set<String> =
+        try {
+            Alarms.completes(getApplication()).itemIds()
+        } catch (e: IOException) {
+            emptySet()
         }
 }

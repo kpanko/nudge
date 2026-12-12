@@ -1,0 +1,330 @@
+package nudge.android
+
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.Icon
+import android.os.Build
+import java.io.File
+import java.io.IOException
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Turns the reminder times of the copy into exact alarms
+ * (`AlarmManager.setAlarmClock`, which fires in Doze and with no
+ * signal) and their notifications: Complete, Snooze 10 minutes,
+ * Snooze 1 hour. Swiping one away is not an answer: it comes back
+ * in [RENOTIFY_MS]. Built on what the alarm spike (M2) proved on the
+ * owner's phone. Everything it needs is in files, so the receivers
+ * work in a process started just for them.
+ */
+object Alarms {
+    const val ACTION_FIRE = "nudge.android.FIRE"
+    const val ACTION_COMPLETE = "nudge.android.COMPLETE"
+    const val ACTION_SNOOZE_SHORT = "nudge.android.SNOOZE_SHORT"
+    const val ACTION_SNOOZE_LONG = "nudge.android.SNOOZE_LONG"
+    const val ACTION_SWIPED = "nudge.android.SWIPED"
+    const val EXTRA_KEY = "firing_key"
+
+    const val SNOOZE_SHORT_MS = 10L * 60 * 1000
+    const val SNOOZE_LONG_MS = 60L * 60 * 1000
+
+    /** A swiped notification comes back this much later. */
+    const val RENOTIFY_MS = 10L * 60 * 1000
+
+    private const val CHANNEL_ID = "reminders"
+
+    private val lock = Any()
+    private val _completed = MutableStateFlow(0L)
+
+    /** Counts Complete taps, so an open screen can hide the item. */
+    val completed: StateFlow<Long> = _completed
+
+    fun firings(context: Context) = FiringStore(File(context.filesDir, "firings.json"))
+
+    /** The completions waiting for [server], by default the one
+     * now set up. */
+    fun completes(
+        context: Context,
+        server: String = Settings(context).serverUrl,
+    ) = CompleteQueue(
+        File(context.filesDir, "completes.json"),
+        server,
+    )
+
+    /**
+     * Forgets a completion the server has. Under the same lock as
+     * Complete, so one is never taken off the queue before its
+     * item's firings are saved as done.
+     */
+    fun sent(queue: CompleteQueue, key: String) = synchronized(lock) {
+        queue.remove(key)
+    }
+
+    /**
+     * Brings the alarms in line with the copy: after a sync, at
+     * start and after a reboot. Alarms and notifications of firings
+     * that are gone are taken away; pending ones are set, and those
+     * already due shown; ones showing are shown again (after a
+     * reboot the notification is gone).
+     */
+    fun refresh(context: Context) = synchronized(lock) {
+        val store = firings(context)
+        val copy = Syncer.store(context).load()
+        val plan = Firings.plan(
+            copy,
+            store.load(),
+            completes(context).itemIds(),
+            System.currentTimeMillis(),
+        )
+        store.save(plan.book)
+        for (firing in plan.dropped) {
+            alarmManager(context).cancel(fireIntent(context, firing))
+            notifications(context).cancel(firing.code)
+        }
+
+        for (firing in plan.book.firings) {
+            when (firing.state) {
+                FiringState.Pending -> setOrFire(context, firing, copy)
+                FiringState.Showing -> show(context, firing, copy)
+                FiringState.Done -> {
+                    // Ones that just ran out of time may still show.
+                    alarmManager(context).cancel(fireIntent(context, firing))
+                    notifications(context).cancel(firing.code)
+                }
+            }
+        }
+    }
+
+    /** The alarm went off. */
+    fun fire(context: Context, key: String) = synchronized(lock) {
+        val store = firings(context)
+        val book = store.load()
+        val firing = book.firings.find { it.key == key } ?: return
+        if (firing.state != FiringState.Pending) {
+            return
+        }
+
+        val showing = firing.copy(state = FiringState.Showing)
+        store.save(book.replace(showing))
+        show(context, showing, Syncer.store(context).load())
+    }
+
+    /** A notification action, or a swipe. */
+    fun answer(context: Context, action: String, key: String) {
+        synchronized(lock) {
+            val store = firings(context)
+            val book = store.load()
+            val firing = book.firings.find { it.key == key } ?: return
+            if (firing.state != FiringState.Showing) {
+                return
+            }
+
+            val now = System.currentTimeMillis()
+            val expired = firing.fireAtMs <= now - Firings.SHOW_FOR_MS
+            when {
+                action == ACTION_COMPLETE -> {
+                    // Queued first: if that fails, the notification
+                    // stays and can be tapped again.
+                    try {
+                        completes(context).add(
+                            PendingComplete(firing.itemId, firing.occurrence),
+                        )
+                    } catch (e: IOException) {
+                        return
+                    }
+
+                    // Every firing of the item, before it is sent.
+                    store.save(Firings.completeItem(book, firing.itemId))
+                    for (done in book.firings) {
+                        if (done.itemId == firing.itemId) {
+                            alarmManager(context).cancel(fireIntent(context, done))
+                            notifications(context).cancel(done.code)
+                        }
+                    }
+                    _completed.value += 1
+                }
+
+                action == ACTION_SWIPED && expired -> {
+                    // Gone at the end of its day; it does not return.
+                    store.save(book.replace(firing.copy(state = FiringState.Done)))
+                }
+
+                action == ACTION_SNOOZE_SHORT
+                    || action == ACTION_SNOOZE_LONG
+                    || action == ACTION_SWIPED -> {
+                    notifications(context).cancel(firing.code)
+                    val wait = when (action) {
+                        ACTION_SNOOZE_SHORT -> SNOOZE_SHORT_MS
+                        ACTION_SNOOZE_LONG -> SNOOZE_LONG_MS
+                        else -> RENOTIFY_MS
+                    }
+                    val again = firing.copy(
+                        state = FiringState.Pending,
+                        alarmAtMs = now + wait,
+                    )
+                    store.save(book.replace(again))
+                    set(context, again)
+                }
+
+                else -> return
+            }
+        }
+
+        if (action == ACTION_COMPLETE) {
+            CompleteWorker.sendSoon(context)
+            refresh(context)
+        }
+    }
+
+    fun canScheduleExact(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+            || alarmManager(context).canScheduleExactAlarms()
+
+    fun notificationsEnabled(context: Context): Boolean =
+        notifications(context).areNotificationsEnabled()
+
+    private fun setOrFire(context: Context, firing: Firing, copy: LocalCopy?) {
+        if (firing.alarmAtMs > System.currentTimeMillis()) {
+            set(context, firing)
+            return
+        }
+
+        val showing = firing.copy(state = FiringState.Showing)
+        val store = firings(context)
+        store.save(store.load().replace(showing))
+        show(context, showing, copy)
+    }
+
+    private fun set(context: Context, firing: Firing) {
+        val manager = alarmManager(context)
+        if (!canScheduleExact(context)) {
+            return
+        }
+
+        try {
+            val info = AlarmManager.AlarmClockInfo(
+                firing.alarmAtMs,
+                openApp(context, firing.code),
+            )
+            manager.setAlarmClock(info, fireIntent(context, firing))
+        } catch (e: SecurityException) {
+            // Exact alarms were taken away between the check and
+            // here; the status line says so.
+        }
+    }
+
+    private fun show(context: Context, firing: Firing, copy: LocalCopy?) {
+        val notifications = notifications(context)
+        ensureChannel(notifications)
+        val item = copy?.items?.find { it.id == firing.itemId }
+        val occurrence = item?.repeat?.occurrence
+        if (occurrence != firing.occurrence) {
+            val store = firings(context)
+            val shown = firing.copy(occurrence = occurrence)
+            store.save(store.load().replace(shown))
+        }
+
+        val left = firing.fireAtMs + Firings.SHOW_FOR_MS -
+            System.currentTimeMillis()
+        val zone = copy?.let { zoneOf(it.timeZone) } ?: ZoneId.systemDefault()
+        val text = item?.due?.let { Words.due(it, LocalDate.now(zone)) }
+            ?: Words.instant(Instant.ofEpochMilli(firing.fireAtMs), zone)
+        val notification = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(item?.title ?: "Reminder")
+            .setContentText(text)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setWhen(firing.fireAtMs)
+            .setShowWhen(true)
+            .setAutoCancel(false)
+            .setTimeoutAfter(maxOf(left, 1L))
+            .setContentIntent(openApp(context, firing.code))
+            .setDeleteIntent(actionIntent(context, ACTION_SWIPED, firing))
+            .addAction(button("Complete", actionIntent(context, ACTION_COMPLETE, firing)))
+            .addAction(button("10 min", actionIntent(context, ACTION_SNOOZE_SHORT, firing)))
+            .addAction(button("1 hour", actionIntent(context, ACTION_SNOOZE_LONG, firing)))
+            .build()
+        notifications.notify(firing.code, notification)
+    }
+
+    private fun ensureChannel(notifications: NotificationManager) {
+        if (notifications.getNotificationChannel(CHANNEL_ID) != null) {
+            return
+        }
+
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "Reminders",
+            NotificationManager.IMPORTANCE_HIGH,
+        )
+        channel.description = "Reminders of Nudge items"
+        notifications.createNotificationChannel(channel)
+    }
+
+    private fun button(title: String, intent: PendingIntent): Notification.Action =
+        Notification.Action.Builder(null as Icon?, title, intent).build()
+
+    private fun fireIntent(context: Context, firing: Firing): PendingIntent =
+        actionIntent(context, ACTION_FIRE, firing)
+
+    /** One request code per firing and action, so none replaces
+     * another's pending intent. */
+    private fun actionIntent(
+        context: Context,
+        action: String,
+        firing: Firing,
+    ): PendingIntent {
+        val intent = Intent(context, AlarmReceiver::class.java)
+            .setAction(action)
+            .putExtra(EXTRA_KEY, firing.key)
+        val slot = when (action) {
+            ACTION_FIRE -> 0
+            ACTION_COMPLETE -> 1
+            ACTION_SNOOZE_SHORT -> 2
+            ACTION_SNOOZE_LONG -> 3
+            else -> 4
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            firing.code * 8 + slot,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun openApp(context: Context, code: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(
+            context,
+            code,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun alarmManager(context: Context): AlarmManager =
+        context.getSystemService(AlarmManager::class.java)
+
+    private fun notifications(context: Context): NotificationManager =
+        context.getSystemService(NotificationManager::class.java)
+
+    private fun FiringBook.replace(firing: Firing): FiringBook =
+        copy(firings = firings.map { if (it.key == firing.key) firing else it })
+}
+
+fun zoneOf(id: String): ZoneId =
+    try {
+        ZoneId.of(id)
+    } catch (e: java.time.DateTimeException) {
+        ZoneId.systemDefault()
+    }

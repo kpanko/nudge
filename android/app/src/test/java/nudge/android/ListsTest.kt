@@ -79,6 +79,23 @@ class ListsTest {
     }
 
     @Test
+    fun itemsBeingCompleted_AreLeftOut() {
+        val copy = copyOf(
+            Fixtures.item("1", "Done here", list = "inbox", due = "2026-11-20"),
+            Fixtures.item("2", "Still open", list = "inbox", due = "2026-11-20"),
+        )
+
+        assertEquals(
+            listOf("Still open"),
+            Lists.today(copy, today, setOf("1")).map { it.title },
+        )
+        assertEquals(
+            listOf("Still open"),
+            Lists.inbox(copy, setOf("1")).map { it.title },
+        )
+    }
+
+    @Test
     fun dueWords() {
         assertEquals("Today 14:30", Words.due(DueView("2026-11-20", "14:30:00"), today))
         assertEquals("Tomorrow", Words.due(DueView("2026-11-21"), today))
