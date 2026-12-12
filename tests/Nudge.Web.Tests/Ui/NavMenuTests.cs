@@ -1,8 +1,8 @@
 namespace Nudge.Web.Tests.Ui;
 
 /// <summary>
-/// The lighter navigation, as a page is first sent: Changes and Sign
-/// out in the header's menu, out of the row of views; on a phone the
+/// The lighter navigation, as a page is first sent: Changes, the
+/// planning agent and Sign out in the header's menu, out of the row of views; on a phone the
 /// row is a bottom bar of Search, Today, Inbox, Next and Projects,
 /// with the rest behind More (its layout is checked in the browser tests).
 /// </summary>
@@ -44,14 +44,36 @@ public sealed class NavMenuTests : IAsyncLifetime
         var menu = page.Document.GetElementById(
             button.GetAttribute("aria-controls")!)!;
         Assert.Same(button.NextElementSibling, menu);
-        Assert.Equal(["Changes"], Names(page, "#account-menu > a"));
+        Assert.Equal(
+            ["Changes", "Planning"],
+            Names(page, "#account-menu > a"));
         Assert.Equal(
             "/changes",
             menu.QuerySelector("a")!.GetAttribute("href"));
+        var agent = menu.QuerySelectorAll("a")[1];
+        Assert.Equal("Planning agent", agent.TextContent.Trim());
+        Assert.Equal(PlanningAgentLink.Default, agent.GetAttribute("href"));
+        Assert.Equal("_blank", agent.GetAttribute("target"));
+        Assert.Equal("noopener", agent.GetAttribute("rel"));
         Assert.Single(page.Document.QuerySelectorAll(
             "#account-menu form.sign-out button[type=submit]"));
         Assert.Empty(page.Document.QuerySelectorAll(
             "nav.views a[href='/changes']"));
+    }
+
+    [Fact]
+    public async Task Menu_LeavesOutThePlanningAgent_WhenItsSettingIsEmpty()
+    {
+        using var host = new WebUiHost(
+            new Dictionary<string, string?>
+            {
+                [PlanningAgentLink.Setting] = "",
+            });
+        await host.SignInAsync();
+
+        var page = await UiPage.OpenAsync(host, "/");
+
+        Assert.Equal(["Changes"], Names(page, "#account-menu > a"));
     }
 
     [Fact]
