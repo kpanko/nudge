@@ -27,8 +27,11 @@ class CompleteWorker(
             return Result.failure()
         }
 
-        val queue = Alarms.completes(applicationContext)
-        val client = NudgeClient(settings.serverUrl, settings.token)
+        // One reading of server and token for both, so a server
+        // changed meanwhile never gets another server's completions.
+        val signIn = Syncer.signIn(applicationContext)
+        val queue = Alarms.completes(applicationContext, signIn.serverUrl)
+        val client = NudgeClient(signIn.serverUrl, signIn.token)
         for (pending in queue.load()) {
             try {
                 client.complete(pending)

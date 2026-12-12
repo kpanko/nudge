@@ -14,6 +14,8 @@ import kotlinx.coroutines.sync.withLock
  * from it. Syncs never overlap, and a new server or token waits for
  * a running sync.
  */
+data class SignIn(val serverUrl: String, val token: String)
+
 object Syncer {
     private val lock = Mutex()
     private val _finished = MutableStateFlow(0L)
@@ -31,6 +33,15 @@ object Syncer {
         } finally {
             _finished.value += 1
         }
+    }
+
+    /**
+     * The server and token, read together while no new ones are
+     * being saved, so work that uses both names one server.
+     */
+    suspend fun signIn(context: Context): SignIn = lock.withLock {
+        val settings = Settings(context)
+        SignIn(settings.serverUrl, settings.token)
     }
 
     /**

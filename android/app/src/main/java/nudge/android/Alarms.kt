@@ -50,10 +50,14 @@ object Alarms {
 
     fun firings(context: Context) = FiringStore(File(context.filesDir, "firings.json"))
 
-    /** The completions waiting for the server now set up. */
-    fun completes(context: Context) = CompleteQueue(
+    /** The completions waiting for [server], by default the one
+     * now set up. */
+    fun completes(
+        context: Context,
+        server: String = Settings(context).serverUrl,
+    ) = CompleteQueue(
         File(context.filesDir, "completes.json"),
-        Settings(context).serverUrl,
+        server,
     )
 
     /**
