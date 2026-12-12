@@ -15,6 +15,10 @@ data class MainState(
     val lastSyncAt: Long,
     val lastError: String,
     val syncing: Boolean,
+    /** Items completed here and not yet sent. */
+    val completing: Set<String>,
+    val exactAlarms: Boolean,
+    val notifications: Boolean,
 )
 
 class MainModel(app: Application) : AndroidViewModel(app) {
@@ -22,6 +26,12 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     private val store = Syncer.store(app)
     private val _state = MutableStateFlow(read(syncing = false))
     val state: StateFlow<MainState> = _state
+
+    /** Reads the files again, for example after a notification
+     * action changed them. */
+    fun reload() {
+        _state.value = read(syncing = _state.value.syncing)
+    }
 
     fun syncNow() {
         if (_state.value.syncing) {
@@ -59,5 +69,8 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         lastSyncAt = settings.lastSyncAt,
         lastError = settings.lastError,
         syncing = syncing,
+        completing = Alarms.completes(getApplication()).itemIds(),
+        exactAlarms = Alarms.canScheduleExact(getApplication()),
+        notifications = Alarms.notificationsEnabled(getApplication()),
     )
 }

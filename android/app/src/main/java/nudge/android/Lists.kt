@@ -2,21 +2,35 @@ package nudge.android
 
 import java.time.LocalDate
 
-/** The lists the app shows, worked out from the copy. */
+/**
+ * The lists the app shows, worked out from the copy. Items completed
+ * on the phone and not yet sent ([hidden]) are left out.
+ */
 object Lists {
     /** Overdue and due today, earliest first. */
-    fun today(copy: LocalCopy, today: LocalDate): List<ItemView> =
+    fun today(
+        copy: LocalCopy,
+        today: LocalDate,
+        hidden: Set<String> = emptySet(),
+    ): List<ItemView> =
         copy.items
+            .filter { it.id !in hidden }
             .filter { item -> item.due?.let { day(it.date) <= today } == true }
             .sortedWith(byDue)
 
-    fun inbox(copy: LocalCopy): List<ItemView> =
-        copy.items.filter { it.list == "inbox" }.sortedWith(byDue)
+    fun inbox(copy: LocalCopy, hidden: Set<String> = emptySet()): List<ItemView> =
+        copy.items
+            .filter { it.id !in hidden && it.list == "inbox" }
+            .sortedWith(byDue)
 
     /** Next actions, leaving out those deferred past [today]. */
-    fun nextActions(copy: LocalCopy, today: LocalDate): List<ItemView> =
+    fun nextActions(
+        copy: LocalCopy,
+        today: LocalDate,
+        hidden: Set<String> = emptySet(),
+    ): List<ItemView> =
         copy.items
-            .filter { it.list == "nextAction" }
+            .filter { it.id !in hidden && it.list == "nextAction" }
             .filter { item -> item.deferUntil?.let { day(it) <= today } ?: true }
             .sortedWith(byDue)
 

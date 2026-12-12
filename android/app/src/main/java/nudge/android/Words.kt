@@ -1,7 +1,9 @@
 package nudge.android
 
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -20,5 +22,11 @@ object Words {
         }
         val time = due.time?.let { LocalTime.parse(it).format(timeFormat) }
         return if (time == null) day else "$day $time"
+    }
+
+    fun instant(instant: Instant, zone: ZoneId): String {
+        val local = instant.atZone(zone)
+        return local.toLocalDate().format(dayFormat) + " " +
+            local.toLocalTime().format(timeFormat)
     }
 }

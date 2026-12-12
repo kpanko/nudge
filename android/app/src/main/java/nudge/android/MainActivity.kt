@@ -1,9 +1,13 @@
 package nudge.android
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,13 +44,22 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
-import java.time.ZoneId
 
 class MainActivity : ComponentActivity() {
     private val model: MainModel by viewModels()
 
+    private val askNotifications = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { model.reload() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         setContent {
             val colors = if (isSystemInDarkTheme()) {
                 darkColorScheme()
@@ -96,14 +109,18 @@ private fun MainScreen(
                 showSettings = false
             }
         } else {
-            ListsView(state.copy, Modifier.weight(1f))
+            ListsView(state.copy, state.completing, Modifier.weight(1f))
         }
         StatusLine(state)
     }
 }
 
 @Composable
-private fun ListsView(copy: LocalCopy?, modifier: Modifier) {
+private fun ListsView(
+    copy: LocalCopy?,
+    hidden: Set<String>,
+    modifier: Modifier,
+) {
     var tab by remember { mutableIntStateOf(0) }
     val names = listOf("Today", "Inbox", "Next")
     Column(modifier) {
@@ -124,11 +141,11 @@ private fun ListsView(copy: LocalCopy?, modifier: Modifier) {
             return@Column
         }
 
-        val today = LocalDate.now(zoneOf(copy))
+        val today = LocalDate.now(zoneOf(copy.timeZone))
         val items = when (tab) {
-            0 -> Lists.today(copy, today)
-            1 -> Lists.inbox(copy)
-            else -> Lists.nextActions(copy, today)
+            0 -> Lists.today(copy, today, hidden)
+            1 -> Lists.inbox(copy, hidden)
+            else -> Lists.nextActions(copy, today, hidden)
         }
         val projects = copy.projects.associate { it.id to it.name }
         if (items.isEmpty()) {
@@ -202,6 +219,8 @@ private fun SettingsForm(state: MainState, onSave: (String, String) -> Unit) {
 @Composable
 private fun StatusLine(state: MainState) {
     val text = when {
+        !state.notifications -> "Notifications are off: reminders will not show."
+        !state.exactAlarms -> "Alarms are not allowed: reminders will not fire."
         state.syncing -> "Syncing…"
         state.lastError.isNotEmpty() -> state.lastError
         state.lastSyncAt == 0L -> "Not synced yet."
@@ -217,10 +236,3 @@ private fun StatusLine(state: MainState) {
         modifier = Modifier.fillMaxWidth().padding(16.dp),
     )
 }
-
-private fun zoneOf(copy: LocalCopy): ZoneId =
-    try {
-        ZoneId.of(copy.timeZone)
-    } catch (e: java.time.DateTimeException) {
-        ZoneId.systemDefault()
-    }

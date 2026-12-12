@@ -7,8 +7,8 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * One sync: asks the server for what changed since the copy's
- * cursor, or for everything, and saves the result. Syncs never
- * overlap.
+ * cursor, or for everything, saves the result and sets the alarms
+ * from it. Syncs never overlap.
  */
 object Syncer {
     private val lock = Mutex()
@@ -32,6 +32,7 @@ object Syncer {
             store.save(copy?.apply(answer) ?: LocalCopy.of(answer))
             settings.lastSyncAt = System.currentTimeMillis()
             settings.lastError = ""
+            Alarms.refresh(context)
             true
         } catch (e: SyncFailure) {
             settings.lastError = e.message ?: "Sync failed."
