@@ -1,0 +1,89 @@
+package nudge.android
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/*
+ * What GET /api/sync answers, as the server's JSON spells it. Dates
+ * are ISO text ("2026-11-20"), times "14:30:00", instants UTC with a
+ * Z. Unknown properties are ignored, so a newer server can add some
+ * without breaking an older app.
+ */
+
+val NudgeJson = Json {
+    ignoreUnknownKeys = true
+    explicitNulls = false
+}
+
+@Serializable
+data class SyncView(
+    val cursor: Long,
+    val full: Boolean,
+    val timeZone: String,
+    val items: List<ItemView>,
+    val reminderTimes: List<ReminderTime>,
+    val projects: List<ProjectView>,
+    val contexts: List<ContextView>,
+    val itemsGone: List<String>,
+    val projectsGone: List<String>,
+    val contextsGone: List<String>,
+)
+
+@Serializable
+data class ItemView(
+    val id: String,
+    val title: String,
+    val notes: String = "",
+    /** inbox, nextAction, waitingFor or someday. */
+    val list: String,
+    /** none, low, medium or high. */
+    val priority: String = "none",
+    val projectId: String? = null,
+    val contextIds: List<String> = emptyList(),
+    val deferUntil: String? = null,
+    val due: DueView? = null,
+    val repeat: RepeatView? = null,
+    val reminders: List<ReminderView> = emptyList(),
+)
+
+@Serializable
+data class DueView(
+    val date: String,
+    val time: String? = null,
+)
+
+@Serializable
+data class RepeatView(
+    val rule: String,
+    val mode: String,
+    val start: String,
+    val occurrence: String,
+)
+
+@Serializable
+data class ReminderView(
+    val id: String,
+    val at: String? = null,
+    val offsetMinutes: Int? = null,
+)
+
+/** When one reminder fires, as the server works it out. */
+@Serializable
+data class ReminderTime(
+    val itemId: String,
+    val reminderId: String,
+    val fireAt: String,
+)
+
+@Serializable
+data class ProjectView(
+    val id: String,
+    val name: String,
+    val parentId: String? = null,
+)
+
+@Serializable
+data class ContextView(
+    val id: String,
+    val name: String,
+)
