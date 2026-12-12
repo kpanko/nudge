@@ -3430,3 +3430,28 @@ Firefox and phones: it is not always on.
 
 **Consequences:** A PR's CI result is the cross-browser verdict; a
 failure names the phone or engine in its message.
+
+## 2026-12-12 Recurrence test cases are a shared data file
+
+**Context:** The Android app (M5) applies changes offline, repeating
+items included, so it needs a Kotlin recurrence engine that agrees
+with the C# one day for day (VISION.md, "Offline and sync").
+
+**Decision:** `testdata/recurrence-cases.json` holds the cases both
+engines must pass: rules that parse (with their canonical text),
+rules that are refused, `NextAfter` / `NextOnOrAfter` cases, and
+`NextAfterCompletion` cases in both modes. Dates are ISO days;
+`null` means the series has ended. `SharedRecurrenceCasesTests` in
+`Nudge.Core.Tests` runs it; the Kotlin tests will read the same
+file. The existing C# recurrence tests stay as they are, the named
+M1 regression test included.
+
+**Alternatives considered:** Generating the expected values from
+the C# engine at build time: the file would then only say what C#
+does, not what is right, and a C# bug would pass to Kotlin. A
+separate copy per language: the two would drift.
+
+**Consequences:** A recurrence behaviour change starts with a case
+in the file, and both engines must follow. Item-level behaviour
+(moving a due date, the repeat rule kept on a new date) is not in
+the file yet; it may be added when the Kotlin item model exists.

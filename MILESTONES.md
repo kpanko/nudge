@@ -187,7 +187,7 @@ export for history" and "Todoist importer design".)
 
 **Tasks:**
 - [ ] Server: an endpoint for what changed since the last sync
-- [ ] Recurrence test cases as a data file, run by the C# engine
+- [x] Recurrence test cases as a data file, run by the C# engine
 - [ ] Kotlin and Compose app with a local database
 - [ ] Recurrence engine in Kotlin, passing the same test cases
 - [ ] Offline change queue and background sync
