@@ -129,8 +129,14 @@ object Alarms {
                         return
                     }
 
-                    store.save(book.replace(firing.copy(state = FiringState.Done)))
-                    notifications(context).cancel(firing.code)
+                    // Every firing of the item, before it is sent.
+                    store.save(Firings.completeItem(book, firing.itemId))
+                    for (done in book.firings) {
+                        if (done.itemId == firing.itemId) {
+                            alarmManager(context).cancel(fireIntent(context, done))
+                            notifications(context).cancel(done.code)
+                        }
+                    }
                     _completed.value += 1
                 }
 

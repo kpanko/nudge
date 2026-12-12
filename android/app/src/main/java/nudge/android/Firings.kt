@@ -115,6 +115,23 @@ object Firings {
             book.firings.filter { it.key !in keptKeys },
         )
     }
+
+    /**
+     * The book with every firing of [itemId] done, not only the one
+     * answered: saved before the completion can be sent, so another
+     * firing of the item cannot go off if the queue empties before
+     * a sync brings the completed item.
+     */
+    fun completeItem(book: FiringBook, itemId: String): FiringBook =
+        book.copy(
+            firings = book.firings.map {
+                if (it.itemId == itemId) {
+                    it.copy(state = FiringState.Done)
+                } else {
+                    it
+                }
+            },
+        )
 }
 
 /** Keeps a [FiringBook] in one file, saved as [CopyStore] saves. */

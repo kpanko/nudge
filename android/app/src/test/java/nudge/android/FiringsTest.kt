@@ -91,6 +91,26 @@ class FiringsTest {
     }
 
     @Test
+    fun completingOneFiring_DoesAllOfTheItem_EvenOnceTheQueueEmpties() {
+        val copy = copyWith(
+            time("a", "r1", "2026-11-20T11:00:00Z"),
+            time("a", "r2", "2026-11-20T19:00:00Z"),
+            time("b", "r3", "2026-11-20T19:00:00Z"),
+        )
+        val book = Firings.plan(copy, FiringBook(), emptySet(), now).book
+
+        // Saved before sending; the queue then empties and the sync
+        // after it fails, so the copy still has a.
+        val done = Firings.completeItem(book, "a")
+        val sent = Firings.plan(copy, done, emptySet(), now)
+
+        val states = sent.book.firings.associate { it.reminderId to it.state }
+        assertEquals(FiringState.Done, states["r1"])
+        assertEquals(FiringState.Done, states["r2"])
+        assertEquals(FiringState.Pending, states["r3"])
+    }
+
+    @Test
     fun aNewFiringOfAnItemBeingCompleted_IsDone() {
         val copy = copyWith(time("a", "r1", "2026-11-20T19:00:00Z"))
 
