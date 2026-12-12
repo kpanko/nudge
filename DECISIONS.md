@@ -3428,6 +3428,5 @@ engine: about three times the run for little more cover, since most
 tests check the app's behaviour, not layout. Keeping the laptop for
 Firefox and phones: it is not always on.
 
-**Consequences:** A PR's CI result is the cross-browser verdict. A
-failing run uploads its Playwright traces and screenshots as the
-`playwright-artifacts` artifact.
+**Consequences:** A PR's CI result is the cross-browser verdict; a
+failure names the phone or engine in its message.
