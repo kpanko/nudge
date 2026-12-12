@@ -256,16 +256,16 @@ private fun rememberToday(zone: ZoneId): State<LocalDate> {
     return produceState(LocalDate.now(zone), zone, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                value = LocalDate.now(zone)
-                delay(untilTomorrow(zone))
+                val now = ZonedDateTime.now(zone)
+                value = now.toLocalDate()
+                delay(untilTomorrow(now))
             }
         }
     }
 }
 
-/** Milliseconds to just after the next midnight in [zone]. */
-private fun untilTomorrow(zone: ZoneId): Long {
-    val now = ZonedDateTime.now(zone)
-    val next = now.toLocalDate().plusDays(1).atStartOfDay(zone)
+/** Milliseconds from [now] to just after the next midnight. */
+private fun untilTomorrow(now: ZonedDateTime): Long {
+    val next = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
     return Duration.between(now, next).toMillis() + 1_000
 }
