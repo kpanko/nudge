@@ -1,0 +1,250 @@
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Nudge.Core;
+using Nudge.Web.Data;
+
+namespace Nudge.Web.Api;
+
+/// <summary>
+/// What a copy of the data, such as the phone's, needs to catch up:
+/// everything once, then only what changed since. The change log is
+/// the clock: its numbers are handed out by the database in the
+/// order changes were saved, so a copy that remembers the last one
+/// it saw cannot miss a change or be confused by a clock.
+/// </summary>
+internal static class SyncEndpoints
+{
+    public static void Map(IEndpointRouteBuilder api)
+    {
+        api.MapGet("/sync", SyncAsync)
+            .WithName("Sync")
+            .Produces<SyncView>()
+            .WithSummary("Sync a copy of the data")
+            .WithDescription(
+                "Without after: every open item, project and context"
+                + " (full is true), to replace a copy. With after, the"
+                + " cursor of the previous answer: only what changed"
+                + " since, the rest as it was. An item, project or"
+                + " context in a gone list is no longer open (finished"
+                + " or deleted) and is to be dropped; one that comes"
+                + " back, after an undo, is in the lists again. Ignore"
+                + " a context id on an item that the copy does not"
+                + " hold. A cursor ahead of the server's (the database"
+                + " was restored) gives a full answer. Something may"
+                + " be sent twice, never missed.")
+            .Takes(
+                new QueryParameter(
+                    "after",
+                    typeof(long),
+                    "The cursor of the previous answer."));
+    }
+
+    private static async Task<IResult> SyncAsync(
+        HttpContext http,
+        NudgeDbContext db)
+    {
+        try
+        {
+            var query = new Query(http);
+            var after = query.Long("after");
+            var aborted = http.RequestAborted;
+
+            // The cursor is read before the rows, so a change saved
+            // in between is sent now and again next time rather than
+            // never.
+            var cursor = await db.Changes
+                .MaxAsync(change => (long?)change.Id, aborted) ?? 0;
+            if (after is not { } since || since > cursor)
+            {
+                return TypedResults.Ok(await FullAsync(db, cursor, aborted));
+            }
+
+            var changes = await db.Changes
+                .AsNoTracking()
+                .Where(change => change.Id > since && change.Id <= cursor)
+                .ToListAsync(aborted);
+            var touched = await TouchedAsync(db, changes, aborted);
+            return TypedResults.Ok(
+                await DeltaAsync(db, cursor, touched, aborted));
+        }
+        catch (ApiProblem problem)
+        {
+            return problem.ToResult(http);
+        }
+    }
+
+    private static async Task<SyncView> FullAsync(
+        NudgeDbContext db,
+        long cursor,
+        CancellationToken aborted)
+    {
+        var items = await db.Items.ToListAsync(aborted);
+        var projects = await db.Projects.ToListAsync(aborted);
+        var contexts = await db.Contexts.ToListAsync(aborted);
+        return new SyncView(
+            cursor,
+            true,
+            Sorted(items.Where(item => !item.IsCompleted), i => i.Id)
+                .Select(ItemView.Of)
+                .ToList(),
+            Sorted(projects, p => p.Id).Select(ProjectView.Of).ToList(),
+            Sorted(contexts, c => c.Id).Select(ContextView.Of).ToList(),
+            [],
+            [],
+            []);
+    }
+
+    private static async Task<SyncView> DeltaAsync(
+        NudgeDbContext db,
+        long cursor,
+        Touched touched,
+        CancellationToken aborted)
+    {
+        var items = (await db.Items
+                .Where(item => touched.Items.Contains(item.Id))
+                .ToListAsync(aborted))
+            .Where(item => !item.IsCompleted)
+            .ToList();
+        var projects = await db.Projects
+            .Where(project => touched.Projects.Contains(project.Id))
+            .ToListAsync(aborted);
+        var contexts = await db.Contexts
+            .Where(context => touched.Contexts.Contains(context.Id))
+            .ToListAsync(aborted);
+        return new SyncView(
+            cursor,
+            false,
+            Sorted(items, i => i.Id).Select(ItemView.Of).ToList(),
+            Sorted(projects, p => p.Id).Select(ProjectView.Of).ToList(),
+            Sorted(contexts, c => c.Id).Select(ContextView.Of).ToList(),
+            Gone(touched.Items, items.Select(i => i.Id)),
+            Gone(touched.Projects, projects.Select(p => p.Id)),
+            Gone(touched.Contexts, contexts.Select(c => c.Id)));
+    }
+
+    /// <summary>The items, projects and contexts that the changes
+    /// wrote to, read from the rows each entry names.</summary>
+    private static async Task<Touched> TouchedAsync(
+        NudgeDbContext db,
+        IEnumerable<Change> changes,
+        CancellationToken aborted)
+    {
+        var touched = new Touched([], [], []);
+        var remindersToLookUp = new HashSet<Guid>();
+        foreach (var entry in changes.SelectMany(change => change.Entries))
+        {
+            var key = Parse(entry.RowKey);
+            var before = Parse(entry.Before);
+            var after = Parse(entry.After);
+            switch (entry.TableName)
+            {
+                case "Items":
+                    AddId(touched.Items, key, "Id");
+                    break;
+                case "Projects":
+                    AddId(touched.Projects, key, "Id");
+                    break;
+                case "Contexts":
+                    AddId(touched.Contexts, key, "Id");
+                    break;
+                case "ItemContexts":
+                    AddId(touched.Items, key, "ItemId");
+                    break;
+                case "Completions":
+                    AddId(touched.Items, before, "ItemId");
+                    AddId(touched.Items, after, "ItemId");
+                    break;
+                case "Reminders":
+                    // A changed reminder logs only the columns that
+                    // changed, which need not include its item.
+                    var found = AddId(touched.Items, before, "ItemId")
+                        | AddId(touched.Items, after, "ItemId");
+                    if (!found && Id(key, "Id") is { } reminder)
+                    {
+                        remindersToLookUp.Add(reminder);
+                    }
+
+                    break;
+            }
+        }
+
+        if (remindersToLookUp.Count > 0)
+        {
+            var owners = await db.Set<Reminder>()
+                .Where(reminder => remindersToLookUp.Contains(reminder.Id))
+                .Select(reminder => EF.Property<Guid>(reminder, "ItemId"))
+                .ToListAsync(aborted);
+            touched.Items.UnionWith(owners);
+        }
+
+        return touched;
+    }
+
+    private static JsonObject? Parse(string? json)
+    {
+        return json is null ? null : JsonNode.Parse(json) as JsonObject;
+    }
+
+    private static Guid? Id(
+        JsonObject? row,
+        string column)
+    {
+        return row?[column] is JsonValue value
+            && value.TryGetValue<string>(out var text)
+            && Guid.TryParse(text, out var id)
+                ? id
+                : null;
+    }
+
+    private static bool AddId(
+        HashSet<Guid> ids,
+        JsonObject? row,
+        string column)
+    {
+        if (Id(row, column) is not { } id)
+        {
+            return false;
+        }
+
+        ids.Add(id);
+        return true;
+    }
+
+    private static List<Guid> Gone(
+        IEnumerable<Guid> touched,
+        IEnumerable<Guid> open)
+    {
+        return Sorted(touched.Except(open), id => id).ToList();
+    }
+
+    private static IEnumerable<T> Sorted<T>(
+        IEnumerable<T> rows,
+        Func<T, Guid> id)
+    {
+        return rows.OrderBy(row => id(row).ToString(), StringComparer.Ordinal);
+    }
+
+    private sealed record Touched(
+        HashSet<Guid> Items,
+        HashSet<Guid> Projects,
+        HashSet<Guid> Contexts);
+}
+
+/// <summary>One answer of the sync endpoint.</summary>
+/// <param name="Cursor">The number of the last change this answer
+/// covers; send it as after next time.</param>
+/// <param name="Full">True if this is everything, to replace the
+/// copy; false if it is only what changed.</param>
+/// <param name="Items">Open items: not finished and not deleted.
+/// </param>
+/// <param name="ItemsGone">Items that changed and are no longer
+/// open; always empty on a full answer.</param>
+public sealed record SyncView(
+    long Cursor,
+    bool Full,
+    IReadOnlyList<ItemView> Items,
+    IReadOnlyList<ProjectView> Projects,
+    IReadOnlyList<ContextView> Contexts,
+    IReadOnlyList<Guid> ItemsGone,
+    IReadOnlyList<Guid> ProjectsGone,
+    IReadOnlyList<Guid> ContextsGone);
