@@ -3552,3 +3552,29 @@ rebuild rows from column diffs.
 **Consequences:** No schema change. Finished items are not synced,
 so the phone has no history; the completion history stays on the
 server. Pages of a very large delta are not split yet.
+
+## 2026-12-12 The Android app keeps its copy in one JSON file
+
+**Context:** M5 planned a local database on the phone. The first
+release only reads: it holds the open items (about a hundred),
+projects and contexts, replaced or patched by each sync.
+
+**Decision:** The app (`android/`) keeps the last sync's result as
+one JSON file in its private storage, written to a new file that
+then replaces the old one. Lists are worked out from it in Kotlin.
+The app signs in with a Nudge API token pasted into its settings
+and kept in its private preferences. HTTP is OkHttp, JSON
+kotlinx.serialization, background sync WorkManager every 15
+minutes. CI (`.github/workflows/android.yml`) runs the unit tests
+and keeps the APK as an artifact, signed with a key from repository
+secrets when there is one.
+
+**Alternatives considered:** Room now: a schema, migrations and an
+annotation processor for data that is only ever replaced; it can
+come with the offline change queue, which needs queries. Signing in
+with Google on the phone: the API already takes tokens, and a token
+can be revoked on its own.
+
+**Consequences:** Until the signing-key secrets are added, CI builds
+are signed with each runner's debug key and do not install over
+each other.

@@ -1,0 +1,642 @@
+{
+  "cursor": 42,
+  "full": true,
+  "timeZone": "Etc/UTC",
+  "items": [
+    {
+      "id": "01a26aee-b3bb-737b-bad8-758bcae48a2a",
+      "title": "Look up the library holiday opening hours",
+      "notes": "",
+      "list": "inbox",
+      "priority": "none",
+      "projectId": null,
+      "contextIds": [],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": null,
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b43f-7399-b19c-5a8d7d317d4f",
+      "title": "Idea: grow herbs on the balcony",
+      "notes": "",
+      "list": "inbox",
+      "priority": "none",
+      "projectId": null,
+      "contextIds": [],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": null,
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b467-7537-8b70-8cbedb5c4e9b",
+      "title": "Reply to the residents' newsletter",
+      "notes": "",
+      "list": "inbox",
+      "priority": "none",
+      "projectId": null,
+      "contextIds": [],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": {
+        "date": "2026-12-12",
+        "time": null
+      },
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b492-70e5-ade7-3bc9df039e28",
+      "title": "Receipt for the new kettle",
+      "notes": "Keep it for the two-year warranty.",
+      "list": "inbox",
+      "priority": "none",
+      "projectId": null,
+      "contextIds": [],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": null,
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b4bf-7644-8ec9-7580ee8ca608",
+      "title": "Fix the dripping bathroom tap",
+      "notes": "",
+      "list": "nextAction",
+      "priority": "high",
+      "projectId": null,
+      "contextIds": [
+        "01a26aee-b0df-7186-8333-3e2832b451b4"
+      ],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": {
+        "date": "2026-12-09",
+        "time": null
+      },
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b511-7f88-833d-736fe55e5969",
+      "title": "Call the venue about the reunion date",
+      "notes": "",
+      "list": "nextAction",
+      "priority": "none",
+      "projectId": "01a26aee-b30b-7644-a799-bd2b8d01e93a",
+      "contextIds": [
+        "01a26aee-b299-7ef4-acff-9e8c09d45422"
+      ],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": {
+        "date": "2026-12-11",
+        "time": "14:30:00"
+      },
+      "repeat": null,
+      "reminders": [
+        {
+          "id": "01a26aee-b51a-7b30-906f-f4dbc9c5d579",
+          "at": null,
+          "offsetMinutes": -30
+        }
+      ],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b55c-7c38-8c28-bbafe65cab4a",
+      "title": "Order paint samples",
+      "notes": "",
+      "list": "nextAction",
+      "priority": "none",
+      "projectId": "01a26aee-b2ca-770b-9976-405aab512843",
+      "contextIds": [
+        "01a26aee-b248-7fb5-9893-aa273f5a00dd"
+      ],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": {
+        "date": "2026-12-12",
+        "time": "10:00:00"
+      },
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b594-7fb4-83e7-18fba5b8a266",
+      "title": "Pick up the dry cleaning",
+      "notes": "",
+      "list": "nextAction",
+      "priority": "none",
+      "projectId": null,
+      "contextIds": [
+        "01a26aee-b273-74b9-8282-3fdf731b3717"
+      ],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": {
+        "date": "2026-12-12",
+        "time": null
+      },
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b5c1-7355-8514-2d5894fba8d9",
+      "title": "Book a dentist check-up",
+      "notes": "",
+      "list": "nextAction",
+      "priority": "medium",
+      "projectId": null,
+      "contextIds": [
+        "01a26aee-b248-7fb5-9893-aa273f5a00dd",
+        "01a26aee-b299-7ef4-acff-9e8c09d45422"
+      ],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": {
+        "date": "2026-12-13",
+        "time": null
+      },
+      "repeat": null,
+      "reminders": [
+        {
+          "id": "01a26aee-b5c2-72a3-9acc-dd22f10d683d",
+          "at": null,
+          "offsetMinutes": 540
+        }
+      ],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b600-7a9a-96ee-f2ba1c164e20",
+      "title": "Buy sandpaper and brushes",
+      "notes": "",
+      "list": "nextAction",
+      "priority": "none",
+      "projectId": "01a26aee-b2ca-770b-9976-405aab512843",
+      "contextIds": [
+        "01a26aee-b273-74b9-8282-3fdf731b3717"
+      ],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": {
+        "date": "2026-12-14",
+        "time": null
+      },
+      "repeat": null,
+      "reminders": [
+        {
+          "id": "01a26aee-b600-744f-bd04-8cf9bfb52f17",
+          "at": "2026-12-14T12:00:00Z",
+          "offsetMinutes": null
+        }
+      ],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b62e-7ce2-a860-53c1c32c7254",
+      "title": "Draft the reunion invitation",
+      "notes": "",
+      "list": "nextAction",
+      "priority": "none",
+      "projectId": "01a26aee-b30b-7644-a799-bd2b8d01e93a",
+      "contextIds": [
+        "01a26aee-b248-7fb5-9893-aa273f5a00dd"
+      ],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": {
+        "date": "2026-12-17",
+        "time": null
+      },
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b657-7ba9-b708-9dccb0989b63",
+      "title": "Compare splashback tile samples",
+      "notes": "",
+      "list": "nextAction",
+      "priority": "none",
+      "projectId": "01a26aee-b379-7c74-b22f-221ecc854432",
+      "contextIds": [
+        "01a26aee-b273-74b9-8282-3fdf731b3717"
+      ],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": {
+        "date": "2026-12-18",
+        "time": null
+      },
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b67e-78f1-93be-915a2aa3ca23",
+      "title": "Measure the kitchen window",
+      "notes": "",
+      "list": "nextAction",
+      "priority": "none",
+      "projectId": "01a26aee-b354-7857-9255-9e280c08905f",
+      "contextIds": [
+        "01a26aee-b0df-7186-8333-3e2832b451b4"
+      ],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": null,
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b6a5-7877-a651-90a675d5f37b",
+      "title": "Sketch a bowl of lemons",
+      "notes": "",
+      "list": "nextAction",
+      "priority": "low",
+      "projectId": "01a26aee-b330-7055-84a6-749064175392",
+      "contextIds": [
+        "01a26aee-b0df-7186-8333-3e2832b451b4"
+      ],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": null,
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b6d1-76f2-984d-2f150b64cb55",
+      "title": "Read the chapter on mixing greens",
+      "notes": "",
+      "list": "nextAction",
+      "priority": "none",
+      "projectId": "01a26aee-b330-7055-84a6-749064175392",
+      "contextIds": [],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": null,
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b6fd-7c37-9957-3a8c17f57705",
+      "title": "Put the recycling out",
+      "notes": "",
+      "list": "nextAction",
+      "priority": "none",
+      "projectId": null,
+      "contextIds": [
+        "01a26aee-b0df-7186-8333-3e2832b451b4"
+      ],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": {
+        "date": "2026-12-13",
+        "time": null
+      },
+      "repeat": {
+        "rule": "FREQ=WEEKLY;BYDAY=SU",
+        "mode": "fixedSchedule",
+        "start": "2026-12-13",
+        "occurrence": "2026-12-13"
+      },
+      "reminders": [
+        {
+          "id": "01a26aee-b706-74d2-b3d6-c34110afff6d",
+          "at": null,
+          "offsetMinutes": 420
+        }
+      ],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b732-74f2-8d01-35f7fed8670b",
+      "title": "Water the houseplants",
+      "notes": "",
+      "list": "nextAction",
+      "priority": "none",
+      "projectId": null,
+      "contextIds": [
+        "01a26aee-b0df-7186-8333-3e2832b451b4"
+      ],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": {
+        "date": "2026-12-15",
+        "time": null
+      },
+      "repeat": {
+        "rule": "FREQ=DAILY;INTERVAL=3",
+        "mode": "afterCompletion",
+        "start": "2026-12-11",
+        "occurrence": "2026-12-15"
+      },
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b75a-79bd-8729-a944e2c5dc46",
+      "title": "Pay the water bill",
+      "notes": "",
+      "list": "nextAction",
+      "priority": "none",
+      "projectId": null,
+      "contextIds": [
+        "01a26aee-b248-7fb5-9893-aa273f5a00dd"
+      ],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": {
+        "date": "2026-12-16",
+        "time": null
+      },
+      "repeat": {
+        "rule": "FREQ=MONTHLY",
+        "mode": "fixedSchedule",
+        "start": "2026-12-16",
+        "occurrence": "2026-12-16"
+      },
+      "reminders": [
+        {
+          "id": "01a26aee-b75b-7fec-9973-4cb8ed86ce64",
+          "at": null,
+          "offsetMinutes": 540
+        }
+      ],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b78f-7fbc-9906-2f45f02af10f",
+      "title": "Quote from the kitchen fitter",
+      "notes": "",
+      "list": "waitingFor",
+      "priority": "none",
+      "projectId": "01a26aee-b354-7857-9255-9e280c08905f",
+      "contextIds": [],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": {
+        "date": "2026-12-15",
+        "time": null
+      },
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b7b5-76c7-8819-cb147643b5e6",
+      "title": "Parcel from the garden centre",
+      "notes": "",
+      "list": "waitingFor",
+      "priority": "none",
+      "projectId": null,
+      "contextIds": [],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": null,
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b7e6-7ec9-91a1-d9f8ccbb25a8",
+      "title": "Replies from the cousins about the date",
+      "notes": "",
+      "list": "waitingFor",
+      "priority": "none",
+      "projectId": "01a26aee-b30b-7644-a799-bd2b8d01e93a",
+      "contextIds": [],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": null,
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b815-7510-bd9e-0172d7e721c2",
+      "title": "Learn to bake sourdough",
+      "notes": "",
+      "list": "someday",
+      "priority": "none",
+      "projectId": null,
+      "contextIds": [],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": null,
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b83d-7dbe-b968-11806767d232",
+      "title": "Visit the lighthouse museum",
+      "notes": "",
+      "list": "someday",
+      "priority": "none",
+      "projectId": null,
+      "contextIds": [],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": null,
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b861-7ba2-91b7-7e27e0a786ed",
+      "title": "Build a bird box",
+      "notes": "",
+      "list": "someday",
+      "priority": "none",
+      "projectId": null,
+      "contextIds": [],
+      "deferUntil": null,
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": null,
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b887-7ef2-a2ca-dd715123432e",
+      "title": "Plan the spring vegetable beds",
+      "notes": "",
+      "list": "nextAction",
+      "priority": "none",
+      "projectId": null,
+      "contextIds": [
+        "01a26aee-b0df-7186-8333-3e2832b451b4"
+      ],
+      "deferUntil": "2026-12-22",
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": null,
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    },
+    {
+      "id": "01a26aee-b8b0-71da-ab01-ca8c78ae5df6",
+      "title": "Renew the passport",
+      "notes": "",
+      "list": "nextAction",
+      "priority": "none",
+      "projectId": null,
+      "contextIds": [
+        "01a26aee-b248-7fb5-9893-aa273f5a00dd"
+      ],
+      "deferUntil": "2026-12-15",
+      "doNotAutoReschedule": false,
+      "duration": null,
+      "deadline": null,
+      "due": {
+        "date": "2026-12-17",
+        "time": null
+      },
+      "repeat": null,
+      "reminders": [],
+      "completedAt": null
+    }
+  ],
+  "reminderTimes": [
+    {
+      "itemId": "01a26aee-b511-7f88-833d-736fe55e5969",
+      "reminderId": "01a26aee-b51a-7b30-906f-f4dbc9c5d579",
+      "fireAt": "2026-12-11T14:00:00Z"
+    },
+    {
+      "itemId": "01a26aee-b5c1-7355-8514-2d5894fba8d9",
+      "reminderId": "01a26aee-b5c2-72a3-9acc-dd22f10d683d",
+      "fireAt": "2026-12-13T09:00:00Z"
+    },
+    {
+      "itemId": "01a26aee-b600-7a9a-96ee-f2ba1c164e20",
+      "reminderId": "01a26aee-b600-744f-bd04-8cf9bfb52f17",
+      "fireAt": "2026-12-14T12:00:00Z"
+    },
+    {
+      "itemId": "01a26aee-b6fd-7c37-9957-3a8c17f57705",
+      "reminderId": "01a26aee-b706-74d2-b3d6-c34110afff6d",
+      "fireAt": "2026-12-13T07:00:00Z"
+    },
+    {
+      "itemId": "01a26aee-b75a-79bd-8729-a944e2c5dc46",
+      "reminderId": "01a26aee-b75b-7fec-9973-4cb8ed86ce64",
+      "fireAt": "2026-12-16T09:00:00Z"
+    }
+  ],
+  "projects": [
+    {
+      "id": "01a26aee-b2ca-770b-9976-405aab512843",
+      "name": "Repaint the garden shed",
+      "parentId": null
+    },
+    {
+      "id": "01a26aee-b30b-7644-a799-bd2b8d01e93a",
+      "name": "Plan the family reunion",
+      "parentId": null
+    },
+    {
+      "id": "01a26aee-b330-7055-84a6-749064175392",
+      "name": "Learn watercolour painting",
+      "parentId": null
+    },
+    {
+      "id": "01a26aee-b354-7857-9255-9e280c08905f",
+      "name": "Kitchen refresh",
+      "parentId": null
+    },
+    {
+      "id": "01a26aee-b379-7c74-b22f-221ecc854432",
+      "name": "Choose the splashback tiles",
+      "parentId": "01a26aee-b354-7857-9255-9e280c08905f"
+    }
+  ],
+  "contexts": [
+    {
+      "id": "01a26aee-b0df-7186-8333-3e2832b451b4",
+      "name": "home"
+    },
+    {
+      "id": "01a26aee-b248-7fb5-9893-aa273f5a00dd",
+      "name": "computer"
+    },
+    {
+      "id": "01a26aee-b273-74b9-8282-3fdf731b3717",
+      "name": "errands"
+    },
+    {
+      "id": "01a26aee-b299-7ef4-acff-9e8c09d45422",
+      "name": "phone"
+    }
+  ],
+  "itemsGone": [],
+  "projectsGone": [],
+  "contextsGone": []
+}
