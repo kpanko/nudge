@@ -32,27 +32,56 @@ public static partial class NotesPreview
             return null;
         }
 
-        return text.Length <= MaxLength
-            ? text
-            : text[..MaxLength].TrimEnd() + "…";
+        if (text.Length <= MaxLength)
+        {
+            return text;
+        }
+
+        // Never cut between the two halves of a character such as an
+        // emoji.
+        var cut = char.IsHighSurrogate(text[MaxLength - 1])
+            ? MaxLength - 1
+            : MaxLength;
+        return text[..cut].TrimEnd() + "…";
     }
 
     private static string Line(string line)
     {
-        if (Rule().IsMatch(line) || Fence().IsMatch(line))
+        if (Rule().IsMatch(line))
         {
             return "";
         }
 
         line = Block().Replace(line, "");
+        if (Rule().IsMatch(line) || Fence().IsMatch(line))
+        {
+            return "";
+        }
+
         line = Image().Replace(line, "$1");
         line = Link().Replace(line, "$1");
         line = AutoLink().Replace(line, "$1");
-        line = Code().Replace(line, "$1");
-        line = Strong().Replace(line, "$2");
-        line = Emphasis().Replace(line, "$2");
-        line = Strike().Replace(line, "$1");
-        return line.Trim();
+
+        // A code span's text is kept as it is: its * and _ are not
+        // marks.
+        var text = new System.Text.StringBuilder();
+        var at = 0;
+        foreach (Match code in Code().Matches(line))
+        {
+            text.Append(Inline(line[at..code.Index]));
+            text.Append(code.Groups[1].Value);
+            at = code.Index + code.Length;
+        }
+
+        text.Append(Inline(line[at..]));
+        return text.ToString().Trim();
+    }
+
+    private static string Inline(string text)
+    {
+        text = Strong().Replace(text, "$2");
+        text = Emphasis().Replace(text, "$2");
+        return Strike().Replace(text, "$1");
     }
 
     /// <summary>What starts a line: quotes, headings, list markers and
@@ -64,13 +93,17 @@ public static partial class NotesPreview
     [GeneratedRegex(@"^\s*(?:[-*_]\s*){3,}$")]
     private static partial Regex Rule();
 
-    [GeneratedRegex(@"^\s*(?:```|~~~)")]
+    /// <summary>A fence line; a backtick fence's info string has no
+    /// backticks, so ```milk``` is a code span instead.</summary>
+    [GeneratedRegex(@"^\s*(?:`{3,}[^`]*|~{3,}.*)$")]
     private static partial Regex Fence();
 
-    [GeneratedRegex(@"!\[([^\]]*)\]\([^)]*\)")]
+    /// <summary>The destination may hold one level of balanced
+    /// brackets, as in a_(b).</summary>
+    [GeneratedRegex(@"!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)")]
     private static partial Regex Image();
 
-    [GeneratedRegex(@"\[([^\]]+)\]\([^)]*\)")]
+    [GeneratedRegex(@"\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)")]
     private static partial Regex Link();
 
     [GeneratedRegex(@"<((?:https?|mailto):[^>\s]+)>")]

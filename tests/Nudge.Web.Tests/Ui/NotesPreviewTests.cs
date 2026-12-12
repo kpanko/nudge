@@ -12,6 +12,9 @@ public sealed class NotesPreviewTests
     [InlineData("   \n\t\n")]
     [InlineData("---\n***")]
     [InlineData("```\n```")]
+    [InlineData("> ---")]
+    [InlineData("> ```\n> ```")]
+    [InlineData("- - -")]
     public void NoText_ShowsNothing(string? notes)
     {
         Assert.Null(NotesPreview.Of(notes));
@@ -36,6 +39,13 @@ public sealed class NotesPreviewTests
     [InlineData("see [the guide](https://example.test/g)", "see the guide")]
     [InlineData("![a fern](https://example.test/f.png)", "a fern")]
     [InlineData("<https://example.test/x>", "https://example.test/x")]
+    [InlineData("[guide](https://example.test/a_(b))", "guide")]
+    [InlineData("![fern](https://example.test/f_(1).png) ok", "fern ok")]
+    [InlineData("[t](https://example.test \"Title\")", "t")]
+    [InlineData("run `__init__` now", "run __init__ now")]
+    [InlineData("**bold** `*kept*` _soft_", "bold *kept* soft")]
+    [InlineData("```milk```", "milk")]
+    [InlineData("```cs\nvar x = 1;\n```", "var x = 1;")]
     [InlineData("Low beam = 9006 (high = 9005).", "Low beam = 9006 (high = 9005).")]
     public void Markdown_IsTakenOut(
         string notes,
@@ -64,6 +74,20 @@ public sealed class NotesPreviewTests
         Assert.True(preview.Length <= NotesPreview.MaxLength + 1);
         Assert.EndsWith("…", preview);
         Assert.StartsWith("word word", preview);
+    }
+
+    [Theory]
+    [InlineData(199)]
+    [InlineData(198)]
+    public void Cut_NeverSplitsACharacter(int letters)
+    {
+        var notes = new string('a', letters) + "\U0001F600more";
+
+        var preview = NotesPreview.Of(notes)!;
+
+        Assert.EndsWith("\u2026", preview);
+        var body = preview[..^1];
+        Assert.False(char.IsHighSurrogate(body[^1]), "a half character");
     }
 
     [Fact]
