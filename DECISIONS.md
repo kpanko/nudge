@@ -3520,3 +3520,35 @@ web UI cannot alert with no page open.
 repeating item offline shows it done on the phone and the next
 occurrence arrives at the next sync. All M5 acceptance criteria
 still stand for the milestone as a whole.
+
+## 2026-12-12 Sync reads the change log
+
+**Context:** The Android app keeps its own copy of the data and has
+to catch up with what changed on the server (M5).
+
+**Decision:** `GET /api/sync` without `after` returns every open
+item (not finished, not deleted), every project and every context,
+with `full` true and a `cursor`: the number of the last change. With
+`after` set to that cursor it returns only the items, projects and
+contexts that later changes wrote to, as they are now, and lists in
+`itemsGone`, `projectsGone` and `contextsGone` the ones that are no
+longer open. What a change touched is read from the rows its entries
+name: an item from Items, ItemContexts, Completions and Reminders
+(a changed reminder is looked up for its item), projects and
+contexts from their tables. The cursor is read before the rows, so a
+change saved meanwhile may be sent twice but never missed. A cursor
+ahead of the server's (a restored database) gets a full answer.
+Every answer also carries the owner's time zone and, for the items
+it sends, `reminderTimes`: when each reminder fires, worked out by
+the server's own `Reminder.FireTime`, so the phone does not have to
+repeat the daylight-saving rules to schedule its alarms.
+
+**Alternatives considered:** An updated-at column on each table:
+needs a migration and every write to keep it, and clocks can go
+backwards; the change log already numbers every save in order.
+Sending the change entries themselves: the phone would have to
+rebuild rows from column diffs.
+
+**Consequences:** No schema change. Finished items are not synced,
+so the phone has no history; the completion history stays on the
+server. Pages of a very large delta are not split yet.
