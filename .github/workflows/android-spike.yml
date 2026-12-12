@@ -1,0 +1,38 @@
+name: Android alarm spike
+
+# Builds the M2 alarm spike APK so it can be downloaded to the phone
+# and sideloaded, without a local Android SDK. The spike is a
+# standalone Gradle project; the server's CI never builds it.
+on:
+  pull_request:
+    paths:
+      - 'spikes/AlarmSpikeKotlin/**'
+      - '.github/workflows/android-spike.yml'
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: spikes/AlarmSpikeKotlin
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: >-
+            platforms;android-35
+            build-tools;35.0.0
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon assembleRelease
+      # Signed with this runner's fresh debug key: each build has a
+      # different signature, so uninstall the previous build first.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alarm-spike-apk
+          path: spikes/AlarmSpikeKotlin/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
