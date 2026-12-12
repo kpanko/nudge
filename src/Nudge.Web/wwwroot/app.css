@@ -1841,10 +1841,18 @@ body:has(.item-dialog[open]) {
         gap: 0;
         min-width: 0;
         min-height: var(--control-height);
-        padding: 0 var(--space-1);
+        padding: 0 2px;
         border-radius: 0;
         font-size: 0.8125rem;
         line-height: 1.2;
+    }
+
+    /* The marked view keeps its colours but not bold: in a sixth of
+       a phone's width, bold "Projects" in a wide fallback font (DejaVu
+       Sans, as Firefox on Linux picks) does not fit. */
+    .views > a.active,
+    .views .more.active {
+        font-weight: inherit;
     }
 
     .views > a .count,
@@ -2165,4 +2173,15 @@ kbd {
 /* The row selected with the keyboard (shortcuts.js). */
 main .item:has(> a:focus-visible) {
     background: var(--accent-soft);
+}
+
+/* In forced colours the marked view's own colours are replaced, and
+   on a phone it is not bold either: underline it, which adds no
+   width to the bar's narrow cells. */
+@media (forced-colors: active) {
+    .views a.active,
+    .views .more.active {
+        text-decoration: underline;
+        text-underline-offset: 0.2em;
+    }
 }

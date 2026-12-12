@@ -2,8 +2,8 @@ namespace Nudge.Web.UiTests;
 
 /// <summary>
 /// A test that drives a real browser. It runs only when
-/// <c>NUDGE_PLAYWRIGHT=1</c>, set in CI after Chromium and WebKit are
-/// installed, and is reported as skipped otherwise, so
+/// <c>NUDGE_PLAYWRIGHT=1</c>, set in CI after Chromium, WebKit and
+/// Firefox are installed, and is reported as skipped otherwise, so
 /// <c>dotnet test</c> on a machine without the browsers stays green
 /// and says why.
 /// </summary>
@@ -16,8 +16,9 @@ public sealed class PlaywrightFactAttribute : FactAttribute
         if (Environment.GetEnvironmentVariable(Variable) != "1")
         {
             Skip = $"Set {Variable}=1 to run the browser tests; install"
-                + " Chromium and WebKit first with the built project's"
-                + " playwright.ps1 install chromium webkit.";
+                + " Chromium, WebKit and Firefox first with the built"
+                + " project's playwright.ps1 install chromium webkit"
+                + " firefox.";
         }
     }
 }

@@ -8,8 +8,8 @@ using static Microsoft.Playwright.Assertions;
 namespace Nudge.Web.UiTests;
 
 /// <summary>
-/// Every view at phone size (375x812), on invented data that includes
-/// a long unbroken title: nothing scrolls sideways, the header is one
+/// Every view at phone size, on each of <see cref="Phones"/>, on
+/// invented data that includes a long unbroken title: nothing scrolls sideways, the header is one
 /// row, the views are a bar of six along the foot of the screen that
 /// covers nothing, and buttons and fields are large enough to touch.
 /// </summary>
@@ -116,23 +116,16 @@ public sealed class PhoneLayoutTests
         ("/changes", null),
     ];
 
-    [PlaywrightFact]
-    public async Task EveryView_FitsAPhone()
+    [PlaywrightTheory]
+    [MemberData(nameof(Phones.All), MemberType = typeof(Phones))]
+    public async Task EveryView_FitsAPhone(string phone)
     {
         await using var host = await BrowserHost.StartAsync();
         var (itemId, projectId) = await SeedAsync(host);
         using var playwright = await Playwright.CreateAsync();
-        await using var browser = await playwright.Chromium.LaunchAsync(
-            new BrowserTypeLaunchOptions { Headless = true });
-        await using var context = await browser.NewContextAsync(
-            new BrowserNewContextOptions
-            {
-                BaseURL = host.BaseAddress,
-                IgnoreHTTPSErrors = true,
-                ViewportSize = new ViewportSize { Width = 375, Height = 812 },
-                IsMobile = true,
-                HasTouch = true,
-            });
+        await using var browser = await Phones.LaunchAsync(playwright, phone);
+        await using var context = await Phones.NewContextAsync(
+            playwright, browser, host, phone);
         var page = await context.NewPageAsync();
         await page.GotoAsync("/");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Today");
@@ -157,7 +150,7 @@ public sealed class PhoneLayoutTests
                     .ToHaveTextAsync(new Regex($@"^\s*{active}\s*{count}$"));
             }
 
-            await ExpectFitsAsync(page, path);
+            await ExpectFitsAsync(page, $"{phone} {path}");
         }
 
         foreach (var path in new[]
@@ -168,7 +161,7 @@ public sealed class PhoneLayoutTests
         })
         {
             await page.GotoAsync(path);
-            await ExpectFitsAsync(page, path);
+            await ExpectFitsAsync(page, $"{phone} {path}");
         }
 
         await Expect(page.Locator(".notice")).ToBeVisibleAsync();

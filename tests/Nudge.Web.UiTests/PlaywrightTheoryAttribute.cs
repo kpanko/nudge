@@ -13,9 +13,9 @@ public sealed class PlaywrightTheoryAttribute : TheoryAttribute
                 PlaywrightFactAttribute.Variable) != "1")
         {
             Skip = $"Set {PlaywrightFactAttribute.Variable}=1 to run the"
-                + " browser tests; install Chromium and WebKit first with"
-                + " the built project's playwright.ps1 install chromium"
-                + " webkit.";
+                + " browser tests; install Chromium, WebKit and"
+                + " Firefox first with the built project's playwright.ps1"
+                + " install chromium webkit firefox.";
         }
     }
 }
