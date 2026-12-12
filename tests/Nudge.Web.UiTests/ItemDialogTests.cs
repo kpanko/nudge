@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -347,7 +348,7 @@ public sealed class ItemDialogTests
         await context.Tracing.StartAsync(
             new TracingStartOptions { Screenshots = true, Snapshots = true });
         // Filled from Playwright's own thread, as the test runs.
-        var console = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var console = new ConcurrentQueue<string>();
         page.Console += (_, message) =>
             console.Enqueue($"{DateTimeOffset.UtcNow:O} {message.Type}: {message.Text}");
         page.PageError += (_, error) =>
