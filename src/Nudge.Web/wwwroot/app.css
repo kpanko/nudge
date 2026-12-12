@@ -1841,10 +1841,18 @@ body:has(.item-dialog[open]) {
         gap: 0;
         min-width: 0;
         min-height: var(--control-height);
-        padding: 0 var(--space-1);
+        padding: 0 2px;
         border-radius: 0;
         font-size: 0.8125rem;
         line-height: 1.2;
+    }
+
+    /* The marked view keeps its colours but not bold: in a sixth of
+       a phone's width, bold "Projects" in a wide fallback font (DejaVu
+       Sans, as Firefox on Linux picks) does not fit. */
+    .views > a.active,
+    .views .more.active {
+        font-weight: inherit;
     }
 
     .views > a .count,
