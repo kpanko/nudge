@@ -43,7 +43,7 @@ deployed and tested. Status values: planned | in-progress | done
 
 ---
 
-## M2: Alarm spike — `in-progress`
+## M2: Alarm spike — `done`
 **Goal:** Prove a Kotlin app can deliver reliable exact alarms on
 the owner's phone before building the real app.
 
@@ -55,9 +55,16 @@ the owner's phone before building the real app.
 - [x] Decision recorded: MAUI or Kotlin for the Android app
       (Kotlin, 2026-11-15)
 
+**Outcome (2026-12-12):** the owner sideloaded the spike and
+reported that it works on the phone. The owner chose to skip the
+long Doze, airplane-mode and reboot checks as more effort than they
+are worth; those criteria stay unticked and are left to the M5
+one-week soak.
+
 **Tasks:**
-- [ ] Bare Kotlin Android app with `setAlarmClock` and boot receiver
-- [ ] Sideload and run the checklist on the phone
+- [x] Bare Kotlin Android app with `setAlarmClock` and boot receiver
+      (PR #8)
+- [x] Sideload and try it on the phone (owner, 2026-12-12)
 
 ---
 
@@ -171,7 +178,7 @@ export for history" and "Todoist importer design".)
 
 ---
 
-## M5: Android app — `planned`
+## M5: Android app — `in-progress`
 **Goal:** Reminders that cannot be lost.
 
 **Acceptance criteria:**
