@@ -1,0 +1,84 @@
+# Nudge for Android
+
+The phone app (milestone M5), native Kotlin with Jetpack Compose. It
+is built in stages; this first one signs in to the server with an
+API token, keeps a copy of the open items, projects and contexts,
+syncs it in the background, and shows Today, Inbox and Next actions.
+Reminders (exact alarms with Complete and Snooze) come next; see
+MILESTONES.md M5 and DECISIONS.md, 2026-12-12 "The Android app ships
+reminders first".
+
+It is a standalone Gradle project, outside `Nudge.sln`. The server's
+build and CI never see it; `.github/workflows/android.yml` builds and
+tests it.
+
+## How it syncs
+
+`GET /api/sync` (DECISIONS.md, 2026-12-12 "Sync reads the change
+log"): the first sync asks for everything, later ones send the
+cursor of the last answer and get only what changed. The copy is one
+JSON file in the app's private storage (`copy.json`), replaced whole
+on each save so that a crash cannot leave half of it. A sync runs
+when the app opens, from the Sync button, and every 15 minutes in
+the background while there is a network (WorkManager). Changing the
+server or the token starts the copy over.
+
+## Getting the APK
+
+Every run of the Android workflow keeps the APK as the `nudge-apk`
+artifact (a zip holding `app-release.apk`). Open the run on the
+phone, download the artifact, unzip it and install the APK.
+
+Until the repository has a signing key (below), each CI build is
+signed with that runner's own debug key, so a new build will not
+install over the last one: uninstall first, then sign in again.
+
+## Signing in
+
+Make a token for the phone on the server; it is printed once:
+
+```bash
+flyctl ssh console --app nudge-gtd -C "dotnet /app/Nudge.Web.dll token create phone"
+```
+
+In the app, open Settings, keep the server
+(`https://nudge-gtd.fly.dev`) and paste the token. A lost phone is
+handled with `token revoke phone`.
+
+## A signing key of its own
+
+So that updates install over each other, give the workflow one key.
+Make it once, on any machine with a JDK:
+
+```bash
+keytool -genkeypair -keystore nudge.jks -alias nudge \
+  -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Nudge"
+base64 -w0 nudge.jks
+```
+
+Then add these repository secrets (Settings, Secrets and variables,
+Actions): `NUDGE_ANDROID_KEYSTORE_B64` (the base64 text),
+`NUDGE_ANDROID_KEYSTORE_PASSWORD`, `NUDGE_ANDROID_KEY_ALIAS` (`nudge`)
+and `NUDGE_ANDROID_KEY_PASSWORD`. Keep `nudge.jks` somewhere safe and
+never commit it. Builds signed with it will not install over a
+debug-signed one: uninstall that once.
+
+## Build
+
+Needs a JDK 17 or later and the Android SDK (platform 35,
+build-tools 35), with `ANDROID_HOME` set or a `local.properties`
+holding `sdk.dir`. From this folder:
+
+```bash
+./gradlew testReleaseUnitTest assembleRelease
+```
+
+The APK is `app/build/outputs/apk/release/app-release.apk`.
+
+## Tests
+
+JVM unit tests only (no emulator): the sync answer read and applied
+to the copy, the copy's file, the lists, and the HTTP client against
+a mock server. `src/test/resources/server-sync-*.json` are answers
+the real server gave on the verify skill's invented seed data, so a
+change to the server's answer that the app cannot read fails here.

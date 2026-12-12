@@ -1,0 +1,30 @@
+package nudge.android
+
+import java.time.LocalDate
+
+/** The lists the app shows, worked out from the copy. */
+object Lists {
+    /** Overdue and due today, earliest first. */
+    fun today(copy: LocalCopy, today: LocalDate): List<ItemView> =
+        copy.items
+            .filter { item -> item.due?.let { day(it.date) <= today } == true }
+            .sortedWith(byDue)
+
+    fun inbox(copy: LocalCopy): List<ItemView> =
+        copy.items.filter { it.list == "inbox" }.sortedWith(byDue)
+
+    /** Next actions, leaving out those deferred past [today]. */
+    fun nextActions(copy: LocalCopy, today: LocalDate): List<ItemView> =
+        copy.items
+            .filter { it.list == "nextAction" }
+            .filter { item -> item.deferUntil?.let { day(it) <= today } ?: true }
+            .sortedWith(byDue)
+
+    private fun day(text: String): LocalDate = LocalDate.parse(text)
+
+    /** By due date and time, undated last, then by title. */
+    private val byDue: Comparator<ItemView> = compareBy<ItemView>(
+        { it.due?.date ?: "9999-12-31" },
+        { it.due?.time ?: "99" },
+    ).thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+}

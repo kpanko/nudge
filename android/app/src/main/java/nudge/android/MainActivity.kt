@@ -1,0 +1,226 @@
+package nudge.android
+
+import android.os.Bundle
+import android.text.format.DateUtils
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalDate
+import java.time.ZoneId
+
+class MainActivity : ComponentActivity() {
+    private val model: MainModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            val colors = if (isSystemInDarkTheme()) {
+                darkColorScheme()
+            } else {
+                lightColorScheme()
+            }
+            MaterialTheme(colorScheme = colors) {
+                Surface(Modifier.fillMaxSize()) {
+                    val state by model.state.collectAsStateWithLifecycle()
+                    MainScreen(state, model::syncNow, model::saveSettings)
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        model.syncNow()
+    }
+}
+
+@Composable
+private fun MainScreen(
+    state: MainState,
+    onSync: () -> Unit,
+    onSave: (String, String) -> Unit,
+) {
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    val settingUp = !state.hasToken
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Nudge", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onSync, enabled = !state.syncing) {
+                Text(if (state.syncing) "Syncing" else "Sync")
+            }
+            TextButton(onClick = { showSettings = !showSettings }) {
+                Text(if (showSettings) "Lists" else "Settings")
+            }
+        }
+        if (showSettings || settingUp) {
+            SettingsForm(state) { url, token ->
+                onSave(url, token)
+                showSettings = false
+            }
+        } else {
+            ListsView(state.copy, Modifier.weight(1f))
+        }
+        StatusLine(state)
+    }
+}
+
+@Composable
+private fun ListsView(copy: LocalCopy?, modifier: Modifier) {
+    var tab by remember { mutableIntStateOf(0) }
+    val names = listOf("Today", "Inbox", "Next")
+    Column(modifier) {
+        TabRow(selectedTabIndex = tab) {
+            names.forEachIndexed { index, name ->
+                Tab(
+                    selected = tab == index,
+                    onClick = { tab = index },
+                    text = { Text(name) },
+                )
+            }
+        }
+        if (copy == null) {
+            Text(
+                "Nothing synced yet.",
+                Modifier.padding(16.dp),
+            )
+            return@Column
+        }
+
+        val today = LocalDate.now(zoneOf(copy))
+        val items = when (tab) {
+            0 -> Lists.today(copy, today)
+            1 -> Lists.inbox(copy)
+            else -> Lists.nextActions(copy, today)
+        }
+        val projects = copy.projects.associate { it.id to it.name }
+        if (items.isEmpty()) {
+            Text("Nothing here.", Modifier.padding(16.dp))
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(items, key = { it.id }) { item ->
+                ItemRow(item, projects[item.projectId], today)
+                HorizontalDivider()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ItemRow(item: ItemView, project: String?, today: LocalDate) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text(item.title, style = MaterialTheme.typography.bodyLarge)
+        val facts = listOfNotNull(
+            item.due?.let { Words.due(it, today) },
+            project,
+            if (item.repeat != null) "repeats" else null,
+        )
+        if (facts.isNotEmpty()) {
+            Text(
+                facts.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsForm(state: MainState, onSave: (String, String) -> Unit) {
+    var server by rememberSaveable { mutableStateOf(state.serverUrl) }
+    var token by rememberSaveable { mutableStateOf("") }
+    Column(
+        Modifier.fillMaxWidth().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            "Sign in with an API token made on the server for this phone.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        OutlinedTextField(
+            value = server,
+            onValueChange = { server = it },
+            label = { Text("Server") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = token,
+            onValueChange = { token = it },
+            label = {
+                Text(if (state.hasToken) "New API token (optional)" else "API token")
+            },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(
+            onClick = { onSave(server, token) },
+            enabled = server.isNotBlank() && (state.hasToken || token.isNotBlank()),
+        ) {
+            Text("Save")
+        }
+    }
+}
+
+@Composable
+private fun StatusLine(state: MainState) {
+    val text = when {
+        state.syncing -> "Syncing…"
+        state.lastError.isNotEmpty() -> state.lastError
+        state.lastSyncAt == 0L -> "Not synced yet."
+        else -> "Synced " + DateUtils.getRelativeTimeSpanString(
+            state.lastSyncAt,
+            System.currentTimeMillis(),
+            DateUtils.MINUTE_IN_MILLIS,
+        )
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+    )
+}
+
+private fun zoneOf(copy: LocalCopy): ZoneId =
+    try {
+        ZoneId.of(copy.timeZone)
+    } catch (e: java.time.DateTimeException) {
+        ZoneId.systemDefault()
+    }

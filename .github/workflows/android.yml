@@ -1,0 +1,69 @@
+name: Android
+
+# Builds and tests the Android app (android/) and keeps its APK as
+# the run's nudge-apk artifact. The server's CI does not build it.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: >-
+            platforms;android-35
+            build-tools;35.0.0
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The app's signing key, if the repository has one in its
+      # secrets (see android/README.md); otherwise the build is
+      # signed with this runner's debug key.
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.NUDGE_ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nudge.jks"
+            echo "NUDGE_KEYSTORE=$RUNNER_TEMP/nudge.jks" >> "$GITHUB_ENV"
+          else
+            echo "No signing key in secrets; using the debug key."
+          fi
+
+      - run: >-
+          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+          -PnudgeVersionCode=${{ github.run_number }}
+        env:
+          NUDGE_KEYSTORE_PASSWORD: ${{ secrets.NUDGE_ANDROID_KEYSTORE_PASSWORD }}
+          NUDGE_KEY_ALIAS: ${{ secrets.NUDGE_ANDROID_KEY_ALIAS }}
+          NUDGE_KEY_PASSWORD: ${{ secrets.NUDGE_ANDROID_KEY_PASSWORD }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nudge-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-reports
+          path: android/app/build/reports/tests
+          if-no-files-found: ignore
