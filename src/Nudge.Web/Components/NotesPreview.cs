@@ -98,12 +98,12 @@ public static partial class NotesPreview
     [GeneratedRegex(@"^\s*(?:`{3,}[^`]*|~{3,}.*)$")]
     private static partial Regex Fence();
 
-    /// <summary>The destination may hold one level of balanced
-    /// brackets, as in a_(b).</summary>
-    [GeneratedRegex(@"!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)")]
+    /// <summary>The destination may hold balanced brackets two deep,
+    /// as in a_(b_(c)).</summary>
+    [GeneratedRegex(@"!\[([^\]]*)\]\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)")]
     private static partial Regex Image();
 
-    [GeneratedRegex(@"\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)")]
+    [GeneratedRegex(@"\[([^\]]+)\]\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)")]
     private static partial Regex Link();
 
     [GeneratedRegex(@"<((?:https?|mailto):[^>\s]+)>")]

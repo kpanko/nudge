@@ -40,6 +40,8 @@ public sealed class NotesPreviewTests
     [InlineData("![a fern](https://example.test/f.png)", "a fern")]
     [InlineData("<https://example.test/x>", "https://example.test/x")]
     [InlineData("[guide](https://example.test/a_(b))", "guide")]
+    [InlineData("[guide](https://example.test/a_(b_(c))) ok", "guide ok")]
+    [InlineData("![f](https://example.test/a_(b_(c)).png)", "f")]
     [InlineData("![fern](https://example.test/f_(1).png) ok", "fern ok")]
     [InlineData("[t](https://example.test \"Title\")", "t")]
     [InlineData("run `__init__` now", "run __init__ now")]
