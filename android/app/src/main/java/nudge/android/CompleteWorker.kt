@@ -35,7 +35,7 @@ class CompleteWorker(
         for (pending in queue.load()) {
             try {
                 client.complete(pending)
-                queue.remove(pending.key)
+                Alarms.sent(queue, pending.key)
             } catch (e: SyncFailure) {
                 settings.lastError = "Completion not sent yet: ${e.message}"
                 return Result.retry()

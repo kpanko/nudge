@@ -61,6 +61,15 @@ object Alarms {
     )
 
     /**
+     * Forgets a completion the server has. Under the same lock as
+     * Complete, so one is never taken off the queue before its
+     * item's firings are saved as done.
+     */
+    fun sent(queue: CompleteQueue, key: String) = synchronized(lock) {
+        queue.remove(key)
+    }
+
+    /**
      * Brings the alarms in line with the copy: after a sync, at
      * start and after a reboot. Alarms and notifications of firings
      * that are gone are taken away; pending ones are set, and those
