@@ -64,4 +64,28 @@ class NudgeClientTest {
             assertTrue(e.message!!.contains("could not be read"))
         }
     }
+
+    @Test
+    fun sync_PlainHttpToAnotherHost_IsRefusedBeforeSending() = runTest {
+        val client = NudgeClient("http://nudge.example.com", "invented-token")
+
+        try {
+            client.sync(null)
+            fail("no failure")
+        } catch (e: SyncFailure) {
+            assertTrue(e.message!!.contains("https://"))
+        }
+    }
+
+    @Test
+    fun sync_TokenWithCharactersAHeaderCannotCarry_SaysSo() = runTest {
+        try {
+            client(token = "caf\u00e9").sync(null)
+            fail("no failure")
+        } catch (e: SyncFailure) {
+            assertTrue(e.message!!.contains("API token"))
+        }
+
+        assertEquals(0, server.requestCount)
+    }
 }

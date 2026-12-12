@@ -33,6 +33,36 @@ class ListsTest {
     }
 
     @Test
+    fun today_LeavesOutDeferredAndSomeday() {
+        val copy = copyOf(
+            Fixtures.item("1", "Due", due = "2026-11-20"),
+            Fixtures.item(
+                "2",
+                "Deferred",
+                due = "2026-11-20",
+                deferUntil = "2026-11-22",
+            ),
+            Fixtures.item(
+                "3",
+                "Deferred to today",
+                due = "2026-11-19",
+                deferUntil = "2026-11-20",
+            ),
+            Fixtures.item(
+                "4",
+                "Maybe",
+                due = "2026-11-20",
+                list = "someday",
+            ),
+        )
+
+        assertEquals(
+            listOf("Deferred to today", "Due"),
+            Lists.today(copy, today).map { it.title },
+        )
+    }
+
+    @Test
     fun nextActions_LeaveOutDeferredAndOtherLists() {
         val copy = copyOf(
             Fixtures.item("1", "Paint"),

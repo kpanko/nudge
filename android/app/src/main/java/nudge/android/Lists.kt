@@ -4,10 +4,15 @@ import java.time.LocalDate
 
 /** The lists the app shows, worked out from the copy. */
 object Lists {
-    /** Overdue and due today, earliest first. */
+    /**
+     * Overdue and due today, earliest first, leaving out Someday/maybe
+     * and items deferred past [today], as the server's Today view does.
+     */
     fun today(copy: LocalCopy, today: LocalDate): List<ItemView> =
         copy.items
             .filter { item -> item.due?.let { day(it.date) <= today } == true }
+            .filter { it.list != "someday" }
+            .filter { item -> notDeferred(item, today) }
             .sortedWith(byDue)
 
     fun inbox(copy: LocalCopy): List<ItemView> =
@@ -17,8 +22,11 @@ object Lists {
     fun nextActions(copy: LocalCopy, today: LocalDate): List<ItemView> =
         copy.items
             .filter { it.list == "nextAction" }
-            .filter { item -> item.deferUntil?.let { day(it) <= today } ?: true }
+            .filter { item -> notDeferred(item, today) }
             .sortedWith(byDue)
+
+    private fun notDeferred(item: ItemView, today: LocalDate): Boolean =
+        item.deferUntil?.let { day(it) <= today } ?: true
 
     private fun day(text: String): LocalDate = LocalDate.parse(text)
 

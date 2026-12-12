@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** What the screen shows. */
@@ -23,6 +24,15 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(read(syncing = false))
     val state: StateFlow<MainState> = _state
 
+    init {
+        // Background syncs change the copy too; show what they bring.
+        viewModelScope.launch {
+            Syncer.finished.drop(1).collect {
+                _state.value = read(syncing = _state.value.syncing)
+            }
+        }
+    }
+
     fun syncNow() {
         if (_state.value.syncing) {
             return
@@ -30,26 +40,25 @@ class MainModel(app: Application) : AndroidViewModel(app) {
 
         _state.value = read(syncing = true)
         viewModelScope.launch {
-            Syncer.run(getApplication())
-            _state.value = read(syncing = false)
+            try {
+                Syncer.run(getApplication())
+            } finally {
+                _state.value = read(syncing = false)
+            }
         }
     }
 
-    /** A new server or token starts the copy over. */
+    /** A new server or token starts the copy over, then syncs. */
     fun saveSettings(serverUrl: String, token: String) {
-        val changed = serverUrl.trim() != settings.serverUrl
-            || (token.isNotBlank() && token.trim() != settings.token)
-        settings.serverUrl = serverUrl
-        if (token.isNotBlank()) {
-            settings.token = token
+        _state.value = read(syncing = true)
+        viewModelScope.launch {
+            try {
+                Syncer.changeServer(getApplication(), serverUrl, token)
+                Syncer.run(getApplication())
+            } finally {
+                _state.value = read(syncing = false)
+            }
         }
-
-        if (changed) {
-            store.clear()
-            settings.lastSyncAt = 0
-        }
-
-        syncNow()
     }
 
     private fun read(syncing: Boolean): MainState = MainState(

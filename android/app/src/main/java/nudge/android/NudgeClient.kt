@@ -5,6 +5,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -20,15 +21,13 @@ class NudgeClient(
 ) {
     /** GET /api/sync, everything if [after] is null. */
     suspend fun sync(after: Long?): SyncView = withContext(Dispatchers.IO) {
-        val base = serverUrl.trimEnd('/').toHttpUrlOrNull()
-            ?: throw SyncFailure("The server address is not a web address.")
-        val url = base.newBuilder()
+        val url = base().newBuilder()
             .addPathSegments("api/sync")
             .apply { if (after != null) addQueryParameter("after", "$after") }
             .build()
         val request = Request.Builder()
             .url(url)
-            .header("Authorization", "Bearer $token")
+            .header("Authorization", "Bearer ${checkedToken()}")
             .header("Accept", "application/json")
             .build()
         try {
@@ -54,7 +53,34 @@ class NudgeClient(
         }
     }
 
+    /**
+     * The server address. Only https carries the token, except to this
+     * device itself, which the tests use.
+     */
+    private fun base(): HttpUrl {
+        val base = serverUrl.trim().trimEnd('/').toHttpUrlOrNull()
+            ?: throw SyncFailure("The server address is not a web address.")
+        if (!base.isHttps && base.host !in loopback) {
+            throw SyncFailure("The server address must start with https://.")
+        }
+
+        return base
+    }
+
+    /** The token, if it can go in a header; OkHttp throws otherwise. */
+    private fun checkedToken(): String {
+        if (token.any { it < '\u0021' || it > '\u007e' }) {
+            throw SyncFailure(
+                "The API token has characters a token cannot have.",
+            )
+        }
+
+        return token
+    }
+
     companion object {
+        private val loopback = setOf("localhost", "127.0.0.1", "::1")
+
         val defaultHttp: OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
