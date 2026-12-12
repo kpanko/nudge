@@ -41,7 +41,7 @@ class NudgeClient(
             .build()
         val request = Request.Builder()
             .url(url)
-            .header("Authorization", "Bearer $token")
+            .header("Authorization", "Bearer ${checkedToken()}")
             .header("Accept", "application/json")
             .build()
         try {
@@ -87,7 +87,7 @@ class NudgeClient(
             }.toString()
             val request = Request.Builder()
                 .url(url)
-                .header("Authorization", "Bearer $token")
+                .header("Authorization", "Bearer ${checkedToken()}")
                 .header("Idempotency-Key", pending.key)
                 .post(body.toRequestBody("application/json".toMediaType()))
                 .build()
@@ -116,10 +116,34 @@ class NudgeClient(
             }
         }
 
-    private fun base(): HttpUrl = serverUrl.trimEnd('/').toHttpUrlOrNull()
-        ?: throw SyncFailure("The server address is not a web address.")
+    /**
+     * The server address. Only https carries the token, except to this
+     * device itself, which the tests use.
+     */
+    private fun base(): HttpUrl {
+        val base = serverUrl.trim().trimEnd('/').toHttpUrlOrNull()
+            ?: throw SyncFailure("The server address is not a web address.")
+        if (!base.isHttps && base.host !in loopback) {
+            throw SyncFailure("The server address must start with https://.")
+        }
+
+        return base
+    }
+
+    /** The token, if it can go in a header; OkHttp throws otherwise. */
+    private fun checkedToken(): String {
+        if (token.any { it < '\u0021' || it > '\u007e' }) {
+            throw SyncFailure(
+                "The API token has characters a token cannot have.",
+            )
+        }
+
+        return token
+    }
 
     companion object {
+        private val loopback = setOf("localhost", "127.0.0.1", "::1")
+
         val defaultHttp: OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)

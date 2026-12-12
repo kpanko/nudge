@@ -32,9 +32,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -44,6 +46,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     private val model: MainModel by viewModels()
@@ -141,7 +145,7 @@ private fun ListsView(
             return@Column
         }
 
-        val today = LocalDate.now(zoneOf(copy.timeZone))
+        val today by rememberToday(zoneOf(copy.timeZone))
         val items = when (tab) {
             0 -> Lists.today(copy, today, hidden)
             1 -> Lists.inbox(copy, hidden)
@@ -236,3 +240,16 @@ private fun StatusLine(state: MainState) {
         modifier = Modifier.fillMaxWidth().padding(16.dp),
     )
 }
+
+/**
+ * Today in the owner's zone, kept current: it is read again each
+ * minute and changes at midnight while the screen stays open.
+ */
+@Composable
+private fun rememberToday(zone: ZoneId): State<LocalDate> =
+    produceState(LocalDate.now(zone), zone) {
+        while (true) {
+            value = LocalDate.now(zone)
+            delay(60_000)
+        }
+    }
