@@ -1,88 +1,2187 @@
+/* Tokens. Every colour used below comes from here, so the light and
+   dark schemes differ only in this block. */
 :root {
     color-scheme: light dark;
+
+    --bg: #f4f5f8;
+    --surface: #ffffff;
+    --surface-2: #eceff4;
+    --text: #1b2230;
+    --muted: #525c6d;
+    --line: #d8dde5;
+    --field-line: #778092;
+    --accent: #1b5ab8;
+    --accent-soft: #e2ecfb;
+    --on-accent: #ffffff;
+    --complete: #1a7040;
+    --complete-hover: #145a33;
+    --on-complete: #ffffff;
+    --danger: #b3261e;
+    --danger-hover: #8f1e18;
+    --danger-soft: #fcebe9;
+    --on-danger: #ffffff;
+
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.5rem;
+    --radius-s: 0.375rem;
+    --radius: 0.625rem;
+    --control-height: 2.25rem;
+
     font-family: system-ui, sans-serif;
     line-height: 1.5;
 }
 
-body {
-    margin: 0;
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #11151c;
+        --surface: #1b212b;
+        --surface-2: #272f3b;
+        --text: #e7ebf2;
+        --muted: #a7b1c1;
+        --line: #333c4a;
+        --field-line: #7d8899;
+        --accent: #90bbff;
+        --accent-soft: #223553;
+        --on-accent: #0d1f3a;
+        --complete: #4fc78d;
+        --complete-hover: #6dd6a3;
+        --on-complete: #06180e;
+        --danger: #ff9a90;
+        --danger-hover: #ffb4ac;
+        --danger-soft: #42211f;
+        --on-danger: #2b0805;
+    }
 }
 
+/* Page */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+}
+
+main {
+    max-width: 48rem;
+    padding: var(--space-4);
+    margin: 0 auto;
+}
+
+h1 {
+    margin: var(--space-2) 0 var(--space-3);
+    font-size: 1.5rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+h2 {
+    margin: 0 0 var(--space-2);
+    font-size: 1rem;
+    line-height: 1.3;
+}
+
+p {
+    margin: 0 0 var(--space-3);
+}
+
+a {
+    color: var(--accent);
+    text-underline-offset: 0.15em;
+}
+
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* Header */
 .top {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: 0.5rem 1rem;
-    border-bottom: 1px solid #8884;
+    gap: var(--space-4);
+    padding: var(--space-2) var(--space-4);
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
 }
 
 .brand {
-    font-weight: 600;
+    font-size: 1.125rem;
+    font-weight: 700;
     text-decoration: none;
     color: inherit;
+}
+
+/* The header's menu: Changes and Sign out, rarely needed, out of the
+   row (see menus.js). */
+.account {
+    position: relative;
+    flex: none;
+    margin-left: auto;
+}
+
+.menu-button,
+.views .more {
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+
+.menu-button {
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-s);
+}
+
+.menu-button:hover,
+.menu-button[aria-expanded="true"] {
+    background: var(--surface-2);
+}
+
+.menu-button[aria-expanded="false"] + .menu {
+    display: none;
+}
+
+.menu {
+    position: absolute;
+    top: calc(100% + var(--space-1));
+    right: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    min-width: 10rem;
+    padding: var(--space-1);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.15);
+}
+
+.menu > a,
+.menu .sign-out button {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: var(--control-height);
+    padding: var(--space-1) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-s);
+    background: none;
+    color: var(--text);
+    font-weight: inherit;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.menu > a:hover,
+.menu .sign-out button:hover {
+    background: var(--surface-2);
+}
+
+.menu > a.active {
+    font-weight: 600;
 }
 
 .sign-out {
     margin: 0;
 }
 
-main {
-    max-width: 48rem;
-    padding: 1rem;
-    margin: 0 auto;
-}
-
 .views {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
+    flex: 1;
+    gap: var(--space-1);
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
 }
 
-.views a.active {
+.views a,
+.views .more {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-s);
+    color: var(--text);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+/* More and its panel are for a phone's bottom bar: elsewhere the
+   button is hidden and the views behind it stand in the row. */
+.views .more {
+    display: none;
+}
+
+.more-views {
+    display: contents;
+}
+
+.views a:hover,
+.views .more:hover {
+    background: var(--surface-2);
+}
+
+.views a.active,
+.views .more.active {
+    background: var(--accent);
+    color: var(--on-accent);
     font-weight: 600;
+}
+
+/* How many items are on Today (late or due today), in the inbox,
+   or missed. */
+.views .count {
+    margin-left: var(--space-2);
+    padding: 0 var(--space-2);
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+.views a.active .count,
+.views .more.active .count {
+    background: var(--on-accent);
+}
+
+/* A missed reminder needs the owner: Missed stands out. */
+.views a.alert:not(.active),
+.views .more.alert:not(.active) {
+    color: var(--danger);
+    font-weight: 600;
+}
+
+.views a.alert .count,
+.views .more.alert .count {
+    background: var(--danger-soft);
+    color: var(--danger);
+}
+
+.views a.alert.active .count,
+.views .more.alert.active .count {
+    background: var(--on-accent);
+}
+
+/* Capture from any view. A refusal takes a row of its own. */
+.quick-add {
+    display: flex;
+    flex: 0 1 14rem;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    min-width: 0;
+}
+
+.quick-add .capture-field {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+/* The capture box. While it holds date words, its own text is hidden
+   and a copy on top shows them. A stroke makes them bold: a bolder
+   font would be wider and put the caret in the wrong place. */
+.capture-field {
+    display: block;
+    position: relative;
+}
+
+.capture-field.has-date input[type="text"] {
+    color: transparent;
+    caret-color: var(--text);
+}
+
+.capture-mirror {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    overflow: hidden;
+    border: 0 solid transparent;
+    color: var(--text);
+    white-space: pre;
+    pointer-events: none;
+}
+
+.capture-date {
+    color: var(--accent);
+    -webkit-text-stroke: 0.04em currentColor;
+}
+
+/* Date words with no title after them yet: not a date until one is
+   typed, so marked but not in the accent. */
+.capture-date.pending {
+    color: var(--text);
+    -webkit-text-stroke: 0;
+    text-decoration: underline dotted var(--accent);
+    text-underline-offset: 0.2em;
+}
+
+.capture-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.quick-add button {
+    flex: none;
+}
+
+/* Between phone and desktop, leave the view links more room. */
+@media (max-width: 60rem) {
+    .quick-add {
+        flex-basis: 10rem;
+    }
+}
+
+.top:has(.quick-add .error) {
+    flex-wrap: wrap;
+}
+
+.top:has(.quick-add .error) .quick-add {
+    flex-basis: 100%;
+    order: 1;
+}
+
+/* Controls */
+button,
+input,
+select,
+textarea {
+    font: inherit;
+    color: inherit;
+}
+
+button {
+    min-height: var(--control-height);
+    padding: var(--space-1) var(--space-3);
+    background: var(--surface-2);
+    border: 1px solid var(--field-line);
+    border-radius: var(--radius-s);
+    font-weight: 600;
+    overflow-wrap: normal;
+    cursor: pointer;
+}
+
+button:hover {
+    background: var(--line);
+}
+
+button.complete {
+    background: var(--complete);
+    border-color: var(--complete);
+    color: var(--on-complete);
+}
+
+button.complete:hover {
+    background: var(--complete-hover);
+    border-color: var(--complete-hover);
+}
+
+button.danger {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: var(--on-danger);
+}
+
+button.danger:hover {
+    background: var(--danger-hover);
+    border-color: var(--danger-hover);
+}
+
+input,
+select,
+textarea {
+    width: 100%;
+    min-width: 0;
+    min-height: var(--control-height);
+    padding: var(--space-1) var(--space-2);
+    background: var(--surface);
+    border: 1px solid var(--field-line);
+    border-radius: var(--radius-s);
+}
+
+input[type="checkbox"] {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    min-height: 0;
+    margin: 0;
+    accent-color: var(--accent);
+}
+
+textarea {
+    display: block;
+    resize: vertical;
+}
+
+::placeholder {
+    color: var(--muted);
+    opacity: 1;
+}
+
+/* Forms */
+.inline {
+    display: inline-flex;
+    max-width: 100%;
+}
+
+.fields,
+.field-row,
+.capture,
+.process {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-3);
+}
+
+.fields {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.fields > button {
+    align-self: flex-start;
+}
+
+.fields label,
+.field-row label,
+.capture label,
+.process label {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.fields input,
+.fields select,
+.fields textarea,
+.field-row input,
+.field-row select,
+.capture input,
+.process input,
+.process select {
+    color: var(--text);
+    font-size: 1rem;
+    font-weight: 400;
+}
+
+.field-row label,
+.capture label {
+    flex: 1 1 14rem;
+    min-width: 0;
+}
+
+.field-row > input,
+.field-row > select {
+    flex: 1 1 10rem;
+    width: auto;
+}
+
+.field-row .hint {
+    flex-basis: 100%;
+}
+
+.fields label.check {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text);
+    font-size: 1rem;
+    font-weight: 400;
+}
+
+.process {
+    margin-top: var(--space-1);
+}
+
+.process label {
+    flex: 1 1 9rem;
+}
+
+/* An inbox row's processing controls, opened on demand. */
+.organize {
+    flex: 1 1 100%;
+    min-width: 0;
+}
+
+.organize > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-height);
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-s);
+    color: var(--accent);
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+}
+
+.organize > summary::-webkit-details-marker {
+    display: none;
+}
+
+.organize > summary::before {
+    content: "";
+    width: 0.45em;
+    height: 0.45em;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg);
+}
+
+.organize[open] > summary::before {
+    transform: rotate(45deg);
+}
+
+.organize > summary:hover {
+    background: var(--surface-2);
+}
+
+.organize > .field-row,
+.organize > label {
+    padding-top: var(--space-2);
+}
+
+.capture,
+main > .field-row {
+    padding: var(--space-3);
+    margin-bottom: var(--space-4);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+
+main > .inline {
+    margin-bottom: var(--space-4);
+}
+
+form .error {
+    flex-basis: 100%;
+    margin: 0;
+}
+
+/* Lists and groups */
+.group {
+    padding: var(--space-3) var(--space-4);
+    margin-bottom: var(--space-4);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+
+.group > :last-child,
+.group > .items:last-child > .item:last-child {
+    margin-bottom: 0;
+    padding-bottom: 0;
+}
+
+.group > form + form {
+    margin-top: var(--space-2);
+}
+
+.group > ul > li > form {
+    flex: none;
+}
+
+.group > ul:not(.items, .projects) {
+    padding: 0;
+    margin: 0 0 var(--space-2);
+    list-style: none;
+}
+
+.group > ul:not(.items, .projects) > li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-1) 0;
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+}
+
+.group > ul:empty {
+    display: none;
 }
 
 .items,
 .projects {
-    list-style: none;
     padding: 0;
+    margin: 0 0 var(--space-4);
+    list-style: none;
 }
 
+main > .items,
+main > .projects {
+    padding: 0 var(--space-4);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+
+.group .items,
+.group .projects {
+    margin-bottom: 0;
+}
+
+/* A list's row: the round complete button, the title over one line
+   of facts, and on the right the quick date and organize buttons.
+   Anything else (the organize controls, a missed reminder, an
+   error) goes below. */
 .item {
-    padding: 0.4rem 0;
-    border-bottom: 1px solid #8882;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+        "check title when more"
+        "check facts when more";
+    column-gap: var(--space-2);
+    align-items: center;
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--line);
 }
 
-.inline,
-.inline label {
-    display: inline;
+.item:not(:has(> form.inline)) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+        "title"
+        "facts";
 }
 
-.fields label {
+.item:last-child,
+.projects > li:last-child,
+.group > ul > li:last-child {
+    border-bottom: 0;
+}
+
+.item > * {
+    grid-column: 2 / -1;
+}
+
+.item > form.inline {
+    grid-area: check;
+    align-self: center;
+}
+
+.item > a {
+    grid-area: title;
+    justify-self: start;
+    max-width: 100%;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.item > .facts {
+    grid-area: facts;
+}
+
+.item > .when {
+    grid-area: when;
+}
+
+.item > .organize-toggle {
+    grid-area: more;
+}
+
+.item > .process {
+    grid-column: 1 / -1;
+    margin-top: 0;
+}
+
+.item > .process:not(:has(> :not([hidden]))) {
+    display: none;
+}
+
+/* The complete button: a round box, filled on hover and focus. The
+   box is drawn inside a larger target. */
+button.check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-height);
+    min-height: var(--control-height);
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: var(--complete);
+}
+
+button.check::before {
+    content: "";
+    box-sizing: border-box;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 2px solid var(--field-line);
+    border-radius: 50%;
+}
+
+button.check:hover,
+button.check:focus-visible {
+    background: transparent;
+}
+
+button.check:hover::before,
+button.check:focus-visible::before {
+    border-color: var(--complete);
+    background: color-mix(in srgb, var(--complete) 25%, transparent);
+}
+
+button.check:disabled {
+    cursor: default;
+}
+
+/* The row's small buttons: the quick date and organize. */
+.when-button,
+.organize-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-height);
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted);
+}
+
+.when-button:hover,
+.organize-toggle:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.when-button svg {
+    width: 1.125rem;
+    height: 1.125rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+}
+
+.organize-toggle::before {
+    content: "";
+    width: 0.45em;
+    height: 0.45em;
+    margin-top: -0.2em;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+}
+
+.organize-toggle[aria-expanded="true"] {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.organize-toggle[aria-expanded="true"]::before {
+    margin-top: 0.2em;
+    transform: rotate(-135deg);
+}
+
+.process > .organize {
+    padding-top: var(--space-2);
+}
+
+.process > .organize[hidden] {
+    display: none;
+}
+
+/* The quick date menu, a popover: under its button where the browser
+   can anchor it, in the middle of the screen where it cannot, and a
+   sheet along the bottom on a phone. */
+.when > .error {
+    max-width: 12rem;
+}
+
+.when-menu {
+    min-width: 14rem;
+    padding: var(--space-1);
+    margin: auto;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.2);
+}
+
+.when-menu > button {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    width: 100%;
+    background: transparent;
+    border-color: transparent;
+    font-weight: 500;
+    text-align: left;
+}
+
+.when-menu > button:hover {
+    background: var(--surface-2);
+}
+
+.when-menu .day {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.when-menu > .pick {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3) var(--space-2);
+    border-block: 1px solid var(--line);
+    margin-block: var(--space-1);
+}
+
+.when-menu > .pick label {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-1);
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.when-menu > .pick input {
+    color: var(--text);
+    font-size: 1rem;
+    font-weight: 400;
+}
+
+@supports (position-area: bottom) {
+    .when-menu {
+        position-area: bottom span-left;
+        position-try-fallbacks: flip-block;
+        margin: var(--space-1) 0;
+    }
+}
+
+/* The date and time pickers (DateField, TimeField, and DatePanel in
+   the quick date menu): a field-like button, and in its popover a
+   typed box, the quick choices and a month calendar, or a list of
+   times. */
+.picker {
+    display: inline-flex;
+    min-width: 0;
+}
+
+.picker-button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    min-width: 0;
+    background: var(--surface);
+    border-color: var(--field-line);
+    color: var(--text);
+    font-weight: 400;
+    text-align: left;
+}
+
+.picker-button.empty {
+    color: var(--muted);
+}
+
+.picker-button svg {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+}
+
+.picker-button > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.labelled {
+    display: flex;
+    flex: 1 1 14rem;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.labelled > .picker {
+    font-size: 1rem;
+}
+
+/* Only while open: a popover's display must stay the browser's, or
+   it shows while closed. */
+.date-panel,
+.time-menu:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.date-panel {
+    width: 17.5rem;
+    max-width: 100%;
+}
+
+.time-menu {
+    width: 12rem;
+}
+
+.picker-typed {
+    width: 100%;
+    margin-bottom: var(--space-1);
+}
+
+.when-menu .error {
+    margin: 0 var(--space-2);
+}
+
+.when-menu .choices {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: var(--space-1);
+    border-bottom: 1px solid var(--line);
+}
+
+.when-menu .choices > button {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    width: 100%;
+    background: transparent;
+    border-color: transparent;
+    font-weight: 500;
+    text-align: left;
+}
+
+.when-menu .choices > button:hover,
+.time-list > button:hover,
+.calendar-grid > button:hover,
+.month-step:hover {
+    background: var(--surface-2);
+}
+
+.calendar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-1) 0;
+}
+
+.calendar-head .month {
+    font-weight: 600;
+}
+
+.month-step {
+    width: var(--control-height);
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
+    font-size: 1.25rem;
+    line-height: 1;
+}
+
+.calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    text-align: center;
+}
+
+.calendar-grid .weekday {
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.calendar-grid > button {
+    justify-self: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
+    border-radius: 50%;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+
+.calendar-grid > button.past {
+    color: var(--muted);
+}
+
+.calendar-grid > button.today {
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 700;
+}
+
+.calendar-grid > button.chosen,
+.time-list > button.chosen {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+}
+
+.time-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 15rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.time-list > button {
+    background: transparent;
+    border-color: transparent;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    text-align: left;
+}
+
+@supports (position-area: bottom) {
+    .picker-menu {
+        position-area: bottom span-right;
+        position-try-fallbacks: flip-block, flip-inline,
+            flip-block flip-inline;
+    }
+}
+
+.projects > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+}
+
+/* Fact chips */
+.facts {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    max-width: 100%;
+    vertical-align: middle;
+}
+
+.fact {
+    display: inline-block;
+    max-width: 100%;
+    padding: 0.0625rem var(--space-2);
+    background: var(--surface-2);
+    border-radius: var(--radius-s);
+    color: var(--muted);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+}
+
+a.fact {
+    color: var(--accent);
+}
+
+.fact.context {
+    background: var(--accent-soft);
+    color: var(--text);
+}
+
+.fact.overdue,
+.fact.warn {
+    background: var(--danger-soft);
+    color: var(--danger);
+    font-weight: 600;
+}
+
+/* In a row, the facts are one quiet line that is cut short rather
+   than wrapped. Only a date due today or late has a colour. */
+.item > .facts {
     display: block;
-    margin-bottom: 0.4rem;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
-.facts .fact {
-    margin-left: 0.5rem;
-    font-size: 0.85em;
-    opacity: 0.8;
+.item > .facts:not(:has(*)) {
+    display: none;
 }
 
+.item > .facts > .fact {
+    display: inline;
+    padding: 0;
+    background: none;
+    border-radius: 0;
+    color: var(--muted);
+    font-weight: 400;
+    overflow-wrap: normal;
+}
+
+.item > .facts > .fact + .fact::before {
+    content: "\00b7";
+    display: inline-block;
+    margin: 0 0.4em;
+}
+
+.item > .facts > .fact.overdue {
+    color: var(--danger);
+    font-weight: 600;
+}
+
+.item > .facts > .fact.due-today {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+/* Messages */
 .overdue,
 .warn,
 .error {
-    color: #c33;
+    color: var(--danger);
 }
 
+/* Reminders that have come due (reminders.js), at the top of the
+   page, above its heading. */
+.reminder-alerts {
+    display: grid;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+}
+
+.reminder-alerts[hidden] {
+    display: none;
+}
+
+.reminder-alerts > div {
+    display: grid;
+    gap: var(--space-2);
+}
+
+.reminder-alert {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent);
+    border-left-width: 0.375rem;
+    border-radius: var(--radius);
+    overflow-wrap: anywhere;
+}
+
+.reminder-alert > p {
+    flex: 1 1 14rem;
+    min-width: 0;
+    margin: 0;
+}
+
+.reminder-alert .label {
+    font-weight: 700;
+}
+
+.reminder-alert > .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-2);
+}
+
+.reminder-alert > .error {
+    flex-basis: 100%;
+}
+
+.reminder-alert > .error[hidden] {
+    display: none;
+}
+
+.reminder-alert .snooze {
+    position: relative;
+}
+
+.reminder-alert .snooze > summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--control-height);
+    padding: var(--space-1) var(--space-3);
+    background: var(--surface-2);
+    border: 1px solid var(--field-line);
+    border-radius: var(--radius-s);
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+}
+
+.reminder-alert .snooze > summary::-webkit-details-marker {
+    display: none;
+}
+
+.reminder-alert .snooze > summary:hover {
+    background: var(--line);
+}
+
+.reminder-alert .snooze > .choices {
+    position: absolute;
+    top: calc(100% + var(--space-1));
+    right: 0;
+    z-index: 3;
+    display: grid;
+    gap: var(--space-1);
+    min-width: max-content;
+    padding: var(--space-1);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.15);
+}
+
+.reminder-alerts .offer {
+    margin: 0;
+    color: var(--muted);
+}
+
+/* Held at the bottom of the viewport while the page scrolls. It is
+   last in main and keeps its place in the flow, so at the end of the
+   page it rests below the last row instead of covering it. */
 .notice {
-    padding: 0.5rem 0.75rem;
-    margin-bottom: 1rem;
-    border: 1px solid #8886;
-    border-radius: 0.25rem;
+    position: sticky;
+    bottom: var(--space-2);
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    margin-top: var(--space-2);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    overflow-wrap: anywhere;
+}
+
+/* A page that updates in place shows its own writes in a bar of its
+   own; the notice of the write the page was opened with goes. */
+main:has(> .notice.in-place) > .notice:not(.in-place) {
+    display: none;
+}
+
+/* A very long description scrolls inside the bar, so the bar cannot
+   fill a small screen and Undo stays in sight. */
+.notice > span {
+    flex: 1 1 12rem;
+    min-width: 0;
+    max-height: 30vh;
+    overflow-y: auto;
+}
+
+/* Keyboard focus must not land behind the bar. */
+/* Room for the notice at its tallest, so that a control scrolled to
+   by keyboard is not under it: the text at its cap, Undo wrapped
+   below it (the row gap and its height), the padding, the border,
+   the sticky offset, and space for the focus ring. */
+html:has(.notice) {
+    scroll-padding-bottom: calc(
+        30vh + var(--control-height) + 5 * var(--space-2) + 2px);
+}
+
+/* The connection behind a page that updates in place: hidden until
+   it drops (Blazor sets the classes on the reconnect element, and
+   shows the error element itself). Held at the top, over the page. */
+.connection {
+    display: none;
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: 2;
+    padding: var(--space-2) var(--space-3);
+    background: var(--accent-soft);
+    border-bottom: 1px solid var(--accent);
+}
+
+.connection p {
+    display: none;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    margin: 0;
+}
+
+#components-reconnect-modal.components-reconnect-show,
+#components-reconnect-modal.components-reconnect-retrying,
+#components-reconnect-modal.components-reconnect-failed,
+#components-reconnect-modal.components-reconnect-rejected,
+#components-reconnect-modal.components-reconnect-paused,
+#components-reconnect-modal.components-reconnect-resume-failed {
+    display: block;
+}
+
+.components-reconnect-show .connection-retrying,
+.components-reconnect-retrying .connection-retrying,
+.components-reconnect-failed .connection-failed,
+.components-reconnect-rejected .connection-failed,
+.components-reconnect-paused .connection-failed,
+.components-reconnect-resume-failed .connection-failed,
+#blazor-error-ui p,
+.update p {
+    display: flex;
+}
+
+/* A newer build is running (version-check.js clears hidden). */
+.update:not([hidden]) {
+    display: block;
 }
 
 .hint,
 .empty {
-    opacity: 0.75;
+    color: var(--muted);
+}
+
+.hint {
+    font-size: 0.875rem;
+}
+
+.empty {
+    margin-bottom: var(--space-2);
+}
+
+/* Changes table */
+.changes {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    border-spacing: 0;
+    overflow: hidden;
+}
+
+.changes th,
+.changes td {
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.changes th {
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+
+.changes tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+/* Phone: one row for the brand and sign out, one scrolling row for
+   the views, and controls large enough to touch. */
+/* The item editor (ItemLive): title and notes, and beside them, or
+   below on a narrow screen, one line per field. Defer, repeat and
+   reminders fold into a line that says what is set. */
+.editor {
+    display: grid;
+    gap: var(--space-4);
+    align-items: start;
+    margin-bottom: var(--space-4);
+}
+
+@media (min-width: 50rem) {
+    .editor {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+    }
+}
+
+.editor-main,
+.editor-side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+.editor-main > .inline {
+    align-self: flex-start;
+}
+
+.editor-side {
+    gap: var(--space-2);
+}
+
+/* A field's name to the left of its control. */
+.editor-side .line > label:not(.check) {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.editor-side .line .name {
+    flex: none;
+    width: 5.5rem;
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+/* The due date, the time below it, and the clear button beside. */
+.editor-side .line.due {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-2);
+}
+
+.editor-side .line.due > .field-row {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.editor-side .line.due > .field-row > input {
+    grid-column: 2;
+    width: 100%;
+}
+
+.editor-side .line.due > .field-row > .picker {
+    grid-column: 2;
+}
+
+.editor-side .line.due > .field-row > :is(.hint, .error) {
+    grid-column: 1 / -1;
+}
+
+/* The clear button's form is laid out in the line, so that its
+   refusal can take the line's whole width. */
+.editor-side .line.due > form {
+    display: contents;
+}
+
+.editor-side .line.due > form > .error {
+    grid-column: 1 / -1;
+}
+
+.editor-side .line.contexts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.editor-side .line.contexts > .field-row {
+    flex: 1 1 100%;
+    gap: var(--space-2);
+}
+
+.editor-side .line.contexts > .field-row > select {
+    flex: 1 1 8rem;
+}
+
+.editor-side .line.contexts > .field-row > button {
+    flex: none;
+}
+
+.chips {
+    display: flex;
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.chips:empty::before {
+    content: "None";
+    color: var(--muted);
+}
+
+.chips > li {
+    display: inline-flex;
+    align-items: center;
+    padding-left: var(--space-2);
+    background: var(--surface-2);
+    border-radius: var(--radius-s);
+    overflow-wrap: anywhere;
+}
+
+/* Small buttons that say what they do in their name: drawn as a
+   cross. */
+button.remove,
+button.clear,
+.dialog-head > button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-height);
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted);
+    font-size: 0;
+}
+
+button.remove {
+    width: 1.75rem;
+}
+
+button.remove::before,
+button.clear::before,
+.dialog-head > .close::before {
+    content: "\00d7";
+    font-size: 1.25rem;
+    font-weight: 400;
+    line-height: 1;
+}
+
+button.remove:hover,
+button.clear:hover,
+.dialog-head > button:hover {
+    background: var(--line);
+    color: var(--text);
+}
+
+.dialog-head > button:disabled {
+    background: transparent;
+    color: var(--muted);
+    cursor: default;
+    opacity: 0.4;
+}
+
+.editor-side > .group {
+    padding: var(--space-2) var(--space-3);
+    margin-bottom: 0;
+}
+
+.fold > details > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: var(--control-height);
+    gap: 0 var(--space-2);
+    list-style: none;
+    cursor: pointer;
+}
+
+.fold > details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.fold > details > summary::before {
+    content: "";
+    width: 0.45em;
+    height: 0.45em;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    color: var(--muted);
+    transform: rotate(-45deg);
+}
+
+.fold > details[open] > summary::before {
+    transform: rotate(45deg);
+}
+
+.fold > details > summary > h2 {
+    margin: 0;
+}
+
+.fold > details > summary > .sum {
+    min-width: 0;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.fold > details[open] > summary {
+    margin-bottom: var(--space-2);
+}
+
+.editor.embedded .editor-main input[name="title"] {
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+
+.editor-side > form[data-section="delete"] {
+    margin-top: var(--space-2);
+}
+
+/* A project page's head (ProjectHead): the name, and beside it the
+   "Project options" menu (see menus.js), as Todoist's project page
+   has. */
+.page-head {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+}
+
+.page-head > h1 {
+    flex: 1;
+    min-width: 0;
+}
+
+.page-head > .options {
+    position: relative;
+    flex: none;
+    margin-top: var(--space-2);
+}
+
+.menu > button {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: var(--control-height);
+    padding: var(--space-1) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-s);
+    background: none;
+    color: var(--text);
+    font-weight: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.menu > button:hover {
+    background: var(--surface-2);
+}
+
+.menu > button.danger-text {
+    color: var(--danger);
+}
+
+/* The project's Edit and Delete dialogs: small and centred. */
+.project-dialog {
+    width: min(28rem, calc(100vw - 2 * var(--space-4)));
+    padding: var(--space-4);
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.35);
+}
+
+.project-dialog::backdrop {
+    background: rgb(0 0 0 / 0.45);
+}
+
+.project-dialog label {
+    display: block;
+    margin-bottom: var(--space-3);
+}
+
+.project-dialog .doomed {
+    margin: 0 0 var(--space-3);
+}
+
+.dialog-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-2);
+}
+
+body:has(.project-dialog[open]) {
+    overflow: hidden;
+}
+
+/* The item dialog over a list (ItemDialog): a large panel over the
+   list on a wide screen, the whole screen on a phone. */
+.item-dialog {
+    width: min(60rem, calc(100vw - 2 * var(--space-4)));
+    max-width: none;
+    max-height: calc(100dvh - 4rem);
+    padding: 0;
+    overflow: auto;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.35);
+}
+
+.item-dialog::backdrop {
+    background: rgb(0 0 0 / 0.45);
+}
+
+body:has(.item-dialog[open]) {
+    overflow: hidden;
+}
+
+.dialog-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+}
+
+.dialog-head > .crumb {
+    font-weight: 600;
+}
+
+.dialog-head > .position {
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+
+.dialog-head > .crumb + :not(.position),
+.dialog-head > .position {
+    margin-right: auto;
+}
+
+.dialog-head > .step::before {
+    content: "";
+    width: 0.5em;
+    height: 0.5em;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    font-size: 1rem;
+}
+
+.dialog-head > .previous::before {
+    margin-top: 0.25em;
+    transform: rotate(-135deg);
+}
+
+.dialog-head > .next::before {
+    margin-top: -0.25em;
+    transform: rotate(45deg);
+}
+
+.item-dialog > .editor,
+.item-dialog > .empty {
+    padding: var(--space-4);
+    margin: 0;
+}
+
+.item-dialog > .notice {
+    margin: 0 var(--space-4) var(--space-4);
+}
+
+@media (max-width: 40rem) {
+    :root {
+        --control-height: 2.75rem;
+        /* The bottom bar's height, kept clear at the end of the page. */
+        --bar: calc(
+            var(--control-height) + 1px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .top {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas: "brand add out";
+        gap: 0 var(--space-2);
+        align-items: center;
+        padding: var(--space-1) var(--space-4);
+    }
+
+    .top:has(.quick-add .error) {
+        grid-template-areas:
+            "brand . out"
+            "add add add";
+    }
+
+    .brand {
+        grid-area: brand;
+    }
+
+    .quick-add {
+        grid-area: add;
+    }
+
+    .account {
+        grid-area: out;
+    }
+
+    /* The views are a bar at the bottom of the screen, in reach of a
+       thumb, as in Todoist's phone app: Search, Today, Inbox, Next,
+       Projects, and More, which opens the rest above it. */
+    .views {
+        position: fixed;
+        inset: auto 0 0 0;
+        z-index: 2;
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 0;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        overflow: visible;
+        background: var(--surface);
+        border-top: 1px solid var(--line);
+    }
+
+    .views > a,
+    .views .more {
+        flex-direction: column;
+        justify-content: center;
+        gap: 0;
+        min-width: 0;
+        min-height: var(--control-height);
+        padding: 0 2px;
+        border-radius: 0;
+        font-size: 0.8125rem;
+        line-height: 1.2;
+    }
+
+    /* The marked view keeps its colours but not bold: in a sixth of
+       a phone's width, bold "Projects" in a wide fallback font (DejaVu
+       Sans, as Firefox on Linux picks) does not fit. */
+    .views > a.active,
+    .views .more.active {
+        font-weight: inherit;
+    }
+
+    .views > a .count,
+    .views .more .count {
+        margin: 0;
+        padding: 0 var(--space-1);
+        font-size: 0.6875rem;
+        line-height: 1.3;
+    }
+
+    .views .more {
+        display: flex;
+    }
+
+    .views .more[aria-expanded="true"]:not(.active) {
+        background: var(--surface-2);
+    }
+
+    .views .more[aria-expanded="false"] + .more-views {
+        display: none;
+    }
+
+    .more-views {
+        position: absolute;
+        right: var(--space-2);
+        bottom: calc(100% + var(--space-1));
+        display: flex;
+        flex-direction: column;
+        min-width: 11rem;
+        padding: var(--space-1);
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.15);
+    }
+
+    .more-views > a {
+        justify-content: space-between;
+        min-height: var(--control-height);
+    }
+
+    /* The Undo bar is held above the bottom bar; see also the end
+       of this file. */
+    html {
+        scroll-padding-bottom: var(--bar);
+    }
+
+    html:has(.notice) {
+        scroll-padding-bottom: calc(
+            var(--bar) + 30vh + var(--control-height)
+            + 5 * var(--space-2) + 2px);
+    }
+
+    .notice {
+        bottom: calc(var(--bar) + var(--space-2));
+    }
+
+    /* The dialog covers the bar. */
+    .item-dialog > .notice {
+        bottom: var(--space-2);
+    }
+
+    main {
+        padding: var(--space-3);
+    }
+
+    /* 16px fields: phones zoom the page when a smaller one is focused. */
+    input,
+    select,
+    textarea {
+        font-size: 1rem;
+    }
+
+    input[type="checkbox"] {
+        width: 1.5rem;
+        height: 1.5rem;
+    }
+
+    .fields label.check {
+        min-height: var(--control-height);
+    }
+
+    .fields > button,
+    .field-row > button,
+    .capture > button,
+    main > .inline,
+    main > .inline > button,
+    .group > .inline,
+    .group > .inline > button {
+        width: 100%;
+    }
+
+    .field-row label,
+    .capture label,
+    .process label,
+    .field-row > input,
+    .field-row > select {
+        flex: 1 1 100%;
+    }
+
+    .item > a,
+    .projects > li > a,
+    .group > p > a,
+    .facts > a.fact {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--control-height);
+    }
+
+    main > .items,
+    main > .projects,
+    .group {
+        padding-inline: var(--space-3);
+    }
+
+    .when-menu {
+        position-area: none;
+        inset: auto 0 0 0;
+        width: 100%;
+        max-width: none;
+        margin: 0;
+        padding: var(--space-2) var(--space-2) var(--space-4);
+        border-radius: var(--radius) var(--radius) 0 0;
+    }
+
+    .when-menu > button {
+        min-height: var(--control-height);
+    }
+
+    .when-menu .choices > button,
+    .time-list > button {
+        min-height: var(--control-height);
+    }
+
+    .date-panel,
+    .time-menu {
+        width: 100%;
+    }
+
+    .when-menu {
+        max-height: 90dvh;
+        overflow-y: auto;
+    }
+
+    .calendar-grid > button {
+        width: 2.75rem;
+        height: 2.75rem;
+    }
+
+    .time-list {
+        max-height: 40vh;
+    }
+
+    .field-row > .picker,
+    .labelled {
+        flex: 1 1 100%;
+    }
+
+    /* The table becomes one card per change, so it cannot overflow. */
+    .changes,
+    .changes tbody {
+        display: block;
+    }
+
+    /* Out of sight but still read out: each cell keeps its column
+       name. The roles in Changes.razor keep the table a table for
+       assistive technology once it is laid out as blocks. */
+    .changes thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .changes tr {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: var(--space-1) var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        border-bottom: 1px solid var(--line);
+    }
+
+    .changes tbody tr:last-child {
+        border-bottom: 0;
+    }
+
+    .changes td {
+        padding: 0;
+        border-bottom: 0;
+    }
+
+    .changes td:nth-child(1) {
+        color: var(--muted);
+        font-weight: 600;
+    }
+
+    .changes td:nth-child(1)::before {
+        content: "#";
+    }
+
+    .changes td:nth-child(2) {
+        color: var(--muted);
+        font-size: 0.875rem;
+    }
+
+    .changes td:nth-child(3) {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+
+    .changes td:nth-child(4) {
+        grid-column: 1 / -1;
+        grid-row: 3;
+        color: var(--muted);
+        font-size: 0.875rem;
+    }
+
+    .changes td:nth-child(4)::before {
+        content: "by ";
+    }
+
+    .changes td:nth-child(5) {
+        grid-column: 3;
+        grid-row: 1;
+    }
+}
+
+/* On a phone the item dialog is the whole screen. */
+@media (max-width: 40rem) {
+    .item-dialog {
+        width: 100%;
+        height: 100%;
+        max-height: none;
+        margin: 0;
+        border: 0;
+        border-radius: 0;
+    }
+
+    .item-dialog > .editor,
+    .item-dialog > .empty {
+        padding: var(--space-3);
+    }
+}
+
+/* Which build is running, in the bottom right corner of every page.
+   Below the Undo bar and the connection bar. It takes the mouse, so
+   that hovering shows the full commit (its title); it is plain text,
+   and the body's padding keeps the end of the page clear of it. */
+.version {
+    position: fixed;
+    right: var(--space-2);
+    bottom: var(--space-1);
+    z-index: 0;
+    cursor: default;
+    color: var(--muted);
+    font-size: 0.75rem;
+}
+
+/* Room for it below the end of the page. */
+body {
+    padding-bottom: var(--space-4);
+}
+
+/* On a phone, room for the bottom bar at the end of the page, and the
+   build held above it. */
+@media (max-width: 40rem) {
+    body {
+        padding-bottom: calc(var(--bar) + var(--space-4));
+    }
+
+    .version {
+        bottom: calc(var(--bar) + var(--space-1));
+    }
+}
+
+/* The list of keyboard shortcuts (ShortcutsHelp): small and centred,
+   as the project's dialogs. */
+.shortcuts-dialog {
+    width: min(24rem, calc(100vw - 2 * var(--space-4)));
+    padding: var(--space-4);
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.35);
+}
+
+.shortcuts-dialog::backdrop {
+    background: rgb(0 0 0 / 0.45);
+}
+
+.shortcuts-dialog h2 {
+    margin-top: 0;
+}
+
+.shortcuts-dialog dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--space-2) var(--space-3);
+    margin: 0 0 var(--space-3);
+}
+
+.shortcuts-dialog dd {
+    margin: 0;
+}
+
+kbd {
+    padding: 0 0.3em;
+    border: 1px solid var(--line);
+    border-radius: 0.25em;
+    font-family: inherit;
+    font-size: 0.9em;
+}
+
+/* The row selected with the keyboard (shortcuts.js). */
+main .item:has(> a:focus-visible) {
+    background: var(--accent-soft);
+}
+
+/* In forced colours the marked view's own colours are replaced, and
+   on a phone it is not bold either: underline it, which adds no
+   width to the bar's narrow cells. */
+@media (forced-colors: active) {
+    .views a.active,
+    .views .more.active {
+        text-decoration: underline;
+        text-underline-offset: 0.2em;
+    }
 }

@@ -9,7 +9,9 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Nudge.Core;
 using Nudge.Web.Auth;
@@ -41,13 +43,38 @@ internal sealed class BrowserHost : IAsyncDisposable
 
     private readonly WebApplicationFactory<Program> _app;
     private readonly X509Certificate2 _certificate = Certificate();
+    private readonly LookSettings? _look;
 
-    private BrowserHost()
+    /// <param name="look">Set for the look-around host (see
+    /// <see cref="LookAround"/>), null for a test.</param>
+    private BrowserHost(FixedClock? clock, LookSettings? look)
     {
-        Factory = new NudgeWebFactory();
+        _look = look;
+        Factory = look is null
+            ? new NudgeWebFactory { Clock = clock }
+            : new NudgeWebFactory
+            {
+                Clock = clock,
+                DatabasePath = look.DatabasePath,
+            };
         _app = Factory.WithWebHostBuilder(
             builder =>
             {
+                if (look is not null)
+                {
+                    builder.UseSetting(OwnerTimeZone.Setting, look.TimeZone);
+                    // Its console is for the address and the seed.
+                    builder.ConfigureLogging(
+                        logging => logging.AddFilter(
+                            level => level >= LogLevel.Warning));
+                    // An open page keeps its circuit's connection,
+                    // which would hold up stopping for a minute.
+                    builder.ConfigureServices(
+                        services => services.Configure<HostOptions>(
+                            options => options.ShutdownTimeout =
+                                TimeSpan.FromSeconds(3)));
+                }
+
                 builder.UseSetting(
                     OwnerSignIn.ClientIdSetting,
                     FakeGoogle.ClientId);
@@ -70,6 +97,8 @@ internal sealed class BrowserHost : IAsyncDisposable
                             });
                         services.AddSingleton<IStartupFilter>(
                             new SignInPage(this));
+                        services.ConfigureDbContext<NudgeDbContext>(
+                            options => options.AddInterceptors(Saves));
                     });
             });
         // Port 0: the system picks a free port as Kestrel binds, and
@@ -79,36 +108,102 @@ internal sealed class BrowserHost : IAsyncDisposable
             options => options.Listen(
                 IPAddress.Loopback,
                 0,
-                listen => listen.UseHttps(_certificate)));
+                listen =>
+                {
+                    if (look is null)
+                    {
+                        listen.UseHttps(_certificate);
+                    }
+                }));
     }
+
+    /// <summary>What the look-around host differs in: where its
+    /// database is, the owner's time zone, and plain HTTP behind a
+    /// stand-in for Fly's proxy (see <see cref="SignInPage"/>), so
+    /// that a browser that cannot be told to accept a certificate
+    /// made for the run can still sign in.</summary>
+    public sealed record LookSettings(string DatabasePath, string TimeZone);
 
     /// <summary>Where the browser reaches the app: HTTPS, as in
     /// production, with a certificate made for the run that the
     /// browser is told to accept. (Over plain HTTP the app's
     /// antiforgery, set to Secure cookies only, refuses to work.)
+    /// The look-around host's is plain HTTP, which the app takes for
+    /// HTTPS as it does behind Fly's proxy.
     /// </summary>
     public string BaseAddress { get; private set; } = "";
 
     public FakeGoogle Google { get; } = new();
+
+    /// <summary>Holds a save of the app's while a test acts.
+    /// </summary>
+    public SaveGate Saves { get; } = new();
 
     /// <summary>The app's warnings and errors.</summary>
     public ServerLog Log { get; } = new();
 
     public NudgeWebFactory Factory { get; }
 
-    public static async Task<BrowserHost> StartAsync()
+    /// <summary>The running app's services, to seed a test's data.
+    /// </summary>
+    public IServiceProvider Services => _app.Services;
+
+    /// <summary>
+    /// Waits until a page that updates in place works in place: its
+    /// circuit is up and its list read (it renders a hidden
+    /// <c>data-live</c> marker then). Until then Blazor may still draw
+    /// the list again from nothing, and an element found before is
+    /// gone.
+    /// </summary>
+    public static Task WaitUntilLiveAsync(Microsoft.Playwright.IPage page)
     {
-        var host = new BrowserHost();
-        host._app.StartServer();
-        host.BaseAddress = host._app.Services
-            .GetRequiredService<IServer>()
-            .Features
-            .Get<IServerAddressesFeature>()!
-            .Addresses
-            .Single()
-            .TrimEnd('/');
+        return page.Locator("[data-live]").WaitForAsync(
+            new Microsoft.Playwright.LocatorWaitForOptions
+            {
+                State = Microsoft.Playwright.WaitForSelectorState.Attached,
+            });
+    }
+
+    /// <param name="clock">A clock for the app to take the time from
+    /// instead of the real one.</param>
+    public static async Task<BrowserHost> StartAsync(
+        FixedClock? clock = null)
+    {
+        var host = await StartAsync(clock, null);
         await host.SeedAsync();
         return host;
+    }
+
+    /// <summary>The look-around host: on an empty database, for the
+    /// verify skill's seed to fill; see <see cref="LookSettings"/>.
+    /// </summary>
+    public static Task<BrowserHost> StartEmptyAsync(LookSettings look)
+    {
+        return StartAsync(null, look);
+    }
+
+    private static async Task<BrowserHost> StartAsync(
+        FixedClock? clock,
+        LookSettings? look)
+    {
+        var host = new BrowserHost(clock, look);
+        try
+        {
+            host._app.StartServer();
+            host.BaseAddress = host._app.Services
+                .GetRequiredService<IServer>()
+                .Features
+                .Get<IServerAddressesFeature>()!
+                .Addresses
+                .Single()
+                .TrimEnd('/');
+            return host;
+        }
+        catch
+        {
+            await host.DisposeAsync();
+            throw;
+        }
     }
 
     /// <summary>The fake Google's sign-in page: a form that posts
@@ -121,7 +216,17 @@ internal sealed class BrowserHost : IAsyncDisposable
             true,
             OwnerSubject,
             query["nonce"].ToString());
-        var action = WebUtility.HtmlEncode(query["redirect_uri"].ToString());
+        var redirect = query["redirect_uri"].ToString();
+        if (_look is not null && redirect.StartsWith(
+                "https://",
+                StringComparison.Ordinal))
+        {
+            // The app built it from the scheme the stand-in proxy
+            // claimed; the browser reaches it over plain HTTP.
+            redirect = "http://" + redirect["https://".Length..];
+        }
+
+        var action = WebUtility.HtmlEncode(redirect);
         var state = WebUtility.HtmlEncode(query["state"].ToString());
         http.Response.ContentType = "text/html; charset=utf-8";
         await http.Response.WriteAsync(
@@ -139,12 +244,15 @@ internal sealed class BrowserHost : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        Saves.Release();
         await _app.DisposeAsync();
         Factory.Dispose();
         _certificate.Dispose();
     }
 
-    /// <summary>Puts the fake Google's page in front of the app.
+    /// <summary>Puts the fake Google's page in front of the app; on
+    /// the look-around host, also a stand-in for Fly's proxy, which
+    /// ends TLS and tells the app the request came in over HTTPS.
     /// </summary>
     private sealed class SignInPage(BrowserHost host) : IStartupFilter
     {
@@ -153,11 +261,42 @@ internal sealed class BrowserHost : IAsyncDisposable
         {
             return app =>
             {
+                if (host._look is not null)
+                {
+                    app.Use(
+                        (http, proceed) =>
+                        {
+                            http.Request.Headers["X-Forwarded-Proto"] =
+                                "https";
+                            http.Response.OnStarting(
+                                () =>
+                                {
+                                    PlainRedirect(http);
+                                    return Task.CompletedTask;
+                                });
+                            return proceed(http);
+                        });
+                }
+
                 app.Map(
                     SignInPagePath,
                     page => page.Run(host.SignInPageAsync));
                 next(app);
             };
+        }
+
+        /// <summary>A redirect the app made absolute, with the scheme
+        /// the stand-in proxy claimed, sent back to plain HTTP, as a
+        /// proxy that ends TLS rewrites it.</summary>
+        private static void PlainRedirect(HttpContext http)
+        {
+            var secure = $"https://{http.Request.Host}";
+            var location = http.Response.Headers.Location.ToString();
+            if (location.StartsWith(secure, StringComparison.Ordinal))
+            {
+                http.Response.Headers.Location =
+                    $"http://{http.Request.Host}{location[secure.Length..]}";
+            }
         }
     }
 

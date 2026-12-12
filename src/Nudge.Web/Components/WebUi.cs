@@ -10,10 +10,10 @@ namespace Nudge.Web.Components;
 
 /// <summary>
 /// Where the web UI is put together: Blazor rendered on the server
-/// (static, no interactivity), the owner's sign-in, and what both
-/// need. Every path outside the API's (<see cref="IsUiPath"/>) is
-/// the web UI's, and every page needs the owner signed in unless it
-/// says otherwise.
+/// (static pages, with interactive parts where a page updates in
+/// place), the owner's sign-in, and what both need. Every path
+/// outside the API's (<see cref="IsUiPath"/>) is the web UI's, and
+/// every page needs the owner signed in unless it says otherwise.
 /// </summary>
 public static class WebUi
 {
@@ -26,10 +26,10 @@ public static class WebUi
     public const string NotFoundPath = "/not-found";
 
     /// <summary>The paths that belong to the API side (the API, the
-    /// health check and the OpenAPI document), where nothing of the
-    /// web UI is served.</summary>
+    /// health check, the OpenAPI document and the MCP server), where
+    /// nothing of the web UI is served.</summary>
     private static readonly PathString[] ApiSide =
-        ["/api", "/healthz", "/openapi"];
+        ["/api", "/healthz", "/openapi", Mcp.McpSetup.Path];
 
     /// <summary>Whether a path belongs to the web UI: everything
     /// that is not on the API side.</summary>
@@ -83,10 +83,18 @@ public static class WebUi
                 options.Cookie.Name = "__Host-nudge-antiforgery";
                 options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
             });
-        services.AddRazorComponents();
+        // Interactive Server: the parts of a page that update in
+        // place run on the server, over a WebSocket (the circuit).
+        services.AddRazorComponents().AddInteractiveServerComponents();
+        services.AddScoped<InPlaceCircuit>();
+        services.AddScoped<
+            Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler>(
+            provider => provider.GetRequiredService<InPlaceCircuit>());
         services.AddHttpContextAccessor();
         services.AddScoped<UiQueries>();
         services.AddScoped<WebWrites>();
+        services.AddScoped<WriteSignal>();
+        services.AddScoped<ItemEdits>();
         services.AddOwnerAuthentication(signIn);
         return services;
     }
@@ -98,9 +106,13 @@ public static class WebUi
         // The stylesheet and Blazor's script; the sign-in pages use
         // them too, and they are public in the repository anyway.
         app.MapStaticAssets().AllowAnonymous();
+        // The circuit's endpoints (under /_blazor) take the pages'
+        // conventions, so they too need the owner signed in.
         app.MapRazorComponents<App>()
+            .AddInteractiveServerRenderMode()
             .RequireAuthorization(OwnerAuthentication.Policy);
         app.MapOwnerSignIn();
+        app.MapReminderAlerts();
 
         if (!app.Services.GetRequiredService<OwnerSignIn>().Configured)
         {
@@ -192,7 +204,12 @@ public static class WebUi
         }
 
         var form = await request.ReadFormAsync(context.RequestAborted);
-        if (WebWrites.RecordKey(form["key"]) is not { } key)
+        // The capture is on every page that has it, even one whose
+        // item is gone (see QuickAdd.PageIsGone), so the page itself
+        // answers its repeat: the runner carries it out once, and the
+        // page knows to go to the inbox when it is gone.
+        if (form["_handler"] == Shared.QuickAdd.FormName
+            || WebWrites.RecordKey(form["key"]) is not { } key)
         {
             return null;
         }

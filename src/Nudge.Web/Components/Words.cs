@@ -1,11 +1,12 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Nudge.Core;
 
 namespace Nudge.Web.Components;
 
 /// <summary>How the web UI writes values, and reads them back from
 /// its forms.</summary>
-public static class Words
+public static partial class Words
 {
     public static string List(ItemState state)
     {
@@ -120,6 +121,95 @@ public static class Words
 
         return false;
     }
+
+    /// <summary>A duration in minutes as Todoist shows it: 30m, 1h,
+    /// 1h 30m; empty for none.</summary>
+    public static string Duration(int? minutes)
+    {
+        if (minutes is not { } total)
+        {
+            return "";
+        }
+
+        var hours = total / 60;
+        var rest = total % 60;
+        return (hours, rest) switch
+        {
+            (0, _) => $"{rest}m",
+            (_, 0) => $"{hours}h",
+            _ => $"{hours}h {rest}m",
+        };
+    }
+
+    /// <summary>
+    /// A duration from a form: whole minutes ("45"), or hours and
+    /// minutes ("1h 30m", "1h30m", "2h", "90m", "1.5h"); empty is
+    /// none. It must come to 1 minute to a week.
+    /// </summary>
+    public static bool TryDuration(
+        string? text,
+        out int? minutes)
+    {
+        minutes = null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        var match = DurationPattern().Match(text.Trim());
+        if (!match.Success
+            || !(match.Groups["plain"].Success
+                || match.Groups["hours"].Success
+                || match.Groups["minutes"].Success))
+        {
+            return false;
+        }
+
+        decimal total;
+        if (match.Groups["plain"].Success)
+        {
+            total = decimal.Parse(
+                match.Groups["plain"].Value,
+                CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            total = 0;
+            if (match.Groups["hours"].Success)
+            {
+                total += 60 * decimal.Parse(
+                    match.Groups["hours"].Value,
+                    CultureInfo.InvariantCulture);
+            }
+
+            if (match.Groups["minutes"].Success)
+            {
+                total += decimal.Parse(
+                    match.Groups["minutes"].Value,
+                    CultureInfo.InvariantCulture);
+            }
+        }
+
+        if (total != Math.Floor(total)
+            || total < 1
+            || total > Item.MaxDurationMinutes)
+        {
+            return false;
+        }
+
+        minutes = (int)total;
+        return true;
+    }
+
+    // "45", or "1h 30m", "1.5 hours", "90 min" and the like. ASCII
+    // digits only: \d would match digits double.Parse refuses.
+    private const string DurationText =
+        @"^(?:(?<plain>[0-9]{1,5})"
+        + @"|(?:(?<hours>[0-9]{1,3}(?:\.[0-9]+)?)\s*h(?:ours?|rs?)?)?"
+        + @"\s*(?:(?<minutes>[0-9]{1,5})\s*m(?:in(?:ute)?s?)?)?)$";
+
+    [GeneratedRegex(DurationText, RegexOptions.IgnoreCase)]
+    private static partial Regex DurationPattern();
 
     /// <summary>A GUID from a form; empty is none.</summary>
     public static bool TryGuid(

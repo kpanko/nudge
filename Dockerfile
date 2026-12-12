@@ -2,9 +2,15 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY Directory.Build.props ./
 COPY src/ src/
+# The version and commit the app shows. The deploy job passes both;
+# .git is not in the build context, so the build cannot find them.
+ARG NUDGE_BUILD_NUMBER=0
+ARG SOURCE_REVISION=
 RUN dotnet publish src/Nudge.Web \
     --configuration Release \
-    --output /app
+    --output /app \
+    -p:NudgeBuildNumber=$NUDGE_BUILD_NUMBER \
+    -p:SourceRevisionId=$SOURCE_REVISION
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app

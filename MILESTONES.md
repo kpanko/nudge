@@ -83,7 +83,68 @@ the owner's phone before building the real app.
 
 ---
 
-## M4: Todoist import — `planned`
+## M3.5: Interactive web UI — `in-progress`
+**Goal:** The web UI feels like an app; refined from daily use.
+
+**Acceptance criteria:**
+- [ ] Inbox and next actions update in place: complete, organize
+      and capture without a page load, with an Undo bar
+- [ ] Every write still goes through `WebWrites` (change log,
+      `web` source, undo, idempotency); existing tests kept or
+      replaced, none weakened
+- [ ] The owner uses it daily; further items are added here from
+      that use
+
+**Tasks:**
+- [x] Turn on Interactive Server and a reconnect state
+- [x] Inbox and next actions interactive, with an Undo bar
+- [x] Item details edited in place (no per-section Save buttons)
+- [x] Quick add with date words (supersedes PR #19's script)
+- [x] Completion history (PR #25): an append-only `Completion` row (item,
+      occurrence date, completed at) written in the same change as
+      every `Complete`, so repeating items keep a record of what
+      was done; later backs undo-last-completion and simple stats
+- [x] Plain Undo and Changes text: say what happened to which
+      item, no change number in the bar (#28, item 7)
+- [x] Date words at the end of a capture as well as the start
+      (#28, item 6)
+- [x] Lighter list rows: a round complete checkbox, one line of
+      metadata, and a quick date control (Today, Tomorrow, This
+      weekend, Next week, Pick a date) (#28, items 2 and 3)
+- [x] Today view: overdue, today and the next seven days, every
+      row actionable (#28, item 1)
+- [x] Fuller Organize: context and due date while processing the
+      inbox (#28, item 4). Dropped, not built: the row's date menu
+      and the item dialog cover it (DECISIONS.md, 2026-12-07)
+- [x] Item editor in a side panel (desktop) or sheet (phone) over
+      the lists, common fields first, the rest folded (#28, item 5):
+      a dialog over Inbox, Next actions and Today, full screen on a
+      phone, with previous and next arrows
+- [x] Live counts in the navigation: Inbox, Today (overdue plus
+      today) and Missed, highlighted when not zero; they update as
+      items change (#28, item 8)
+- [x] Lighter navigation: Changes and Sign out in a small menu, a
+      bottom bar on a phone, and the landing page decided (#28,
+      item 8)
+- [x] Project pages in place: live rows and the item dialog, a
+      capture box that files into the project, no repeated project
+      chip (#28, item 9)
+- [x] Rename, move and delete a project from its page (#28, item 9)
+- [x] Search items by title and notes from the navigation (#28,
+      item 10)
+- [x] Keyboard shortcuts: capture, search, and move between,
+      complete, date and open rows (#28, item 10)
+- [x] Reminders alert on any open page: shown at the top, and as a
+      browser notification if allowed, with Complete, Snooze and
+      Dismiss (DECISIONS.md, 2026-12-08)
+- [x] Date and time pickers after Todoist's scheduler in place of
+      the browser's date and time fields: typed words, quick
+      choices, a month calendar, times every 15 minutes (#59;
+      DECISIONS.md, 2026-12-09)
+
+---
+
+## M4: Todoist import — `in-progress`
 **Goal:** Real data in Nudge, running beside Todoist.
 
 **Acceptance criteria:**
@@ -91,9 +152,22 @@ the owner's phone before building the real app.
       recurrence and reminders are imported
 - [ ] Import is repeatable without creating duplicates
 - [ ] Items whose recurrence cannot be parsed are listed, not dropped
+- [ ] Past completions from the owner's Todoist export (16 Nov
+      2026) are in the completion history, once each, tied to the
+      imported item where it still exists
 
 **Tasks:**
-- [ ] One-way importer and a report of what was skipped
+- [x] Recurrence strings translated to Nudge rules (#45)
+- [x] One-way importer and a report of what was skipped: current
+      state from the live account through the Todoist API (#46)
+- [x] One-time history import from the export zip: completed items
+      and the activity log's completions into `Completion` rows,
+      matched by Todoist id; tests use invented files of the same
+      shape (#47)
+- [x] Completions made in Todoist since the export (#48)
+
+(DECISIONS.md, 2026-12-07, "Todoist import: live account for state,
+export for history" and "Todoist importer design".)
 
 ---
 
@@ -123,7 +197,7 @@ the owner's phone before building the real app.
 
 ---
 
-## M6: MCP server and cutover — `planned`
+## M6: MCP server and cutover — `in-progress`
 **Goal:** planning-agent uses Nudge; Todoist is cancelled.
 
 **Acceptance criteria:**
@@ -132,5 +206,11 @@ the owner's phone before building the real app.
 - [ ] Final import done; Todoist subscription cancelled
 
 **Tasks:**
-- [ ] MCP server over the REST API
-- [ ] Switch planning-agent configuration
+- [x] MCP server over the REST API (#54): at `/mcp` in the web
+      app, planning-agent's nine tool names (DECISIONS.md,
+      2026-12-08 "MCP server design")
+- [ ] Switch planning-agent configuration (#55): a code change in
+      planning-agent, which calls Todoist in process today, not
+      through MCP
+- [x] Import Todoist's `no_reschedule` label as
+      `doNotAutoReschedule` (#56), before the final import

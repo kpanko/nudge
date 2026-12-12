@@ -478,12 +478,21 @@ public sealed class ChangeSource
     /// policy rule out before a write is reached.</exception>
     public string For(HttpContext http)
     {
-        if (Auth.ApiTokenAuthentication.TokenName(http.User) is { } token)
+        return For(http.User);
+    }
+
+    /// <summary>The same, for a user known without a request: the
+    /// owner in an interactive page of the web UI.</summary>
+    /// <exception cref="InvalidOperationException">The user is not
+    /// authenticated with a token or as the owner.</exception>
+    public string For(System.Security.Claims.ClaimsPrincipal user)
+    {
+        if (Auth.ApiTokenAuthentication.TokenName(user) is { } token)
         {
             return $"api:{token}";
         }
 
-        return Auth.OwnerAuthentication.IsOwner(http.User)
+        return Auth.OwnerAuthentication.IsOwner(user)
             ? WebUi
             : throw new InvalidOperationException(
                 "A write was reached without an API token or the"

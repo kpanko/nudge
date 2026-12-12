@@ -8,7 +8,9 @@
     Reminders whose time has passed on items that are still open.
     For now this is every such reminder: until the phone app records
     which reminders were seen, one stays here until the item is
-    completed or rescheduled, or the reminder is removed.
+    completed or rescheduled, or the reminder is removed. One that
+    came due in the last day also shows at the top of every page
+    until it is dismissed or snoozed there (in this browser only).
 </p>
 
 @if (_missed.Count == 0)
@@ -22,7 +24,10 @@ else
         {
             <ItemRow Item="missed.Item" Scope="@missed.Reminder.Id.ToString("N")">
                 <span class="fact">
-                    reminded @Words.Instant(missed.FiredAt, Queries.Zone)
+                    reminded @Plain.Instant(
+                        missed.FiredAt,
+                        Queries.Zone,
+                        Queries.Today())
                 </span>
             </ItemRow>
         }

@@ -1357,3 +1357,2115 @@ the `http` launch profile shows a 500 on every page for the same
 antiforgery reason; use the `https` profile.
 
 ---
+
+## 2026-11-24 A repeated quick capture is answered by the page, not the replay middleware
+
+`WebUi.UseUiReplay` answers a form sent again with a used key from
+the form's own `then`, before the page runs, because Blazor would
+refuse a form the first write took off the page. The header's
+quick capture is never taken off: it is on every page that shows
+it, including an item or project page whose record has gone (see
+`QuickAdd.PageIsGone`). Replaying it from `then` sent the repeat of
+a capture from a gone page to not-found instead of the inbox. So
+the middleware now skips the `quick-capture` form; the page runs,
+the write runner carries the repeat out once under the same key and
+returns the same change, and the page picks the destination as it
+did the first time. Every other form is still replayed by the
+middleware.
+
+---
+
+## 2026-11-29 The web UI becomes interactive (Blazor Interactive Server)
+
+**Context:** The owner has not used the web UI yet and wants it to
+feel like an app, as Todoist does: a ticked item goes at once with
+an Undo bar, details open in place, fields save without a page
+load. Static SSR (decision of 2026-11-16) reloads the page on every
+action and needs a script for each bit of feedback (`capture.js` in
+PR #19).
+
+**Decision:** Move the web UI to Blazor's Interactive Server render
+mode, page by page, starting with the inbox and next actions. Writes
+still go through `WebWrites`, each in a scope of its own, so the
+change log, the `web` source, undo and idempotency stay as they are.
+Which app-like behaviours to build is not fixed in advance: the
+owner will start using the app and the UI is refined from that use.
+
+**Alternatives considered:** A separate TypeScript front end on the
+JSON API (most app-like, but a second toolchain, a new way for the
+browser to sign in to the API, and a full rebuild; offline use is
+the Android app's job anyway). Keeping static SSR and adding scripts
+(never quite feels like an app). The 2026-11-16 objections to
+Interactive Server no longer hold: no circuit holds a DbContext,
+because each write opens its own scope, and the source is the fixed
+`ChangeSource.WebUi`, which needs no request.
+
+**Consequences:** The browser keeps a WebSocket to the server; a
+dropped connection shows a reconnect state. bUnit or browser tests
+replace some `WebApplicationFactory` page tests. PR #19's highlight
+script is to be redone as part of an interactive quick-add.
+
+---
+
+## 2026-11-29 How the inbox and next actions update in place
+
+**Context:** The first M3.5 pull request turns on Interactive Server
+(decision above) for the inbox and next actions. Blazor's circuit
+has no request, and the writes, the notice and the tests were all
+built around posted forms.
+
+**Decision:**
+- Only the lists are interactive: `InboxLive` and `NextActionsLive`
+  are islands with `@rendermode InteractiveServer` inside the static
+  pages. The layout, header capture, sign-out, notice and every
+  other page stay static and post their forms as before.
+- `WebWrites` keeps every write. A scoped `InPlaceCircuit` (a
+  `CircuitHandler`) tells it the write comes from a circuit; then the
+  owner is the circuit's user, read once when it connected, and
+  checked on every write against the configuration as it is then,
+  with the cookie's own rule (`OwnerAuthentication.StillAllowed`):
+  an owner changed in the configuration shuts out an open circuit
+  (refused, nothing written). Signing out in another tab does not
+  reach an open circuit, as the cookie holds no state on the server;
+  the change is recorded as `web`, and the
+  idempotency key is kept with a fingerprint of the API write itself
+  (method, path, body), since there is no posted form. A key is made
+  per row (or per capture, or per Undo bar) as shown, and renewed
+  after a write that succeeded.
+- The islands read in a scope of their own on each load, so no
+  circuit holds a database context between reads. (`ItemFacts`
+  still injects `UiQueries`, so a circuit-scoped context is created
+  but never queried.)
+- The circuit's endpoints under `/_blazor` take the pages'
+  `RequireAuthorization`: not signed in, they redirect to sign-in.
+- The notice a page is opened with (`?change=`, from a static form)
+  stays the layout's; the island's own Undo bar shows only writes
+  made in place, and CSS hides the layout's once it appears.
+- After a write, refused or not, the list's buttons ignore clicks
+  for 1 second from when the list is drawn again, because the list
+  moves under the pointer: the next row up into a
+  completed one's place, the Undo bar's own Undo in place of the
+  last, a repeating item on its next occurrence. The second click of
+  a double click would land on that. The capture does not wait.
+  Three browser tests (complete, a repeating item, Undo) fail
+  without the hold.
+- The list is read again after every write, refused or not, since a
+  refusal may come from a change made elsewhere. An error that is
+  not a refusal is logged and shown in the list ("See the Changes
+  page for whether it was saved") rather than ending the circuit.
+- Before the circuit connects and the list is read, the buttons and
+  the capture field are disabled (Blazor replaces the server-rendered
+  markup when it connects, which would lose typing); the capture gets
+  the focus back once it is live. Until the list is read it shows
+  nothing, so the circuit's first render is briefly blank rather than
+  "The inbox is empty".
+- Reconnect: a bar at the top says "Connection lost.
+  Reconnecting...", or "Could not reconnect" with a Reload button;
+  an unhandled error shows "Something went wrong" with Reload.
+
+**Alternatives considered:** The whole app interactive (global
+render mode): the layout, sign-out, header capture and the replay
+middleware all depend on the request, and every page would need
+rework at once. No prerendering: the lists would be empty until the
+circuit connects, and the HTTP tests could not read them. A fresh
+key per click: a double click would then be two writes, with only
+the busy flag between them.
+
+**Consequences:** Tests that posted the inbox or next actions forms
+over HTTP now post the same forms on static pages (the waiting
+list's rows, the header capture, a project's rows), or were
+replaced: `InPlaceWriteTests` drives `WebWrites` as a circuit does
+(including the first named M1 regression test), and the browser
+tests in `InPlaceTests` drive the pages. An Organize row opened
+before the circuit connects closes again when it connects.
+
+---
+
+## 2026-11-30 The app shows its version: 0.1.<CI run> and the commit
+
+**Context:** The owner could not tell which build was deployed.
+Deploys wait for approval, and runs for STATUS.md-only commits are
+often left unapproved, so "the latest main" is not a safe guess.
+
+**Decision:** The version is `VersionPrefix` in
+Directory.Build.props, `0.1.$(NudgeBuildNumber)`. The deploy job
+passes the CI run number (`github.run_number`) and the commit
+(`github.sha`) to `flyctl deploy` as Docker build args; the
+Dockerfile hands them to `dotnet publish` as `NudgeBuildNumber` and
+`SourceRevisionId`, which the SDK joins into the informational
+version (`0.1.57+<sha>`). `.git` is not in the Docker build
+context, so the build cannot find the commit itself. A local build
+is `0.1.0`, with the commit the SDK finds in the checkout.
+
+The web UI shows it in the bottom right corner of every page,
+signed in or not ("v0.1.57 · 1a2b3c4", the full commit on hover),
+below the Undo and connection bars and not clickable. `/healthz`
+returns `version` and `commit` too, for checking with curl.
+
+**Alternatives considered:** A version bumped by hand: it would be
+forgotten, and two deploys could show the same number. The commit
+alone: it identifies a build but does not say which of two is
+newer. The run number does both; the first two parts can be raised
+by hand for a release that deserves it.
+
+**Consequences:** Run numbers count every CI run, pull requests
+included, so deployed versions rise but skip numbers. The version
+and commit are public through `/healthz` and the sign-in pages;
+the repository is public, so this tells nothing new.
+
+---
+
+## 2026-12-01 Deploys need no approval; Markdown-only changes skip CI
+
+**Context:** Every push to main, STATUS.md updates included, started
+a deploy that waited for the owner to approve the `production`
+environment. The owner found the approvals annoying, and
+`production` is the only environment, so the owner turned the
+approval off in GitHub.
+
+**Decision:** A push to main deploys as soon as the tests pass.
+The CI workflow ignores pushes and pull requests that change only
+Markdown files (`paths-ignore: '**.md'`), since the app does not use
+them: project-doc updates neither run tests nor deploy.
+
+**Alternatives considered:** Keeping the approval and leaving doc
+runs unapproved, as before: the owner's call was that it is not
+worth the clicks. Ignoring only STATUS.md: the other docs are just
+as unused by the app.
+
+**Consequences:** Merging a pull request is deploying it. A push
+that mixes Markdown with anything else still runs in full. If a
+check is ever made required for merging, a Markdown-only pull
+request would wait for it forever; the check would then need a
+job that always runs.
+
+---
+
+## 2026-12-01 Captures read basic date words, shown and dismissed in place
+
+**Context:** "every friday eat a snack" was saved whole as a title,
+with no due date. PR #19 added date words to the static capture
+forms with a page script, `capture.js`, but the inbox became
+interactive in the meantime (decisions of 2026-11-29) and the PR no
+longer merged. Its review found two faults: the highlight and the
+saved item could disagree on a line ending in spaces, and a refused
+capture could lose the dismissal of its date words. The M3.5 task
+"Quick add with date words" rebuilds it on main and supersedes #19.
+
+**Decision:**
+- What is read is PR #19's, chosen by the owner on 2026-11-24: at
+  the start of the line and only with a title after it, every day,
+  weekday, week, month or year; every and a weekday name; every
+  week or 2 weeks, optionally on a weekday; every 3 or 6 months;
+  today, tomorrow and a weekday name. The words leave the title.
+  Repeats are on a fixed schedule. A weekday means the next one,
+  today included. The API takes titles literally, as before.
+- One pattern, `CapturePhrase.Words`, decides both what the page
+  highlights and what the server reads: `Read` takes the words it
+  matches and parses only those. The pattern requires spaces or
+  tabs and then a non-space character after the words, so
+  "every week on friday " (no title) highlights and saves
+  "every week" with the title "on friday".
+- Both sides read the text the same way, since .NET and JavaScript
+  differ on white space and letter case: only spaces and tabs are
+  trimmed (`CapturePhrase.Trim`, and the script's own trim), the
+  gaps between words are spaces and tabs, a title starts with a
+  character neither counts as white space (listed out, as their
+  `\s` differ on U+0085 and U+FEFF), and the pattern is matched
+  without a case flag against the text with only A to Z lowered,
+  so no other letter folds to one (the Kelvin sign to k).
+- Tests: a table test in `CapturePhraseTests` checks the highlight
+  against `Read`, trailing spaces and those characters included,
+  but it runs the pattern in .NET only. The script's side is
+  covered by browser tests in `CaptureHighlightTests`, which type
+  the same kind of lines, pending words and the odd characters
+  included, and check what is highlighted.
+- Words with only spaces after them so far (`PendingWords`) are
+  marked as pending (a dotted underline, not the accent), and a
+  backspace can dismiss them before the title is typed; they are
+  not read as a date until a title follows.
+- One component, `CaptureBox`, with a script beside it
+  (`CaptureBox.razor.js`), loaded on every page. A backspace is
+  seen as `beforeinput` with `deleteContentBackward` (phone
+  keyboards send no key name for it), and only when the event can
+  be cancelled and is not part of an IME composition; otherwise
+  the keystroke goes through and nothing is kept. The overlay is
+  drawn in
+  the browser, so the highlight never waits for the server. The
+  words dismissed are kept on the field (`data-capture-dismissed`)
+  and rendered back by the server: in place, the inbox's
+  `InboxLive` holds them (the script calls `Dismiss`); on the
+  header's quick-add they go in the hidden `plainTitle` field, now
+  the words rather than `1`. A dismissal lasts while the text
+  starts with those words as whole words (followed by the end, a
+  space or a tab, so "every week" dismissed does not cover
+  "every weekday standup"), and is dropped only after a successful
+  capture, so a refusal keeps the text and the dismissal.
+- The header's quick-add stays a static posted form for now. The
+  approved design made it an interactive island with its own Undo
+  bar, but some 25 form tests (antiforgery, replay, idempotency,
+  a capture from a page since deleted) use it as their static
+  form, and the replay middleware and `QuickAdd.PageIsGone` are
+  built around it. Moving it is left as its own task; the same
+  `CaptureBox` already works on it.
+- A capture whose words were read as a date is recorded as
+  "Create item 'meeting notes', due Mon 7 Dec" (with the repeat in
+  words when there is one), so a misread shows in the Undo bar and
+  the notice. A capture without date words is still "Create item".
+- The status line for screen readers is kept: "Date: friday.
+  Backspace to keep it as text."
+
+**Alternatives considered:** Highlighting by a round trip on every
+keystroke (the overlay would show stale text on a slow phone
+connection, and a server cannot cancel a backspace). A separate
+"pending" state left out, so that the highlight appears only with a
+title: then a backspace after the words would delete the title's
+first letter instead, and dismissing would hardly ever work.
+
+**Consequences:** The first script of the web UI's own. Without it
+the words are still read, with no highlight and no way to dismiss
+them; a title that really starts with such a word then needs Undo.
+The change log's description of a capture with a date names its
+title; it is app data, shown to the owner. The server log never
+gets it: a refused web write is logged by its method and path, not
+its description.
+
+---
+
+## 2026-12-02 Items keep rolling forward; completions are logged apart
+
+**Context:** A repeating item is one row that moves to its next
+occurrence when completed, so past occurrences leave no trace.
+Projects and contexts were also reviewed against a tags-only model
+(Gmail-style nested labels with a type).
+
+**Decision:**
+- Keep the single rolling row per item. Add an append-only
+  `Completion` record (item, occurrence date, completed at) written
+  with every completion, for history, stats and undo.
+- Keep projects and contexts apart. A project is exclusive (at most
+  one per item, nested as a tree); contexts overlap and stay flat.
+  Path-like names such as `tidyHouse/kitchen` may later be accepted
+  as quick-add syntax for choosing a project, not as storage.
+
+**Alternatives considered:** A template plus one row per occurrence
+(edits to a single occurrence, but far more complexity for one
+user). Typed nested tags only: needs a "one project tag per item"
+rule the database cannot enforce as simply as a nullable project,
+and loses project completion, next-action checks and cascade delete.
+
+**Consequences:** Completions made before the log exists are not
+recoverable, so it should land soon. Possible later additions,
+undecided: a `Kind` on contexts, and project state (active, someday,
+done) for the weekly review.
+
+## 2026-12-02 What a completion record holds, and how undo treats it
+
+**Context:** The `Completion` record decided above needed a shape,
+a way in that no write can skip, and a rule for undo, which
+otherwise only ever adds to the log.
+
+**Decision:**
+- A row holds the item, `OccurrenceDate` (the rule's day, null if
+  the item does not repeat), `DueDate` (the day it was due, which
+  differs once an occurrence is rescheduled; null if none) and
+  `CompletedAt` (UTC). No due time, no local day, no "finished"
+  flag and no source: each can be worked out, or is in the change
+  log already.
+- `Item.Complete` makes the row and returns it. Item keeps it in a
+  private field mapped as a navigation that is never loaded, so it
+  is saved in the same change as the item and the history is read
+  from `Completions`, not from the item.
+- Saving a changed or removed completion is refused. Undoing a
+  completion removes its row, as for any added row without
+  `DeletedAt`, and undoing that undo puts the same row back.
+- An after-completion item completed again on the same day, for the
+  same occurrence, is answered without completing it when doing so
+  would leave the item exactly as it is
+  (`CompletingWouldChangeNothing`):
+  the second is then the first request sent again without an
+  idempotency key. If the item was rescheduled, deferred or made to
+  repeat differently since, it is completed and recorded again. A
+  keyless retry that lands after the owner's midnight is not caught
+  and records a second row; accepted, since keyed retries cover it.
+
+**Alternatives considered:** Occurrence date only (loses whether
+it was done on time). Marking an undone completion instead of
+removing it (the table would hold completions that did not stand;
+the change log already keeps the trail). A public `Completions`
+list on Item (it would look like the history but hold only what
+was made since the item was read).
+
+**Consequences:** Stats and undo-last-completion can read
+`Completions` by item and time, which is indexed. A completion
+entry now appears beside the item's in every completing change.
+
+---
+
+## 2026-12-03 Item details are edited in place, field by field
+
+**Context:** The item page posted a form per section, each with its
+own Save button, and the Edit form sent all six of its fields on
+every save, so a page left open put back whatever had been changed
+elsewhere since. M3.5 asks for the details to be edited in place,
+as the inbox and next actions already are (decisions of
+2026-11-29).
+
+**Decision:** (the choices marked * are to confirm by the owner)
+- The details are an island, `ItemLive`, with
+  `@rendermode InteractiveServer` inside the static `ItemPage`,
+  built on `InPlaceView` like `InboxLive`: its own reads in a scope
+  of their own, writes through `WebWrites` (change log, `web`
+  source, undo, idempotency), the Undo bar, and fields disabled
+  until the circuit is up.
+- Each field saves on its own: selects, the checkbox and the date
+  and time fields on change; the title on losing the focus or on
+  Enter; the notes on losing the focus only *. Nothing is sent on
+  each keystroke. A field whose value is what the item already has
+  sends nothing.
+- An edit sends only the property it changes (a PATCH with that one
+  field). The last write of a field wins; there is no concurrency
+  token. Each due edit sends one field (the date, or the time) and
+  keeps the other as it is in the write transaction: the web UI's
+  write to `PUT /api/items/{id}/due` keeps a field it leaves out,
+  while the API's own request still replaces both. The field edited
+  is sent as typed. Only an explicit date clear removes the due
+  date, and a time on an item with no due date (cleared elsewhere
+  since the page was drawn) is refused. A mode change sends the rule
+  as the page shows it, which puts back a rule changed elsewhere
+  since the page was last drawn.
+- Saves wait their turn and are sent in the order made; none is
+  dropped *. The buttons and the Undo bar's undo take their turn in
+  the same queue: a click while a field is being saved waits, and
+  is not dropped. Only a second click of the same button while its
+  write waits or within 1 second after it is ignored, as the second
+  click of a double click (a repeating item completed twice, an
+  undo undone). The Undo bar takes back the change it showed when
+  it was clicked, even if it has been drawn again since (this now
+  holds for the inbox and next actions too).
+- A refusal is shown under its field, and the field keeps what was
+  typed; reading the item again leaves such a field (or one with a
+  save still waiting) as it is. An empty title is refused, and the
+  item keeps its title *.
+- The due date and time save when either changes; a time needs a
+  date *, and an empty date clears the due date (the "Clear the due
+  date" button stays). A date change keeps the stored time exactly,
+  fractions of a second included. Setting the due date never touches
+  the repeat rule (the second named M1 regression test, kept).
+- Repeat: how often, the custom rule (on losing the focus or Enter)
+  and the mode each save the rule. Nothing is sent before there is
+  a rule: no choice yet, Custom with no rule typed, or Custom just
+  chosen with the rule as shown (it only opens the rule to be
+  typed). A mode change then sends the rule as shown. Stopping the
+  repeat, or an undo, draws the section again from the item.
+  "Starting" is kept and sent only with the next rule change *,
+  then cleared, unless another start was typed meanwhile; it is
+  read when the save's turn comes, so a start already sent is not
+  sent again. A rule refused under a preset can be emptied to use
+  the preset, and the refusal says so.
+- Whether a save changes nothing is decided against the item read
+  again when its turn comes, not the page's copy, which is stale
+  if reading it after a write failed. The browser tab's title
+  follows the item (a small script, `ItemLive.razor.js`), as the
+  static page sets it only once.
+- Writes made in place run off the circuit's thread (`Task.Run` in
+  `InPlaceView`). SQLite does its work synchronously, so while a
+  write ran the circuit took none of the page's events; typing done
+  meanwhile arrived after the write had redrawn the field, and
+  Blazor, taking the field to hold the typed text already, did not
+  put it back. This holds for the inbox and next actions too.
+- Complete is in place, with the hold and the Undo bar *.
+- Delete stays a form the page posts, outside the island *: the
+  item and the page go together, and the replay and idempotency
+  tests of a form whose page is gone keep using it.
+- The form handlers' reading of the fields moved to `ItemEdits`,
+  which the island calls. Due edits read the unedited field inside
+  the same transaction that applies the change.
+
+**Alternatives considered:** Saving text as it is typed, after a
+pause (more writes and undo entries, and a refusal mid-word). One
+Save button for the whole page (not in place). Disabling the other
+fields while a save runs (a quick Tab through the page would stall).
+
+**Consequences:** The HTTP tests that posted the item page's forms
+now make the same writes as the circuit does (`ItemInPlace`, from
+the fields the page was sent with), under the same names and with
+the same assertions; the notice's "Done:" text is checked through
+the change the Undo bar reads, and in the browser. Browser tests in
+`ItemDetailsTests` drive the page, including each refusal shown
+under its field, the queue, the double click guard and Complete.
+The time field gets its step before its value, as the browser
+drops the seconds of a value set while the step is a minute.
+Without the circuit the page
+shows the item but its fields are disabled; only Delete works.
+
+## 2026-12-05 Typing reminder minutes chooses Custom
+
+**Context:** On the item page the owner typed minutes for a reminder
+while When still showed "09:00 on the due day", pressed Add reminder,
+and was refused ("Choose Custom to use the minutes you typed"). It
+read as the app failing. The owner also asked for easy reminders at
+the due time, 30 minutes before and 1 hour before.
+
+**Decision:**
+- Typing in the minutes field sets When to Custom on the page.
+- Choosing a preset again after typing still refuses rather than
+  dropping the minutes; `ReminderPresets.Resolve` is unchanged, so
+  a write naming a preset with minutes is refused as before.
+- A "30 minutes before the due time" preset joins at the due time,
+  15 minutes, 1 hour and 1 day before. These count from the due
+  time, so they are offered only when the item has a due time; an
+  item with a due date but no time now gets a hint saying so.
+
+**Alternatives considered:** Showing the minutes field only under
+Custom (a larger change to the page); using typed minutes whatever
+When says (silently overrides a choice on screen).
+
+## 2026-12-05 UX polish: the first two batches of #28
+
+**Context:** The owner found the web UI awkward without being able
+to say why. A walkthrough on invented data found ten friction
+points (issue #28) and grouped them in three batches. The owner
+asked for the first two ("daily loop" and "editing") and left the
+design calls to Claude.
+
+**Decision:**
+- Six M3.5 tasks, done one at a time in this order, each its own
+  pull request: plain Undo text; date words at the end of a
+  capture; lighter rows with a quick date control; a Today view;
+  a fuller Organize; the item editor in a panel. The small,
+  independent ones go first; the rows come before the Today view,
+  which reuses them; Organize and the panel come last, as they
+  build on the row's date control.
+- Today lives at `/today`, first in the navigation. The landing
+  page stays the Inbox for now; switching it is a one-line change
+  once the view has been used.
+- Today shows items that are not completed or deferred past today,
+  in any list but Someday, in three groups: Overdue, Today, Next
+  seven days.
+- Quick dates: Today, Tomorrow, This weekend (the coming Saturday;
+  on a Saturday or Sunday, the next one), Next week (the coming
+  Monday), Pick a date. On a repeating item they move only that
+  occurrence, as rescheduling does in the API; the rule and its
+  reminders stay.
+- The complete checkbox is a button whose accessible name names
+  the item; its behaviour (and the Undo bar) is unchanged.
+- The item page stays at its address for direct links; the panel
+  shows the same editor over the list.
+- Every write keeps going through `WebWrites`; the named M1
+  regression tests stay as they are.
+
+**Alternatives considered:** Making Today the landing page at once
+(changes where every capture habit starts, before the view is
+tried); one large pull request for both batches (too much to
+review).
+
+## 2026-12-05 Lighter list rows and the quick date menu
+
+**Context:** M3.5's third task (#28, items 2 and 3): the rows of the
+inbox and the next actions were heavy, and moving a date meant a
+trip to the item page.
+
+**Decision:**
+- The complete button is a round, empty box drawn inside a full-size
+  target (44px on a phone), named "Complete '<title>'". Its form,
+  key, occurrence and Undo bar are as before. The static rows
+  (project page, Waiting, Someday, Missed) get the same look, since
+  ItemRow shares the markup; their forms still post.
+- A row's facts are one line, cut short with an ellipsis, with no
+  chip backgrounds. Only a due date today (accent) or late (red) has
+  a colour. In rows the project is plain text, not a link: a link
+  must be 44px high on a phone, which would make the line two
+  touch targets tall. This holds on every list, the weekly review's
+  too; the item page still links it.
+- The quick date control is a native popover (`popover` and
+  `popovertarget`), not a script: the browser closes it on Escape,
+  a click or tap outside, and a choice, and Tab moves from the
+  button into it. It is anchored under its button with CSS anchor
+  positioning where supported, centred where not, and a sheet along
+  the bottom on a phone. Its choices are buttons, not an ARIA menu
+  with arrow keys.
+- The popover lets the click that closes it, and a double click's
+  second click on a choice, go on to what is underneath. A small
+  script (`DateMenu.razor.js`) stops both in the capture phase:
+  the click after a pointerdown outside an open menu, and a click
+  whose count is two or more within 600 ms of a choice.
+- A choice's day is worked out when it is clicked, on the server,
+  in the owner's zone; opening the menu draws its days again. After
+  a choice the focus goes back to the row's date button (the next
+  row's if the row has gone), which is no longer held after a
+  write, so that it can take the focus.
+- Choices: Today, Tomorrow, This weekend (the coming Saturday; on a
+  Saturday or Sunday, the next one), Next week (the coming Monday,
+  which on a Sunday is tomorrow), Pick a date (a date field and a
+  Set button, as a date field sends a change for every typed
+  digit), and Clear only for a dated item that does not repeat.
+  Each shows its day. Today is the owner's, from `OwnerTimeZone`.
+- A choice is the item page's write (`WebWrites.UpdateDueAsync`,
+  date only, the time kept; or `ClearDueAsync`), through
+  `QuickDates.SetAsync`, so the change log, source, undo and
+  idempotency are the same, and a repeating item moves one
+  occurrence.
+- Organize on the inbox is a small chevron button named
+  "Organize '<title>'" with `aria-expanded`, on the row's line; it
+  shows the same form below the row.
+
+**Alternatives considered:** A script-driven ARIA menu (more code,
+and the popover already does the closing and focus); `@onchange` on
+the date field (writes a partial year while typing); keeping the
+project a link and the facts on a 44px line on phones (rows almost
+as tall as before).
+
+---
+
+## 2026-12-05 Web changes say what happened to which item
+
+**Context:** The Undo bar showed "Done: Edit item (change 3)." and
+"Done: Complete item (change 5).", and the Changes page listed web
+edits without the item they touched (#28, item 7). A web write's
+description was a fixed literal, the API endpoint's, chosen before
+the write was carried out.
+
+**Decision:**
+- The web UI's writes describe themselves in plain words
+  (`ChangeWords`): "Completed 'Water the plants'; next on Tue 8
+  Dec", "Moved 'Book recommendation from Sam' to Next actions ·
+  Work", "Changed the due date of 'Call the bank' to Mon 7 Dec".
+  The words are worked out in the write's own transaction, after
+  its work and before the save, from the item as the write left
+  it, so they say what was done (the next occurrence, the project
+  as saved), not what the page asked for. Every write still goes
+  through `WebWrites` and `WriteRunner`.
+- Dates are absolute ("Mon 7 Dec", with the year when it is not
+  this one), never "Tomorrow": the words are kept and read later.
+- An undo is "Undid: " and the words of the change it took back;
+  taking back an undo is "Redid: ", and taking that back "Undid: "
+  again, so the prefixes do not pile up.
+- The Undo bar shows the words as a sentence, with no "Done:" or
+  "Undone:" and no change number; the Changes page keeps the
+  number in its # column.
+- A refused write gets no words: the work throws before they are
+  made, and the refusal is still logged by method and path only.
+- Changes made through the API keep their endpoint's description
+  ("Complete item"); undoing one from the web is "Undid: Complete
+  item".
+- Captures keep their words for now ("Create item", or "Create
+  item 'meeting notes', due Mon 23 Nov" with date words), because
+  pull request #29 changes the capture code and its tests.
+
+**Alternatives considered:** Working the words out on the page,
+before the write (it cannot know the next occurrence, and a page
+left open would describe a stale item); making the API's
+descriptions name the item too (agents read them, and the API's
+contract would change for no request of theirs); keeping "Done:"
+before the words (redundant once they are in the past tense).
+
+**Consequences:** Web descriptions now name item titles in the
+change log, as captures with date words already did; they are
+app data, shown to the owner, and never logged. Older changes keep
+their old words. The capture wording should follow ("Added
+'meeting notes' to the inbox") once #29 has merged.
+
+## 2026-12-05: Settle UX calls by Todoist; the open #28 choices
+
+**Context:** The owner does not want to review each PR or answer its
+"choices to confirm", and said merging does not need them either.
+They signed in to Todoist so its behaviour could be checked; what was
+seen is in `TODOIST-REFERENCE.md` (behaviour only, no task content).
+
+**Decision:**
+- UX questions are settled by doing what Todoist does, unless
+  VISION.md or an earlier decision says otherwise, and recorded here.
+  PRs list choices as decisions made, not questions. Claude merges
+  PRs once review comments are handled and CI passes, with a merge
+  commit.
+- #29 (date words at the end): reading a trailing day word ("Plan for
+  Monday") matches Todoist; keep. Change to match Todoist: "next
+  friday" is read, as the coming Friday plus seven days (on a
+  Saturday, 13 days on); numbers before the phrase stay in the title, decimals
+  too (CodeRabbit's "pay 3.5 friday"); when date words sit at both
+  ends, only the end is read and the start stays in the title.
+  The backspace that dismisses before deleting stays: it was chosen
+  for words at the start in #23, and Todoist's click-to-dismiss has
+  no keyboard equivalent on a phone.
+- #30 (plain Undo text): confirmed as is; Todoist's toasts are plain
+  past-tense words too.
+- #31 (rows and quick dates): confirmed as is. Todoist's picker has
+  the same choices (Today, Tomorrow, weekend, Next week, a calendar);
+  its "No Date" on a repeating item is not copied, since a Nudge rule
+  needs a date.
+- #32 (Today): time order within a day (timed first) matches
+  Todoist; confirmed. Todoist counts both Inbox and Today and keeps
+  them live; Nudge adds that with the navigation work of batch 3,
+  not in #32. CodeRabbit's focus finding (focus left behind when a
+  row moves to another group) is fixed to follow the row, as #31
+  already does within a list.
+- The item editor in a panel follows Todoist's editor: a dialog over
+  the list with its own address, title and notes on the left, one
+  line per field on the right, and previous/next arrows to step
+  through the list (which also serves inbox processing).
+
+**Alternatives considered:** Keeping the owner as reviewer of each
+choice (the cause of the stalls); copying Todoist wholesale (Nudge's
+lists, contexts and defer have no Todoist twin).
+
+## 2026-12-05 The Today view
+
+**Context:** M3.5's fourth task (#28, item 1): no view answered "what
+do I do now?". Overdue items sat among undated ones, and the weekly
+review's dated lists could not be acted on.
+
+**Decision:**
+- `/today`, first in the navigation, shows open items in Inbox, Next
+  action and Waiting for, not deferred past today, due before today
+  (Overdue), today (Today), or on the seven days after (Next seven
+  days). Groups with no rows are left out; an empty view says so
+  once. A row names its list as a fact unless it is a next action.
+- Within a group: by date, then due time (a timed item before an
+  untimed one on the same day, earliest first), then priority (high
+  first), then title. The selection is `UiQueries.AgendaOf`, a pure
+  function of the items and the owner's today, so that its edges
+  are tested without a database.
+- Rows are the shared `LiveRow` (complete, quick date menu, title
+  link) in a `TodayLive` island built on `InPlaceView`, as the next
+  actions are. After a write the view is read again, so a completed
+  repeating item or a rescheduled one lands in its new group, or
+  leaves the view.
+- The Today link shows how many items are overdue or due today,
+  counted by the layout when a page is loaded. The layout is static,
+  so the count does not change with writes made in place until the
+  next page load; a live count would need the layout to be
+  interactive or a notification between islands. It is a database
+  `COUNT` with no includes (`UiQueries.AgendaCountAsync`), in a scope
+  of its own so that the layout never shares the page's database
+  context; the page loads only items it may show. A test checks
+  that both agree with `AgendaOf` on items of every list, date,
+  defer date and state.
+- The weekly review keeps its own read-only lists, with rules that
+  differ on purpose. The review's "next seven days" is today to
+  today+6, and its Overdue includes Someday and deferred items: it is
+  a look over everything, and a deferred item that is late should be
+  seen there. Today's week is the seven days after today, since today
+  has its own group; and it leaves out Someday and items deferred past
+  today, because deferring an item means not seeing it until its day.
+  So an item due yesterday but deferred to tomorrow is Overdue in the
+  review and absent from Today and its count until tomorrow.
+
+**Alternatives considered:** Untimed items before timed ones (an
+all-day item is "any time today", but a timed one is the more
+pressing); a live count (more plumbing than the badge is worth for
+now); putting the count on Inbox, as #28 suggested (the count that
+says "act now" is Today's).
+
+## 2026-12-05 Date words at the end of a capture as well as the start
+
+**Context:** Quick add read date words only at the start: "every week
+call mom" set a repeat, but "call mom every week" and "call mom
+tomorrow" were saved whole as titles, silently (#28, item 6).
+
+**Decision:**
+- The same date words are read at the end of the line, after a
+  title, with a space or tab before them and nothing but spaces and
+  tabs after them. At the end only, a weekday may also be written
+  "on friday", "next friday" or "on next friday". The words leave
+  the title, as at the start.
+- "next friday" is read as Todoist reads it: the coming Friday
+  (tomorrow at the earliest) and then a week on. Typed in Todoist on
+  Saturday 5 December 2026 it gave Friday 18 December, not 11
+  December; so on a Saturday it is 13 days on, on a Thursday 8, on
+  a Friday 14, always 8 to 14 days on. "next" is read at the end
+  only, as "on" is; the words at the start are as #23 left them.
+- Only one phrase is read, and words at the end win, as in Todoist:
+  "tomorrow Call mom every week" repeats every week, titled
+  "tomorrow Call mom". The start is read only when the end finds
+  nothing.
+- One more pattern, `CapturePhrase.EndWords`, rendered as
+  `data-capture-end`, decides both what the page highlights and
+  what the server reads, as `Words` does; its group `words` holds
+  the date words. It is matched the same way (spaces and tabs
+  trimmed, only A to Z lowered, no lookbehind, so that no browser
+  without it loses the script). The first match is the longest
+  ("pay every 2 weeks on friday" reads all five words).
+- A line of date words alone stays a plain title, as before. The
+  title's last word must hold a character of a title (as the start
+  rule's `TitleStart`).
+- Words at the end are not read when the word just before them
+  could make them the tail of a longer date phrase: after, before,
+  other, and, or, every, next, this, last, until, by, from, to, of,
+  week(s), day(s), month(s), year(s), or "on" before a weekday (or
+  before "next" and a weekday). The whole line then stays the
+  title, as before. So "call mom the day after tomorrow", "call mom
+  every other friday", "x every monday and friday", "pay every 3
+  weeks friday" and "every friday" alone are plain titles.
+- A number before the words stays in the title, decimal or not, as
+  Todoist keeps it: "pay 3.5 friday" is "pay 3.5", due Friday
+  (CodeRabbit's finding on #29, which first left the whole line a
+  title).
+- A bare weekday at the end (no "every", no "on") is not read after
+  black, cyber, good, giving, super, palm, ash, easter or holy, so
+  "Shop Black Friday" and "Good Friday" keep their names.
+- Other titles that end in a day word ("Plan for Monday") are read
+  as a date, as Todoist reads them, with the title "Plan for". The
+  highlight shows it as it is typed, and a backspace keeps it as
+  text.
+- Dismissing works as at the start: a backspace right after the
+  words (spaces between allowed) keeps them as text. A dismissal
+  remembers its end: words at the start are kept as they are, words
+  at the end after the mark `end:` (`CapturePhrase.EndMark`), in
+  the same field and attribute as before. It lasts while the words
+  are still there as whole words; at the end, after a space or tab
+  and followed by nothing but spaces and tabs. "day" dismissed does
+  not cover "call mom today". As only one phrase is ever read, one
+  dismissal is enough: with the end dismissed, the start is not read
+  either ("monday" dismissed in "Plan for monday", then "tomorrow "
+  typed at the start, stays a plain title); with the start
+  dismissed, words typed at the end are read, and a backspace after
+  them dismisses them in place of the start.
+- The backspace that dismisses before it deletes stays, though
+  Todoist has none (there a phrase is dismissed by a click): it was
+  chosen for words at the start in #23, and a click has no keyboard
+  equivalent on a phone.
+- Words at the end are read at once: there is no pending state, as
+  the title is already there.
+
+**Alternatives considered:** Leaving titles that end in a day word
+alone (fewer surprises, but "call mom friday" would then need the
+start form, and Todoist users expect it to work); a lookbehind for
+the excluded words (simpler pattern, but a browser without
+lookbehind would fail to compile it and lose every highlight);
+reading words at both ends at once (two dates or repeats would have
+to be merged or refused); the start winning over the end (the
+first version of #29; Todoist reads the end); "next friday" as the
+Friday of the next Monday-to-Sunday week (11 December on 5
+December, which is not what Todoist gave); reading "next friday" at
+the start too (left as #23 settled the start).
+
+**Consequences:** A backspace typed to correct the last word of a
+title that is a date word dismisses first, and deletes on the
+second press; the status line says so. The weekend start of "every
+weekday" and the white space and case rules hold at the end too, as
+the same code reads the words.
+
+## 2026-12-06 The verify skill seeds its scratch app through the API
+
+**Context:** `/verify` (`.claude/skills/verify/`) drives a published
+build on a scratch database, which started empty, so its runs showed
+little and every journey made its own few items. The design
+walkthrough of #28 used about 20 invented items through a scratch
+test that was never committed. The owner wants verification that
+never touches the live app, on data that looks like real use.
+
+**Decision:**
+- `nv_seed` (`seed.sh`), run right after a doctor that passed, writes
+  29 invented items, 5 projects (one nested) and 4 contexts: Inbox,
+  Next actions (one item under two contexts, one with none), Waiting,
+  Someday, two deferred, three done; a fixed weekly, an
+  after-completion and a monthly repeating item; five reminders, one
+  already missed (the others fire at or after 07:00 the next day, so
+  only that one is missed whatever the hour). `seed-data.md` lists
+  them.
+- Every write goes through the REST API with the token the launch
+  makes, never into SQLite, so each item passes the API's checks, has
+  its change log entry and source, and stays valid as the schema
+  changes. The web UI's own writes (`WebWrites`) share the same
+  runner, so nothing is stored differently.
+- Dates count from the owner's today in the app's zone, so the Today
+  view's Overdue, Today and Next seven days groups have rows on any
+  day. The skill's zone stays `Etc/UTC`. The seed proves the app
+  agrees on the day: the after-completion item, done once, must come
+  back three days after the seed's today.
+- Deterministic and idempotent: on a fresh database the same 42
+  changes in the same order, then read-only checks of the counts.
+  Each write carries an `Idempotency-Key` of the day and a label, so
+  a second `nv_seed` in the same run finishes one cut short from the
+  app's own records, writing nothing twice; a database seeded on
+  another day is left alone; one holding anything before the first
+  write is refused. Every launch starts a fresh database, so there is
+  nothing to resume across runs.
+- It runs only inside a launched run: after a passing doctor, to this
+  run's `127.0.0.1` port, behind the same connection string guard.
+  The decoy database check still holds with the seed (an inherited
+  `ConnectionStrings:Nudge` file stayed byte-identical).
+- The seed is bash on the skill's own helpers (`nv_api`, `nv_sql`),
+  not a C# tool: no new project to build, and its requests are kept
+  as evidence like any journey's.
+- `nv_ui_smoke` takes a `dotnet test` filter, so a change to the
+  Today view or the item page can run just those browser tests. The
+  browser tests keep their own small data set on the test host: the
+  launched app's pages stay locked, with no bypass.
+
+**Alternatives considered:** Inserting rows with SQL (fast, but it
+would skip the API's checks and the change log, and break with each
+migration); seeding inside the test host in C# (the launched app
+would stay empty, and the data would be defined twice); fixed dates
+(the Today view would be empty or all overdue, depending on the day);
+the machine's local day for "today" (it differs from the app's
+`Etc/UTC` day for some hours of every day).
+
+**Consequences:** Journeys run on a populated app and must not count
+rows the seed also has without saying so; they act on seeded items
+through `NV_SEED_*` ids or make their own "Invented" items. A run
+that crosses midnight in the app's zone may see the seed one day
+off. The seeded data is not yet visible in the signed-in pages: that
+needs a sign-in path for a local instance, which is left for later.
+
+## 2026-12-06 Looking around the seeded data: a test-host program
+
+**Context:** The verify skill's seed (`nv_seed`, 29 invented items)
+fills the launched app, whose web pages are locked without a Google
+client, and the skill forbids a bypass. The browser tests sign in
+through a fake Google on the test host (`BrowserHost`), but with a
+data set of three items. The owner, and agents doing UX walkthroughs,
+need the signed-in pages on the seeded data without touching the
+live app.
+
+**Decision:**
+- `dotnet run --project tests/Nudge.Web.UiTests` starts the
+  look-around host (`LookAround.cs`, the browser-test project's
+  `Main`; `dotnet test` loads the project as a library, so the tests
+  are unaffected). It starts `BrowserHost` on an empty database in
+  the temporary folder, makes an API token there, runs the verify
+  skill's seed against it through the API (`look.sh` calls
+  `nv_look_seed`, which runs the same `_nv_seed_data` and checks as
+  `nv_seed`), prints the address and stays up until Ctrl+C or a stop
+  file. One definition of the data: bash, in `seed.sh`.
+- `nv_seed` is unchanged in what it accepts. Its body after the
+  guards moved to `_nv_seed_run`; `nv_look_seed` has guards of its
+  own: a `127.0.0.1` address, and before any write the given file is
+  a Nudge database holding a token of the given name, and the server
+  accepts the host's random token while refusing a request without
+  one.
+- Plain HTTP on 127.0.0.1, with a stand-in for Fly's proxy in front:
+  it sets `X-Forwarded-Proto: https`, which the app already reads
+  from any sender, and rewrites the app's absolute redirects back to
+  `http`, as a TLS-ending proxy does. The fake Google's form posts to
+  the `http` form of the redirect address. Chromium browsers keep
+  Secure and `__Host-` cookies on `http://127.0.0.1`, which they
+  treat as a secure context; Safari does not. The browser tests keep
+  HTTPS with a certificate made for the run.
+- The host's zone is the machine's (its IANA name), and the seed
+  counts from the same zone, so the look-around today is the owner's.
+- On Windows the program runs the seed in Git Bash, found under
+  Program Files, the user's Programs folder or beside `git.exe` on
+  the path, never the `bash.exe` that starts WSL; `NUDGE_BASH`
+  overrides.
+
+**Alternatives considered:** The launched app with the owner's own
+Google client and a localhost redirect registered: real sign-in, but
+it needs the owner's secret on disk and a change in Google's console,
+cannot be tested here and cannot be used by agents. An environment
+variable that turns a browser test into a long-running host: `dotnet
+test` shows a test's output only when it ends, so the address could
+not be printed. A separate console project: it would have to copy or
+link `BrowserHost` and its helpers and add Playwright. HTTPS with the
+run's certificate, as the tests use: the desktop app's built-in
+browser refuses it, and only a person can click past the warning,
+which rules out agent walkthroughs; trusting the ASP.NET development
+certificate needs a change on each machine. Seeding in C#: the data
+would be defined twice.
+
+**Consequences:** Agents can open the signed-in pages on the seeded
+data in the built-in browser with no clicks. It is the test host:
+nothing seen there is evidence about the launched app or the real
+sign-in, and SKILL.md says so. A change to the seed shows in both
+places. The look-around host trusts its own stand-in proxy only; the
+app's code is unchanged.
+
+## 2026-12-06 The item editor in a dialog over the lists
+
+**Context:** M3.5's last open task but one (#28, item 5): editing an
+item meant leaving the list for a long page of nine cards, and coming
+back lost the list's place. DECISIONS.md 2026-12-05 set the shape:
+follow Todoist's task editor, a dialog over the list with its own
+address, title and notes on the left, one line per field on the
+right, and arrows to step through the list.
+
+**Decision:**
+- Inbox, Next actions and Today (the lists that update in place)
+  each hold an `ItemDialog`. A plain left click on a row's title
+  opens the item in a modal `<dialog>` over the list, as Todoist
+  does. The title stays a link to `/items/<id>`: a click with a
+  modifier key or another button, or before the page is live, opens
+  the page as before. Project, Waiting, Someday and Review rows are
+  posted-form pages and still link to the page.
+- The address is the list's with `#item-<id>`, pushed onto the
+  history: Back closes the dialog, Forward opens it again, and a
+  reload opens it over the list. Stepping replaces the address, so
+  Back after stepping still closes. `ItemDialog.razor.js` is loaded
+  before `blazor.web.js` so that its `popstate` handler runs first
+  and stops Blazor's: Blazor's enhanced navigation would fetch the
+  list's page again on a Back from a hash address to the bare one.
+  It only takes a Back or Forward that leaves the dialog's entry or
+  arrives at one (marked in `history.state`), on the list's own
+  address, while the dialog is on the page; every other Back and
+  Forward is Blazor's as before. The list's address is taken again
+  when the dialog opens, so a list at `?change=` keeps it.
+- When the connection drops (Blazor's reconnect banner shows) or a
+  call to the server fails, the dialog closes in the browser, so the
+  banner and its Reload are not under it.
+- The dialog takes the focus as it opens; on close the focus goes to
+  the row of the item shown last, or back where it was. A fold in the
+  dialog opens, and stays open, when a refusal shows in it.
+- Escape, the close button and Back close it; the list is where it
+  was. The focused field is blurred first, so its change is sent
+  before the close, and the dialog waits for the editor's queued
+  saves (`ItemLive.SettleAsync`) before it closes or steps.
+- Arrows (previous and next) step through the list in the order
+  shown, each item once (an item under two contexts in Next actions
+  is stepped to at its first row). The header shows the list's name
+  and "3 of 12". An item that leaves the list while open (processed
+  off the inbox, moved to a later date, completed) stays in the
+  dialog, and Next goes to the item that took its place, so the
+  inbox can be processed item by item.
+- Each write in the dialog shows in the dialog's own Undo bar and in
+  the list's, and the list is read again under the dialog
+  (`InPlaceView.ShowChangeAsync`), so the list is current when the
+  dialog closes and the last change can still be undone there.
+- Completing in the dialog keeps it open on the item, as the item's
+  page does (a repeating item shows its next occurrence). Deleting is
+  in place in the dialog and closes it; the list's Undo bar takes it
+  back. The item's page keeps its posted Delete form.
+- One editor, `ItemLive`, for the page and the dialog (`Embedded`).
+  Both now lay it out in two columns on a wide screen (one below
+  50rem): Complete, title and notes; then one line per field: List,
+  Project, Due (date, time below, a cross to clear), Priority,
+  Contexts as chips with a cross, then Defer, Repeat and Reminders
+  folded into a line that says what is set ("Every month, on a fixed
+  schedule", "1 reminder"), then "Do not reschedule on its own". The
+  folds are open on the page and closed in the dialog. Section
+  names, field names and labels are unchanged; the due hint is left
+  out of the dialog. On a phone the dialog fills the screen.
+
+**Alternatives considered:** The address `/items/<id>` (Todoist's
+own form): a reload or Forward would then show the item's page with
+no list under it, and Blazor would fetch pages on Back and Forward.
+Replacing the address without a history entry: Back would leave the
+list, not close the dialog, which is wrong on a phone. Opening on
+`@onclick` with `preventDefault` in Blazor: a modifier click could no
+longer open a tab. A separate dialog-only editor: a second copy of
+the save queue and its tests. Closing the dialog on complete:
+Todoist keeps the task open, and a repeating item's next occurrence
+is worth seeing.
+
+**Consequences:** Fuller Organize (#28, item 4) is mostly covered:
+from the inbox, a title opens the full editor (context, due date,
+everything), and Next walks the inbox. Whether that task is still
+needed is the next call. Two Undo bars can be on screen while the
+dialog is open (the list's is under the backdrop). Pages other than
+the three lists still link to the item's page.
+
+## 2026-12-07 Fuller Organize dropped; batch 3 of #28 planned
+
+**Context:** #28 item 4 said the inbox's Organize stopped halfway:
+List, Project and Defer only, so context and due date meant a trip
+to the item page after the item had left the inbox. Its own
+suggestion was "let Organize set context and due date too, or open
+the item editor in place". Since then, inbox rows have the quick
+date menu (#31) and a title opens the full editor in a dialog over
+the inbox (#36), where Next steps to the item that took the
+processed one's place. Batch 3 of #28 (items 8, 9 and 10) was not
+yet split into tasks.
+
+**Decision:**
+- Fuller Organize is dropped, not built: the due date is on the
+  row, and context and every other field are in the dialog, without
+  leaving the inbox. Todoist has no Organize; its inbox is processed
+  through the same two things (row actions and the task editor).
+  The task is ticked in MILESTONES.md as dropped.
+- Batch 3 becomes six M3.5 tasks, one pull request each, in this
+  order: live navigation counts; a lighter navigation (menu and
+  phone bottom bar); project pages in place; project rename, move
+  and delete from its page; search; keyboard shortcuts. Counts come
+  first, as #32 left them for this batch; shortcuts come last, as
+  `/` needs search.
+- Counts follow Todoist (`TODOIST-REFERENCE.md`): Inbox and Today,
+  where Today counts overdue plus today, kept live as items change.
+  Missed gets a count too and is highlighted when not zero (#28).
+- Projects get rename, move under another project and delete, which
+  the core and API already have. Archive is not added: the core has
+  no such state, and adding one is its own decision.
+- Not observed in Todoist and taken from general knowledge, to be
+  checked against the web app when it is next open: search matches
+  task names and descriptions; shortcuts `q` (quick add), `/`
+  (search), Up and Down to move between rows, `e` (complete), `t`
+  (date) and Enter (open); a phone shows a bottom bar. Each task's
+  PR checks its part before building it, and records what it finds
+  in `TODOIST-REFERENCE.md`.
+- The landing page stays the Inbox until the navigation task, which
+  decides it (Todoist opens on Today).
+
+**Alternatives considered:** Building Fuller Organize as planned
+(a second way to set fields that the dialog already sets, with
+its own tests); one task per #28 item (items 8 and 9 each hold
+two separable changes, and one PR per item would be large).
+
+## 2026-12-07 Live counts in the navigation
+
+**Context:** First task of #28's batch 3 (item 8). The Today link
+had a count (#32), read as the page loaded: a page that updates in
+place never redraws the static layout, so the count went stale
+after a completion there. Todoist counts Inbox and Today and keeps
+both live; #28 asked for a count on Missed too, highlighted when
+not zero.
+
+**Decision:**
+- The navigation is a component of its own, `ViewsNav`, with counts
+  beside Today (overdue plus today, as before), Inbox (the inbox
+  page's rows) and Missed (the Missed page's reminders). A count of
+  zero is not shown. Missed is in the danger colour, its count too,
+  while it is not zero.
+- On a page with a part that updates in place (Inbox, Next actions,
+  Today, an item's page; marked `[UpdatesInPlace]`), the layout
+  renders the navigation as Interactive Server, so it joins the
+  circuit the page opens anyway. Every other page renders it static,
+  counted as it loads: no page opens a circuit for the counts alone.
+  The counts read for the first response are carried into the
+  circuit (`[PersistentState]`), so they do not blink out.
+- `WebWrites` raises a circuit-scoped `WriteSignal` after each write
+  it carries out; the live navigation reads its counts again then.
+  This covers every in-place write (lists, the item dialog, the item
+  page, Undo) without the lists knowing about the navigation.
+- Blazor keeps the live navigation from one such page to the next
+  (enhanced navigation), so it takes the next page's counts as sent
+  (`[PersistentState(AllowUpdates = true)]`). That is what brings in
+  a write made by a posted form, such as the header's quick-add on
+  Today, which raises no signal in the circuit: the navigation event
+  comes as the form is sent, before the write, so counting again on
+  it read the old numbers. A read still running when newer counts
+  arrive this way is not shown.
+- The not-found page at a missing item's address keeps the
+  navigation static, as it opens no circuit.
+- While live, it also reads them once a minute: a reminder that
+  comes due, the day turning at midnight, and a change made in
+  another tab or through the API then show within a minute. Reads
+  run off the circuit's thread, in a scope of their own, and a
+  failed read is logged and leaves the counts as they were.
+
+**Alternatives considered:** Rendering the navigation interactive on
+every page (a circuit, and its reconnect banner on a deploy, for
+pages that are otherwise plain); having each list push its counts
+to the navigation (every list, and the dialog, would need to know
+what the counts are); a server-wide change feed so every open page
+updates at once (more moving parts than a single user needs; the
+minute's read covers it).
+
+**Consequences:** Not tested: the minute's read (no test waits a
+minute, and the interval has no test hook), and how it feels on a
+phone. Lighter navigation (the next task) builds on `ViewsNav`.
+
+## 2026-12-06 Lighter navigation
+
+**Context:** Second task of #28's batch 3 (item 8): eight equal view
+links, Changes beside Inbox, a bordered Sign out on every page, and
+on a phone a link row that scrolled sideways, hiding Review, Missed
+and Changes. #28 asked for Changes and Sign out in a small menu and
+a bottom bar on a phone; the landing page was left to this task
+("Fuller Organize dropped; batch 3 of #28 planned"). Looked
+at in Todoist's web app (`TODOIST-REFERENCE.md`, Navigation).
+
+**Decision:**
+- Changes and Sign out move into a menu at the right of the header,
+  a "Menu" button, as Todoist keeps its activity log and Log out in
+  its account menu. Sign out is still a posted form.
+- On a phone (40rem and narrower) the views are a bar fixed along
+  the foot of the screen: Today, Inbox, Next, Projects, and More,
+  which opens Waiting, Someday, Review and Missed in a panel above
+  the bar. Todoist's web app has no bottom bar at phone width (it
+  slides its sidebar over the page); its phone app has one, and
+  #28 asked for one, so Nudge follows the phone app. The header is
+  one row: brand, quick add, Menu.
+- More is marked while one of its views shows, and stands out in
+  the danger colour with Missed's count while a reminder is missed,
+  so a missed reminder is not hidden behind it.
+- Wider than a phone, More is hidden and its four views stand in the
+  row as before (rendered once, `display: contents`).
+- The site root shows Today, not the inbox, as Todoist opens on
+  Today; Inbox is at `/inbox` only. Signing in still returns to `/`.
+- A small script, `menus.js`, opens and closes both menus: one open
+  at a time; Escape (focus back on its button), a click outside, or
+  a link in it closes it. It listens on the document, so it serves
+  the static header and the live navigation alike.
+- On a phone the Undo bar, the build stamp and the end of the page
+  are held above the bottom bar; the item dialog, full screen,
+  covers it.
+
+**Alternatives considered:** A sidebar behind a toggle, as Todoist's
+web app does at phone width (two taps to any view, against #28's
+ask); a `<details>` menu (works without script, but More's views
+would have to be in the page twice, once for each layout); keeping
+the inbox at the root (a GTD habit, but the standing rule is
+Todoist's behaviour).
+
+**Consequences:** Not tested on a real phone (only Chromium at
+375x812), nor on the deployed app. Shortcuts for the menu are left
+to the keyboard shortcuts task.
+
+## 2026-12-06 Project pages in place
+
+**Context:** Third task of #28's batch 3 (item 9): a project's page
+posted a form for every action, had no way to add an item to the
+project, and every row repeated the project's own name. Looked at in
+Todoist's web app (`TODOIST-REFERENCE.md`, Project page).
+
+**Decision:**
+- The page's items are a live list (`ProjectLive`), as the inbox,
+  next actions and Today are: complete, the quick date menu, Undo,
+  and the item dialog, by list (Inbox, Next action, Waiting for,
+  Someday) as before. The page is marked `[UpdatesInPlace]`, so the
+  navigation's counts are live there too. The parent link and the
+  list of projects in it stay static.
+- Rows do not name the project (`ShowProject` on `LiveRow` and
+  `ItemFacts`), as in Todoist's project view.
+- A capture box at the end of the list ("New item", "Add to
+  project"), as Todoist's "Add task" at the end of a project. It
+  reads date words as the inbox's does, is not focused on arrival,
+  and files the item into the project **as a next action**: added
+  on the project's page, it is already sorted, as Todoist files it
+  in the project rather than its inbox. Changing its list is one
+  step in the dialog.
+- The header's quick-add (to the inbox) is hidden there, as on the
+  inbox, so the page has one capture.
+- The live list is keyed by the project: an enhanced navigation to
+  another project's page (a project in it) starts a new list rather
+  than keeping the last project's.
+- Tests that posted a project page's forms now post the waiting
+  list's rows, as when the inbox went live (2026-11-29): the web
+  form copy of the first named M1 regression test keeps its
+  assertions word for word, with its setup moved to the waiting
+  list; a browser test repeats it on the project's page.
+
+**Alternatives considered:** The capture at the top, as on the
+inbox (Todoist puts it at the end of the list); filing captures into
+the inbox with the project set (the item would then show in the
+inbox, waiting to be sorted, though it already is); one capture per
+list group (more than #28 asked for).
+
+**Consequences:** Not tried on a real phone or the deployed app.
+Rename, move and delete stay for the next task.
+
+---
+
+## 2026-12-07 Rename, move and delete a project from its page
+
+**Context:** Fourth task of #28's batch 3 (item 9). The core and API
+could rename a project, move it under another and delete it with
+everything under it, but the web UI had no way to do any of them.
+Looked at in Todoist's web app (`TODOIST-REFERENCE.md`, Project
+options).
+
+**Decision:**
+- A "Project options" button (…) beside the project's name opens a
+  menu (`menus.js`) with Edit and Delete, as Todoist's project menu
+  has. Archive is not added (see "Fuller Organize dropped").
+- Edit opens a modal dialog, "Edit", with Name and Parent project, a
+  select of "No parent" and every project indented as on the
+  Projects page, without the project itself and those under it,
+  which the core refuses. Save sends only what was changed (the
+  API's `PATCH`), through `WebWrites.EditProjectAsync`; with nothing
+  changed it just closes. Description, Access and Layout are left
+  out, as Nudge has none of them; no length limit or counter on the
+  name, as the core has none.
+- Delete asks "Delete project?", naming the project and listing the
+  projects under it that go too, as Todoist does. Unlike Todoist's,
+  it says the deletion can be undone: it is one change, which one
+  Undo brings back (see "Deleting marks a row"). Items are not
+  counted. Afterwards the page goes to the parent's page, or to
+  Projects for a project at the top, with `?change=`, so that the
+  layout's notice offers the Undo.
+- The page's head (the name, the parent link and the projects in it)
+  moves into the live list (`ProjectHead` in `ProjectLive`), which
+  reads the project tree with its items, so that a rename, a move
+  or an Undo of either shows at once; the tab's title follows the
+  name, as on the item page. Until the list has read the tree, the
+  head shows what the page was sent with. The list reads again when
+  an enhanced navigation brings the same project's page again, as
+  after the notice's Undo, a posted form.
+- The changes say what was done: "Renamed the project 'A' to 'B'",
+  "Moved the project 'B' into 'C'" (or "to the top level"), both in
+  one sentence when both changed, and "Deleted the project 'B'".
+
+**Alternatives considered:** Keeping the head static and loading the
+page again after each edit (the Undo bar would not take the edit
+back in place); a separate rename field and move select on the page
+(Todoist puts both in one dialog); staying on the deleted project's
+page with the Undo bar (a page for something that is gone).
+
+**Consequences:** Not tried on a real phone or the deployed app. The
+dialogs need `showModal` (a small script, `ProjectHead.razor.js`).
+
+---
+
+## 2026-12-07 Search items by title and notes
+
+**Context:** Fifth task of #28's batch 3 (item 10): Nudge had no way
+to find an item but to open each list. Looked at in Todoist's web
+app (`TODOIST-REFERENCE.md`, Search).
+
+**Decision:**
+- "Search" is the first link of the navigation, above Today, as in
+  Todoist's sidebar. On a phone it stands in the bottom bar (Search,
+  Today, Inbox, Next, Projects, More), as in Todoist's phone app.
+- It opens a page, `/search`, not a box over the page: Nudge's
+  header is static, and a box over every page would open a circuit
+  on every page. The search box is focused on arrival. The page is
+  `[UpdatesInPlace]`, so the navigation's counts are live there.
+- Results come as you type, with no Enter (a short pause after the
+  last key), and the query is kept in the address (`?q=`), so
+  reloading or going back shows the same results. The box is a
+  plain GET form too, so a page without its circuit still searches.
+- An item matches when every word typed appears in its title or
+  its notes, as part of a word, ignoring case (any letters, not only
+  ASCII). Todoist matches by part of a word; whether it needs the
+  words together was not seen, and words in any order finds more.
+- Only open items are searched: done and deleted items are left
+  out, as Todoist leaves out completed tasks. Searching done items
+  waits for a use (Todoist keeps it behind a separate line).
+- Projects whose names match come first, as links, in a "Projects"
+  group above "Items", as Todoist groups them.
+- Items are live rows, as on a project's page: complete, the quick
+  date menu, Undo and the item dialog, every write through
+  `WebWrites`. The row names its project. A completed item leaves
+  the results, with the Undo bar to bring it back.
+- The matched words are bold in the title, as in Todoist.
+- Order: items whose title matches before those matched by notes
+  alone, then by due date (undated last), then by title. Todoist's
+  order was not seen.
+- At most 50 items are shown, with a line saying so ("Showing the
+  first 50 items. Type more to narrow them down.").
+- With nothing typed the page shows only the box (Nudge keeps no
+  "recently viewed"). With no match it says "No items match"
+  and the query, where Todoist shows nothing: a blank list reads
+  as broken.
+- The `/` shortcut is left to the keyboard shortcuts task.
+
+**Alternatives considered:** A box over the page as Todoist has (a
+circuit on every page, or a script that talks to an API of its
+own); search on Enter only (Todoist searches as you type); matching
+the typed text as one phrase (misses words in another order).
+
+**Consequences:** Matching is done in memory over the open items,
+fine for one person's few thousand items. Not tried on a real phone
+or the deployed app. As built: the pause is 250 ms; rows name their
+list as well as their project, as on Today, since results come from
+every list; "No items match" shows whenever no item matches, under
+any matching projects; the address is replaced by a small script
+(`SearchLive.razor.js`), not Blazor's navigation, which would load
+the page again for each query. Text typed into the box before the
+circuit is up is carried into the live box; that is not tested.
+
+## 2026-12-07 Keyboard shortcuts
+
+**Context:** Sixth and last task of #28's batch 3 (item 10):
+capture, search, and moving between, completing, dating and opening
+rows from the keyboard. Todoist's shortcuts could not be checked:
+this session had no browser on the owner's machine, and Todoist's
+help site is not reachable from the cloud session. The keys below
+are the ones planned on 2026-12-07 from general knowledge of
+Todoist ("Fuller Organize dropped"), still to be checked against
+its web app.
+
+**Decision:**
+- One script, `wwwroot/shortcuts.js`, listening on the document, so
+  that it works on static pages and on pages that update in place.
+  The keys: `q` capture, `/` and `Ctrl K` search, Down or `j` and
+  Up or `k` to move between rows, `e` complete, `t` the due date,
+  Enter open, `?` the list of shortcuts.
+- The row selected is the row holding the focus, on its title link.
+  So Enter is the link's own: the item dialog where the list has
+  one, else the item's page. Tab, a click and the dialog's return
+  all select a row the same way. The selected row is tinted while
+  its link shows keyboard focus.
+- With nothing selected, Down or `j` takes the first row and Up or
+  `k` the last; the ends of the list stop the selection, it does
+  not wrap. The arrows move rows only from a row or from nowhere
+  (the page's body), so they still scroll and work other controls;
+  `j` and `k` work from anywhere but a field.
+- `e` clicks the row's complete button. If the item is drawn again
+  (a repeating item, maybe in another group of Today), it stays
+  selected; if it leaves the list, the row now in its place (or the
+  last row) is selected; unless the focus was put somewhere else
+  meanwhile. The script watches the page for as long as the write
+  takes, not for a fixed time, and stops on another page. During the second
+  after a write, when the list's buttons are held (`InPlaceView`),
+  `e` does nothing, as a click would do nothing.
+- `t` opens the row's quick date menu with its first choice
+  (Today) focused; the menu's own keys (Tab, Enter,
+  Escape) then apply. Rows without a date menu (static lists) are
+  left alone.
+- `q` focuses the capture box in the page (the inbox's or a
+  project's, which file where the page does), else the header's
+  quick-add. Todoist's `q` opens a quick-add dialog; Nudge's box is
+  already on the page.
+- `/` follows the navigation's Search link (an enhanced
+  navigation), where the box is focused on arrival; on the search
+  page it focuses and selects the query. `Ctrl K` does the same, as
+  Todoist shows `Ctrl K` beside its search.
+- No shortcut acts while typing in a field (input, textarea,
+  select, editable text), during an IME composition, with Alt,
+  Meta or Ctrl held (but `Ctrl K`), while a dialog is open (the
+  item dialog, a project dialog, the list of shortcuts), while the
+  header's menu is open, or while a date menu is open.
+- `?` opens a small dialog listing the shortcuts, also reachable as
+  "Keyboard shortcuts" in the header's menu, so they can be found
+  without knowing `?`. It is plain HTML in the layout, opened by
+  the script, so it works on every signed-in page. Opened from the
+  menu, closing it puts the focus on the Menu button, as the item
+  that opened it is hidden with the menu. Its line for `t` says it
+  works where the row has a date button.
+- Not added: Todoist's `G` then letter navigation, priority keys and
+  the like; they wait for a use.
+
+**Alternatives considered:** A selection of its own, apart from the
+focus (a second cursor that Tab and the dialog's return would have
+to keep in step); keys handled by each list's component (a circuit
+round trip per key, and nothing on static pages); wrapping at the
+ends of the list.
+
+**Consequences:** Not tried on the deployed app. Static lists
+(Waiting for, Someday, Missed) move, open and complete with the
+keys too (a completion there posts the page, as its button does),
+but only the in-place lists are covered by browser tests. Todoist's
+actual keys are still to be checked; where they differ, the keys
+change in a later PR. `NavMenuTests` tabs through the header's menu,
+which now has one more button, and was changed to match.
+CodeRabbit's four findings on #43 (a repeating item moving group
+selected the wrong row; a write slower than three seconds lost the
+selection; the help's `t` line; the focus lost after closing the
+help from the menu) are fixed, each with a browser test.
+
+## 2026-12-07 Keyboard shortcuts checked against Todoist
+
+**Context:** #43 chose its keys from general knowledge of Todoist.
+Todoist's own list (`?` in its web app) and its behaviour were
+observed afterwards (`TODOIST-REFERENCE.md`, Keyboard shortcuts).
+`q`, `Ctrl K`, Up or `k`, Down or `j`, `e`, `t`, Enter and `?` all
+match. Three differences were found.
+
+**Decision:**
+- Moving between rows wraps at the ends, as in Todoist: Down or `j`
+  on the last row takes the first, Up or `k` on the first takes the
+  last. Todoist passes through its "Add task" button below the
+  list; Nudge has no such row, so it goes straight round.
+- `t` keeps focusing the date menu's first choice. Todoist's `t`
+  focuses its "Type a date" box; Nudge's quick date menu has no
+  typed-date box (its date field is a native date input), so the
+  first choice stays the nearest match.
+- `/` stays as a second key for search. Todoist has no global `/`,
+  but nothing else in Nudge uses it, and it is the common web key
+  for search.
+- Todoist's other keys (undo, `G` then a letter, priority, select
+  and so on) are still not added; they wait for a use.
+
+**Alternatives considered:** Keeping the stop at the ends (the
+choice in #43, made before Todoist was observed).
+
+**Consequences:** The arrows test in `ShortcutsTests` now checks
+the wrap both ways, with `j`/`k` and the arrows.
+
+## 2026-12-07 Todoist import: live account for state, export for history
+
+**Context:** Todoist sent the owner a full export (a zip of JSON
+files, made on 16 Nov 2026) because it is about to delete their old
+history. It holds every task back to 2018 (most of them completed),
+an activity log back to 2015 with each completion of a repeating
+task, projects, labels, filters, reminders and comments. The API
+cannot return that old history, but the export's open tasks are
+weeks out of date: the live account has newer changes.
+
+**Decision:**
+- The M4 importer reads current state (projects, open items,
+  recurrence, reminders, labels, priorities) from the live account
+  through the Todoist API. It is the repeatable part.
+- The export is read once, for history only: completed items and
+  the activity log's `completed` events become `Completion` rows
+  (PR #25). Each is matched to the imported item by Todoist id;
+  completed items that no longer exist are imported as finished
+  items so their completions have something to belong to. Nothing
+  in the export creates or changes an open item.
+- The export never enters the repository. Tests use invented files
+  with the same layout (`items_0000.json`, `activities_*.json` and
+  so on).
+
+**Alternatives considered:** Importing everything from the export
+(stale open items, and a second import would be needed anyway);
+the API alone (the old history would be lost when Todoist deletes
+it).
+
+**Consequences:** The importer needs a Todoist id on imported items
+(or a mapping table) so the two sources line up and a rerun does
+not duplicate. The export's open items can be compared with the
+live ones as a check. The owner must keep the zip until the
+history import has run.
+
+## 2026-12-07 Todoist importer design
+
+**Context:** M4's plan (entry above) splits the import into current
+state from the live account and history from the export. An
+inspection of the export's structure and of the Todoist API v1
+shaped the details. The owner does not answer per-PR design
+questions, so these are settled here and listed in STATUS.md to
+confirm.
+
+**Decision:**
+- Two server-side commands beside `token`, run over
+  `fly ssh console`: `import todoist [--apply]` (live account,
+  through `POST /api/v1/sync` with a personal token from
+  `TODOIST_API_TOKEN` or a no-echo prompt, never a Fly secret) and
+  `import todoist-history <zip> [--apply]` (the zip uploaded to
+  `/tmp` and deleted afterwards). Dry run is the default. One run is
+  one `Change` with source `import:todoist`, so it can be undone.
+- Todoist ids live in a `TodoistLink` table (kind, Todoist id,
+  Nudge id, the values the import last wrote), not in columns, so
+  undoing an import removes its links too and a rerun recreates.
+- A rerun applies Todoist's value to a field only if Nudge still
+  holds what the import last wrote; otherwise Nudge's edit wins and
+  is reported. An item gone from Todoist is completed or deleted
+  only if unchanged in Nudge; otherwise reported.
+- Mapping: sections become sub-projects; subtasks are flattened into
+  their project with a "Subtask of" line in Notes; labels become
+  contexts (matched by name, case ignored); Todoist priority 4, 3,
+  2, 1 (p1 to p4) become High, Medium, Low, None; the Todoist inbox
+  becomes the Inbox; everything else goes on Next actions unless a
+  flag names projects or labels for Waiting for or Someday;
+  descriptions and comments go into Notes; deadlines go into Notes
+  and durations are dropped, both reported.
+- Recurrence strings are translated by a new `TodoistRecurrence`;
+  `every!` and `after` mean after-completion. An item whose string
+  cannot be translated is imported with its due date, no rule, and
+  the string in Notes and in the report.
+- History: the export's `item/completed` activity events are the
+  source; events undone by an `uncompleted` event are dropped,
+  repeats of one item within 60 seconds are collapsed, and an item's
+  `date_completed` is used only when no event lies within a day of
+  it. Old events often lack the occurrence date, which stays null.
+  Completions of items no longer in Todoist create finished items
+  named from the event. A new `Item.RecordPastCompletion` adds the
+  row without changing the item.
+- The report (titles included) goes to standard output only, for
+  the owner to save outside the repository; logs get counts only.
+- Completions made in Todoist after the export (16 Nov 2026) are
+  pulled from the live account in a later PR, so there is no gap.
+
+**Alternatives considered:** A local tool calling the REST API
+(hundreds of changes, and no endpoint can record past completions
+or hold a Todoist id); an import endpoint (the 1 MiB body limit);
+Todoist ids as columns on each table (an undone import would leave
+deleted rows holding the ids).
+
+**Consequences:** Four PRs: the recurrence translator; the state
+import; past completions from the export; completions since the
+export. Running the imports against the deployed app is the
+owner's step (token, upload).
+
+## 2026-12-07 State import details (#46)
+
+**Context:** Building the state import settled points the design
+left open, and an independent review found that Todoist's
+single-task endpoint only answers for open tasks.
+
+**Decision:**
+- What became of a task gone from Todoist is asked before the
+  import's transaction opens: its completions in the past 366 days
+  (windows of at most 90 days, the most the API allows per request),
+  then a lookup of each task not found there. Neither open nor
+  completed in that time counts as deleted. If some of the
+  completions cannot be read, a gone task already found completed
+  keeps that fate (Todoist said so); every other gone task is
+  "unknown" and left as it is.
+- A repeating item's occurrence is placed on the rule's own day on
+  or before Todoist's due date: an occurrence postponed in Todoist
+  (every Monday, due Wednesday) keeps its place in the series, and
+  completing it in Nudge goes on to the next Monday, as in Todoist.
+  The same happens when a re-run brings in a due date Todoist moved
+  on.
+- A rule with no occurrence left on the due date (an `until` date
+  already past) is not imported; the item keeps its due date and the
+  Todoist wording in its notes, as for a string Nudge cannot read.
+- A Nudge project with the same name and parent as a Todoist project
+  (case ignored) is taken over rather than doubled, and keeps its
+  Nudge name; so is a context with a label's name. Labels in
+  Todoist's label list are linked by their id, so a label renamed
+  there renames its context (unless another context has the new
+  name; a change of case alone is ignored); a label seen only on
+  tasks (shared by someone else) is linked by its name, unless it is
+  a label linked before that has left Todoist's list but is still on
+  tasks, which keeps its link. Labels linked before are handled
+  first, so a rename happens before a new label of the old name
+  looks for a context.
+- `--waiting-for` and `--someday` must be given the same way on every
+  run: an item no longer named moves back to Next actions unless it
+  was moved by hand. A label they name moves a task in Todoist's
+  inbox too.
+- A field that could not be written (a project move that would make
+  a loop, a due date Todoist dropped from an item still repeating
+  here) is not recorded as imported, so the difference is reported
+  again on the next run.
+
+**Alternatives considered:** Treating a 404 for a single task as
+deleted (it would delete tasks that were completed); asking for the
+fates inside the transaction (it would hold SQLite's write lock while
+Todoist answers).
+
+**Consequences:** A task completed more than 366 days before a
+re-run is taken as deleted. After a context is deleted in Nudge, the
+next run writes one change that touches only the import's own links.
+
+## 2026-12-07 State import: answers to CodeRabbit's review (#46)
+
+**Context:** CodeRabbit's review of PR #50 raised 14 points; 13 were
+fixed (above, and below). This records the ones that set behaviour.
+
+**Decision:**
+- A due date cleared in Nudge wins over a repeat rule Todoist added:
+  a repeating item must have a due date, so the rule is not added,
+  and it is reported on every run until one side changes. The same
+  for a reminder relative to the due date, on an item with no due
+  date here.
+- A defer date is recorded when an item is made, but never brought
+  in from Todoist (it has no such field). If it differs later, the
+  item counts as changed here, and a task gone from Todoist does not
+  complete or delete it.
+- A gone task's fate is used only if its link still points to the
+  item it pointed to when Todoist was asked.
+- Not changed: when Todoist moves the due date of an interval rule
+  ("every 2 days"), the series now runs from the new date. CodeRabbit
+  asked to keep the old phase, but Todoist's help on recurring dates
+  says the next recurrence is calculated from the rescheduled date.
+  Rules naming a day ("every Monday") still keep their place.
+
+**Alternatives considered:** Taking the old series phase for moved
+interval rules (Nudge would then disagree with Todoist on the next
+date).
+
+**Consequences:** Imports made before this change were never run on
+real data, so labels need no move from name links to id links.
+
+## 2026-12-07 History import details (#47)
+
+**Context:** Building `import todoist-history` against the shape of
+the owner's export (structure only, no content read) settled points
+the design left open.
+
+**Decision:**
+- It refuses to run until `import todoist --apply` has linked at
+  least one task: without those links the completions of open tasks
+  would land on finished copies.
+- A task no longer linked (gone from Todoist, or open in the export
+  but not in Nudge, which the report marks) becomes one finished,
+  non-repeating item on Next actions, in the task's linked project
+  if any, with its description as Notes; labels and priority are
+  not brought in. Its last completion finishes it, so that one has
+  no occurrence date; the others keep theirs. Its link has a kind of
+  its own (`history`), so the state import never asks Todoist about
+  it.
+- About 1,400 old events (2015 to 2019) carry one all-digit number
+  in place of the task id for some 55 tasks. Any all-digit id is
+  taken as lost: those events are grouped by title (case ignored)
+  and never matched to a link.
+- A completion within a minute of one the item already has, and not
+  of a different occurrence, is the same one. This makes a rerun add
+  nothing, and keeps a task the state import completed (at
+  Todoist's time) from being recorded twice. The same rule collapses
+  repeats in the log, so two occurrences done seconds apart both
+  count.
+- An `uncompleted` event takes back the latest completion before it
+  that still stands.
+- The due date comes from `completed_due_date_local` on recent
+  events. An older event's `due_date` (an instant at the end of the
+  day) may be the next occurrence's for a task that repeated, and
+  old events do not say whether it did, so it is used only for a
+  task the export's tasks show with a due date that does not
+  repeat. A due date given as an instant in UTC falls on the owner's
+  day. The occurrence date is the due date when the event says the
+  task repeated.
+- Event ids are numbers of up to 37 digits, so they are kept as text
+  and only order events of the same instant.
+- The zip is not deleted by the command; the owner deletes it.
+
+**Alternatives considered:** A link per imported completion (about
+8,000 rows, for what the time rule already gives); matching lost ids
+to tasks by title in the items file (titles repeat across tasks);
+running without the state import (open tasks would be doubled).
+
+**Consequences:** A dry run on the real export (on a scratch
+database, with no tasks linked) read 7,919 completion events: 48
+taken back, 73 repeats, plus 50 from completed tasks with no event,
+7,848 in all, on 1,432 finished items. Once the state import has
+run, the open tasks' completions go on their items instead. Two
+different tasks of the same title under a lost id share one item.
+Known gap, left for #48: the state import does not look for a
+completion already recorded before completing a task gone from
+Todoist, so a task completed in Todoist, brought in by a history
+import and then found gone by the state import would be recorded
+twice. This export predates every state import, so it cannot happen
+with it; completions since the export (#48) must check.
+
+## 2026-12-07 Completions since the export (#48)
+
+**Context:** The export (16 Nov 2026) holds completions up to the day
+it was made; the owner keeps using Todoist until cutover. The design
+left "completions since the export" to its own PR. The Todoist API
+offers two sources: the completed-tasks list (it does not say whether
+each occurrence of a repeating task is listed) and the activity log
+(`GET /api/v1/activities`), which logs every completion, the same
+kind of record the export's history import already reads.
+
+**Decision:**
+- Every `import todoist` run also reads the activity log's
+  `item:completed` and `item:uncompleted` events from 15 Nov 2026 (a
+  day before the export, so nothing falls between) to now, and
+  brings them in with the history import's rules: taken-back
+  completions dropped, repeats within a minute counted once, a
+  completion within a minute of one the item already has not
+  recorded again, a task with no link given a finished item. A
+  completion both the export and the log hold is recorded once.
+- The log is read before the open tasks, and brought in after the
+  state import, in the same change, seeing what the state import has
+  added but not saved. So a task the state import completes (at
+  Todoist's completion time) already has that completion, and the
+  log's copy of it is not recorded again.
+- On an item linked to a task that is not open and repeating in
+  Todoist now, nothing new from the log is recorded (only counted
+  and reported): that task was finished in Todoist, and completing
+  its item records the completion, whether the state import does it
+  or, when it leaves the item alone (changed here, Todoist could not
+  say), the owner. This closes the gap noted in the #47 entry. The
+  cost: occurrences completed since the last run (on the first run,
+  since 15 Nov 2026) are not recorded for a repeating task that has
+  since ended its series, lost its repeat, been deleted, or had its
+  project archived in Todoist.
+- A task with a finished item from an earlier run and an item now
+  (reopened in Todoist) counts the finished item's completions as
+  had, so none is recorded twice.
+- The log is read a week at a time. Todoist says a date range
+  changes its paging without saying how, so a full page (200) with
+  no next page is read again in halves, down to a second; past that
+  the log counts as unreadable.
+- Two completions within a minute are of different occurrences
+  only if no date of one (occurrence or due date) is a date of the
+  other: an occurrence postponed in Todoist is placed on the rule's
+  day here and on its due day in the log (from CodeRabbit's review).
+  This applies to the export import too.
+- A finished item made from the log knows only the title and
+  project. When the export import later reaches the same task, it
+  fills in the description if the notes are still empty, and the
+  section's project if the item is still in the task's project or
+  in none (from CodeRabbit's review).
+- In the log, an id of digits alone is a real id; only the export
+  has lost ones.
+- If the log cannot be read, the rest of the import goes on and the
+  run says so; the next run reads the whole range again.
+- A completion taken back in Todoist after a run brought it in stays
+  in Nudge: completions are only ever added.
+- The report lines of this part start with `completions`, and
+  standard error gives its counts.
+
+**Alternatives considered:** A separate command (one more step for
+the owner to remember on every run until cutover); the
+completed-tasks list (may list a repeating task once, not each
+occurrence); a second change in the same run (two undos for one
+run); recording the log's completions on items still open here
+(counted twice once the item is completed).
+
+**Consequences:** Not yet run against the real API: the endpoint's
+query form (`object_event_types` as a JSON array) and whether its
+`extra_data` holds `is_recurring` and `completed_due_date_local` are
+from the docs and the export, not tested. Without them, occurrence
+and due dates of new completions are left empty, as for old export
+events. The owner's dry run shows the counts first. The log is read
+from 15 Nov 2026 on every run, so each run reads a little more until
+cutover; the time rule keeps reruns from adding anything.
+
+---
+
+## 2026-12-08 Reminders alert in the web UI
+
+**Context:** Until the phone app (M5), a reminder reached the owner
+nowhere: the web UI only listed it on the Missed page, which has to
+be opened. The owner asked for reminders to appear in the web site.
+VISION.md said the phone is the only channel; the owner agreed to
+change that line.
+
+**Decision:** While a page of the web UI is open, a reminder that
+comes due shows at the top of the page (every page, static or in
+place), and as a browser notification when the owner has allowed
+them and the page is not in front. Nothing reaches the owner when no
+page is open: no Web Push, no service worker.
+- `wwwroot/reminders.js` asks `GET /reminders/due` (owner only) for
+  the Missed page's list and the instant the next reminder comes
+  due, then asks again at that instant, every minute anyway (hidden
+  tab or not), when the page is shown again, and after each enhanced
+  page load (Undo, a posted form).
+- Only firings from the last 24 hours alert, by the browser's clock;
+  older ones stay on the Missed page, so a day away does not bring a
+  wall of alerts.
+- A firing is keyed by the reminder and the instant it fires, so
+  the same reminder due again (next occurrence, new due date) is a
+  new alert.
+- Complete is a real write: `POST /reminders/complete`, the same
+  write as a list's round button through `WebWrites` (change log,
+  `web` source, idempotency key, the occurrence checked for a
+  repeating item), then the page reloads with `?change=N` for Undo.
+  It needs the owner, an antiforgery token (rendered with the
+  alerts) and a key.
+- Dismiss and Snooze (10 minutes, 1 hour, tomorrow 09:00) are kept
+  in the browser's `localStorage` only, and write nothing. A snoozed
+  firing comes back when the snooze ends and is shown for 24 hours
+  from then, even past its first day. What is kept for a firing is
+  dropped two days after it was last written once the firing is no
+  longer due, not at once, so a look begun in one tab before another
+  tab dismissed a new firing cannot take the dismissal away.
+  Every change made from what was read (dismiss, snooze, notified,
+  prune) holds a Web Lock named after the store, so one tab cannot
+  write back a copy read before another tab's change. The alerts show
+  only when signed in, and the owner cookie is Secure, so their pages
+  are secure contexts and have Web Locks. A browser without them, or
+  a refused lock, writes unguarded: a lost dismissal at worst.
+- A reminder whose fire time cannot be represented (an offset past
+  the last date of the calendar) does not fire, on the Missed page,
+  in the navigation's count and in the alerts, rather than failing
+  them (found by CodeRabbit on PR #53). The
+  owner first chose a Snooze that adds a reminder to the item; that
+  was changed because a fixed-instant reminder in the past counts as
+  missed for as long as the item is open, so on a repeating item
+  each snooze would stay on the Missed page for good.
+- Desktop notifications are offered in the alerts ("Turn on") while
+  the browser has not been asked; a browser asks only once. One per
+  firing, tagged so that several tabs show one. Not in the account
+  menu: whether it would show depends on the browser's state.
+
+**Alternatives considered:** Web Push through a service worker, so a
+reminder arrives with no page open (push keys, stored subscriptions
+and a server scheduler; it overlaps M5's backup push). An
+interactive Blazor component in the layout (a circuit on every page,
+which static pages avoid on purpose). Snooze as a new reminder on
+the item (see above).
+
+**Consequences:** Dismiss and Snooze do not follow the owner to
+another browser, and do not take a reminder off the Missed page; M5's
+acknowledgements should replace them. A completion made in another
+tab, or in a list on a page that updates in place, leaves its alert
+up to a minute. A browser that allows notifications only from a
+service worker (Chrome on Android) shows the alert in the page only.
+
+## 2026-12-08 MCP server design
+
+**Context:** M6 needs an MCP server whose tools "match the names
+planning-agent already calls". A survey of planning-agent found it
+does not use MCP at all: it imports a vendored copy of todoist-mcp's
+functions and calls the Todoist API in process, through nine tools
+(`get_task`, `find_tasks`, `find_tasks_by_date`, `get_projects`,
+`add_task`, `update_task`, `complete_task`, `delete_task`,
+`reschedule_tasks`) whose results are plain text the model reads.
+Its context snapshot and nightly replan call Todoist directly. No
+SDK, transport or host had been chosen. Made without the owner, as
+the working mode since 2026-12-05 allows; to confirm.
+
+**Decision:**
+- Inside Nudge.Web at `/mcp`, with the official C# SDK
+  (`ModelContextProtocol.AspNetCore`), Streamable HTTP, stateless
+  (no sessions to lose on a restart). C# keeps to the 2026-11-12
+  decision; planning-agent runs on Fly, so stdio would not reach it.
+- Only API tokens are accepted (the API's scheme), never the owner's
+  web sign-in cookie, so a page elsewhere cannot drive it. Changes
+  are recorded as `api:<token name>`, as for the REST API.
+- Every write goes through `WriteRunner.ExecuteAsync` with the same
+  work, method, path and body as the matching REST call, as the web
+  UI's `WebWrites` does: one write path, one set of checks. Each
+  write sends a fresh key (`mcp-` and a GUID), as the 2026-11-15
+  decision asks; a tool call the client retries is a new request.
+- The nine tools keep planning-agent's names, parameters and text
+  format (`[id] title | due: DATE (recurring) | p1 [contexts]`),
+  with Nudge's ids; a list other than Next actions is added to the
+  line. Errors come back as an MCP error result whose text starts
+  `Error:`.
+- Mappings: Todoist priority 4/3/2/1 (p1 to p4) is Nudge high,
+  medium, low, none. Labels are contexts by name, ignoring case; an
+  unknown name is refused with the known ones listed, rather than
+  creating a context from a model's typo. `project_id` is a Nudge
+  project id, or `inbox` for the inbox list; `get_projects` lists
+  `[inbox] Inbox` first and nested projects as `Parent / Child`.
+  `add_task` puts an item with a project on Next actions and one
+  without in the inbox. `update_task`'s `labels` replace the item's
+  contexts, one write per context added or removed, after every name
+  is checked.
+- `due_string` takes a date (`YYYY-MM-DD`, optionally with `HH:MM`),
+  the web UI's date words, or a repeat in Todoist's words through
+  the import's translator; anything else is refused.
+- `reschedule_tasks` keeps the item's time when none is given (the
+  web UI's variant of the REST reschedule, which reads the time
+  inside the write's transaction) and keeps the repeat rule; it
+  refuses a high-priority item with `PriorityProtectedError`, as
+  planning-agent's p1 rule does; the prompts name that error. The
+  same day without a time is left alone, as Todoist's code does.
+- `find_tasks` searches open items. `query` takes a subset of
+  Todoist's filter language: `today`, `tomorrow`, `overdue`,
+  `no date`, `recurring`, `p1` to `p4`, `@context`, `#project`,
+  `##project` (with sub-projects), `#inbox`, `due before: D`,
+  `due after: D`, `due: D` / `due on: D`, `search: text`, joined
+  with `&`, `|`, `,` (as or), `!` and parentheses. Anything else is
+  refused with the supported list. All given parameters must match.
+  A query over 1,000 characters is refused: the parser recurses,
+  and a stack overflow would stop the whole app.
+- Found by the independent review: writes refuse a finished item
+  ("The task ... is completed."), as Todoist refuses a closed task;
+  the line marks it `| completed`. An item with
+  `doNotAutoReschedule` is marked `| no auto-reschedule`, where the
+  agent used to see Todoist's `no_reschedule` label; it is not
+  refused, as planning-agent's interactive reschedule did not refuse
+  the label (only its nightly query left it out, #55, #56). An
+  unexpected failure is answered `Error: internal error` and logged,
+  and one broken `reschedule_tasks` entry is reported on its own
+  line without stopping the others. `update_task` with nothing to
+  change answers "No changes specified."; an empty `due_string` is
+  no due date; both as planning-agent's tools do.
+
+**Alternatives considered:** A separate Python server like
+todoist-mcp (a third thing to deploy, against the C# decision). The
+MCP layer calling the REST API over loopback HTTP (the same
+contract, but a base address to configure and a second hop, while
+`WriteRunner` already serves a non-HTTP caller). Creating contexts
+for unknown labels, as Todoist does (a typo becomes a context).
+Keys derived from the MCP request id (ids repeat across
+connections).
+
+**Consequences:** planning-agent still needs code changes to use it
+(#55): an MCP toolset, and its snapshot and nightly replan moved off
+Todoist. Todoist sections, comments, sub-tasks, favourites, durations
+and deadlines have no tools. The import does not yet map the
+`no_reschedule` label (#56).
+
+## 2026-12-09 MCP server: answers to CodeRabbit's review (#54)
+
+**Context:** CodeRabbit's review of PR #57 raised five points; all
+five were fixed, each with a test. This records the ones that set
+behaviour.
+
+**Decision:**
+- A write tool's refusals (a finished item; a p1 item for
+  `reschedule_tasks`) are checked again inside the write's own
+  transaction, on the item as it then stands, before the REST work
+  runs. The earlier read still answers first, with the same text, so
+  a refusal reads the same whichever check makes it. Another
+  request may finish or raise an item between the two.
+- `find_tasks` takes the day and the time from one clock reading.
+- A context is found by its name with case ignored, as before. The
+  database keeps names apart only in ASCII letters' case, so `été`
+  and `ÉTÉ` can both exist: then the one of exactly the given name
+  is meant, and a name matching several in another case (`Été`) is
+  refused with their names.
+- In a filter, only the syntax's words may be spaced any way
+  (`no  date`, `due  before:`); a context, project or `search:`
+  text after them keeps its inner spaces as written, as names keep
+  theirs.
+
+**Alternatives considered:** Refusing duplicate names that differ
+only in non-ASCII case when contexts are made (a change to the
+context API, and existing data may already have them).
+
+**Consequences:** `@two words` no longer finds a context named
+`two  words`.
+
+## 2026-12-09 A weekly rule on another weekday shows as itself
+
+**Context:** The owner saw an item repeating every week on Friday
+shown under How often as Custom, with its raw RRULE, though the
+summary read "Every week on Friday". The weekly presets offered only
+the due date's weekday (today's when there is no due date), so a
+weekly rule on any other day matched no preset. The RRULE field had
+no help for someone who is not an iCalendar client.
+
+**Decision:**
+- When the item's rule is "every week" or "every 2 weeks" on a
+  weekday other than the due date's, that preset is offered too,
+  after the due day's own two, and is the one selected. The list
+  otherwise stays as it was; choosing another preset drops it.
+- The Custom rule field links to the RFC 5545 recurrence rule
+  reference on icalendar.org (new tab) and names the parts Nudge
+  reads: FREQ, INTERVAL, BYDAY, BYMONTHDAY, BYMONTH, UNTIL, WKST.
+
+**Alternatives considered:** Always offering every weekday (fourteen
+weekly options). Showing any rule that is no preset as an option in
+its own words (covers more rules, but takes Custom's place for rules
+the owner typed). Linking the RFC itself (dense to read).
+
+**Consequences:** Custom now appears only for rules that are no
+preset on any weekday.
+
+## 2026-12-09 Date and time pickers
+
+**Context:** The owner found the date and time fields "kind of bare
+bones": they were the browser's own `<input type="date">` and
+`<input type="time">`, and the due time showed a seconds field
+(`step="1"`). Todoist's scheduler (TODOIST-REFERENCE.md, "Date picker"
+and "Scheduler in detail") is the model.
+
+**Decision:** A small in-house picker, no component library.
+- `DateField` (a field's button and popover) and `DatePanel` (what
+  is inside: a box for typed date words, Today, Tomorrow, This
+  weekend, Next week, No date, and a month calendar) are used for the
+  due date, Defer until (item and Organize), the repeat's Starting
+  date, and the rows' quick date menu, whose "Pick a date" field and
+  Set button the calendar replaces. `TimeField` holds a box for typed
+  times, No time, and the times of the day every 15 minutes.
+- Each keeps the field's form value (yyyy-MM-dd, HH:mm or HH:mm:ss)
+  in a hidden input under the field's old name, and hands the same
+  text to the same save as before (`SaveDueDateAsync`,
+  `SaveDueTimeAsync`, `SaveDeferAsync`, the Organize form, the
+  repeat's start, `DateMenu`'s write), so no write path changed.
+- The popover is the browser's (`popover`), as the quick date menu
+  already was: it opens, closes on Escape or a click outside, and
+  sits over a modal dialog with no script. On a phone it is a sheet
+  along the bottom, as the quick date menu is and as Todoist's is.
+  Until the circuit is up the button is disabled, as the fields were.
+- Typed dates (`DateText`): today, tod, tomorrow, tom, a weekday or
+  its three letters (the next one, today included), "next <weekday>"
+  (as quick add reads it), next week, this weekend, next month,
+  "in N days|weeks|months", "12 jan", "jan 12" with an optional year
+  (without one, the next such day, today included), yyyy-MM-dd, and
+  no date / none. Numbers with slashes are read only when they cannot
+  be taken either way (27/1 or 1/27); "3/4" is refused and asks for
+  the month in words, since Nudge writes dates day first and Todoist
+  reads them by the owner's settings. Enter applies; words it cannot
+  read are refused under the box, and nothing changes.
+  A weekday before a date must be that date's ("Mon 11 Dec 2026" is
+  refused, since 11 Dec 2026 is a Friday); digits are 0 to 9 only.
+- Choosing the date or time already set closes the picker and writes
+  nothing, as the native fields only fired on a change (the time's
+  save has no check of its own).
+- Typed times (`TimeText`): 9, 9am, 9:30, 9.30pm, 21:30, 21:30:15,
+  noon, midnight; like Todoist, "1300" without a colon is refused.
+  Times are shown on the 24-hour clock, as the rest of Nudge shows
+  them; seconds show only when a time has them, so a time of
+  09:30:45 survives untouched unless another is chosen.
+- The week starts on Monday (Next week is a Monday). Today is
+  outlined, the chosen day filled, days before today dimmed but
+  still choosable.
+- Keyboard: the typed box takes the focus when a picker opens; Tab
+  moves to the choices and the calendar; in the calendar the arrow
+  keys move by a day or a week (into the next or previous month),
+  Home and End to the week's ends, Page Up and Page Down by a month.
+  A small script, `wwwroot/pickers.js`, moves the focus, keeps Enter in
+  the typed box from submitting a form around it, and scrolls the
+  time list to the chosen time; the rest is Blazor.
+- The `t` shortcut now lands in the typed box, as Todoist's does.
+  The 2026-12-07 shortcut decision kept it on the first choice only
+  because the menu had no typed box then.
+
+**Alternatives considered:** A component library (MudBlazor,
+Radzen, Blazorise): a large dependency and its own look, for three
+fields. A JavaScript date picker (flatpickr and the like): a second
+way to hold state beside Blazor's. Keeping the native inputs and
+only styling them: the browser's own calendar cannot be styled, and
+the seconds field stays.
+
+**Consequences:** The fields can no longer be typed into as dates
+directly; the typed box is in the popover. Todoist's duration, time
+zone and repeat words in the date box are not offered. bUnit is now a
+test dependency (AngleSharp moved to 1.10.1 with it).
+
+## 2026-12-11 Todoist's `no_reschedule` label becomes a flag (#56)
+
+**Context:** planning-agent's nightly replan leaves alone Todoist
+tasks labelled `no_reschedule`. Nudge has `doNotAutoReschedule` on
+items for the same job, but the state import turned every label into
+a context, so the flag would have arrived as a context the replan
+does not read.
+
+**Decision:**
+- A task with the label `no_reschedule` (case ignored, whether the
+  label is in the owner's list or only on the task) becomes an item
+  with `doNotAutoReschedule` set. The label is not made a context;
+  the report says so with a `note` line.
+- The flag is one more field of the three-way merge (`noreschedule`,
+  `true` or `false`): a label added or removed in Todoist sets or
+  clears it, unless the flag was changed in Nudge too, where Nudge's
+  value is kept.
+- Links written before this field existed count it as `false`, the
+  value every imported item had, so a flag set by hand in Nudge is
+  seen as an edit and kept rather than cleared by the next import.
+
+**Alternatives considered:** Keeping the context as well as setting
+the flag: two things to keep in step, and a context nobody uses to
+pick work.
+
+**Consequences:** A `no_reschedule` context made by an import run
+before this change stays (it is still linked). Items lose it on the
+next import, as the label no longer maps to it, unless their
+contexts were also changed in Nudge, where Nudge's contexts are kept
+whole; the owner can delete the context by hand either way. The
+history import is unchanged: it makes finished items only.
+
+---
+
+## 2026-12-11 Durations and deadlines
+
+**Context:** A trial import of the owner's Todoist account found
+tasks with a duration or a deadline, which the import could only
+leave out or write into the notes. The owner decided Nudge needs
+both as fields of their own before the real import.
+
+**Decision:**
+- `Item.Duration` is a whole number of minutes, 1 to 10080 (a week),
+  or null. Anything else is refused by the item, the API (400 on
+  `duration`) and a check constraint. It is not tied to the due time:
+  rescheduling or moving a repeating item on to its next occurrence
+  keeps it, as Todoist keeps a task's duration.
+- `Item.Deadline` is a day, or null, apart from the due date:
+  rescheduling, completing an occurrence (or `reschedule_tasks`) and
+  finishing the item never change it.
+- REST: `duration` and `deadline` in the item view, on create, and
+  in PATCH, where null clears them (as `deferUntil`).
+- MCP: task lines end with `| duration: 1h 30m` and
+  `| deadline: 2026-12-20` (after the list, before a deferral).
+  `add_task` and `update_task` take `duration` with `duration_unit`
+  (`minute`, the default, or `day`) and `deadline_date`, Todoist's
+  own names (planning-agent's tools have neither); in `update_task`,
+  `duration` 0 and `deadline_date` "none" clear them.
+- Web UI: the item page has a Deadline date field (the shared date
+  picker) and a Duration text field that takes minutes ("45") or
+  hours and minutes ("1h 30m", "1.5h", "90 min"); empty clears
+  either. Rows show the duration as "1h 30m" and the deadline as
+  "deadline Fri 20 Dec", red once it has passed (unless the item is
+  finished), as Todoist flags a late deadline.
+- Import: Todoist's duration in minutes is taken as is, in days as
+  days × 1440 minutes with a `note` line; one outside 1 minute to a
+  week is left out with a `note`. The deadline goes on the field
+  (one that is not a plain date still goes into the notes). Both are
+  fields of the three-way merge, and links made before them count
+  them as empty, so a value set by hand in Nudge is kept. A
+  "Deadline in Todoist: …" paragraph an earlier import put in the
+  notes goes: with the notes as imported, by the normal merge; where
+  the notes were edited here since, that one paragraph is taken out
+  and the rest kept.
+
+**Alternatives considered:** Duration as a TimeSpan or with a unit
+(Todoist keeps minutes or days): minutes alone are simpler and a
+week covers every real task. Deadline as an instant: Todoist's is a
+day. Keeping the notes line: it would not show on rows or sort.
+
+**Consequences:** Nothing sorts or filters by deadline yet (Todoist's
+deadline views are not copied); the Agenda and Today views are
+unchanged. The history import still makes finished items without
+either field.
+
+## 2026-12-12 Every browser and phone check runs in CI
+
+**Context:** Firefox and phone checks ran only on the owner's
+laptop, by hand, through a remote session. The laptop sleeps, so
+work waited on it.
+
+**Decision:** CI installs Chromium, WebKit and Firefox. The picker
+in the item dialog is checked in all three engines. Every view at
+phone size and the picker's phone sheet run on each of `Phones`: a
+plain 375x812 Chromium phone, Playwright's iPhone 13 (WebKit) and
+Pixel 7 (Chromium), and Firefox at 375x812 with touch (Playwright
+has no mobile mode for Firefox).
+
+**Alternatives considered:** Running every browser test in every
+engine: about three times the run for little more cover, since most
+tests check the app's behaviour, not layout. Keeping the laptop for
+Firefox and phones: it is not always on.
+
+**Consequences:** A PR's CI result is the cross-browser verdict; a
+failure names the phone or engine in its message.

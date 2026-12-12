@@ -70,6 +70,14 @@ public sealed class NudgeDbContext(
 
     public DbSet<Context> Contexts => Set<Context>();
 
+    /// <summary>
+    /// One row for each time an item was completed, written by
+    /// <see cref="Item.Complete"/> in the same change. Rows are only
+    /// ever added: saving one that was changed or removed is refused.
+    /// Undoing the change that completed an item takes its row away.
+    /// </summary>
+    public DbSet<Completion> Completions => Set<Completion>();
+
     /// <summary>The change log, oldest first by
     /// <see cref="Change.Id"/>. It is written by saving, never
     /// directly.</summary>
@@ -80,6 +88,10 @@ public sealed class NudgeDbContext(
     /// </summary>
     public DbSet<IdempotencyRecord> IdempotencyRecords =>
         Set<IdempotencyRecord>();
+
+    /// <summary>What was imported from Todoist, and which Nudge row
+    /// it became; see <see cref="TodoistLink"/>.</summary>
+    public DbSet<TodoistLink> TodoistLinks => Set<TodoistLink>();
 
     /// <summary>The tokens the API accepts, and the revoked ones.
     /// Not part of the change log.</summary>
@@ -297,11 +309,13 @@ public sealed class NudgeDbContext(
         modelBuilder.ApplyConfiguration(new ReminderConfiguration());
         modelBuilder.ApplyConfiguration(new ProjectConfiguration());
         modelBuilder.ApplyConfiguration(new ContextConfiguration());
+        modelBuilder.ApplyConfiguration(new CompletionConfiguration());
         modelBuilder.ApplyConfiguration(new ChangeConfiguration());
         modelBuilder.ApplyConfiguration(new ChangeEntryConfiguration());
         modelBuilder.ApplyConfiguration(
             new IdempotencyRecordConfiguration());
         modelBuilder.ApplyConfiguration(new ApiTokenConfiguration());
+        modelBuilder.ApplyConfiguration(new TodoistLinkConfiguration());
     }
 
     /// <summary>

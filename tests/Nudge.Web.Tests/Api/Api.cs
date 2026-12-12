@@ -4,8 +4,10 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Nudge.Web.Auth;
 
@@ -46,7 +48,11 @@ internal sealed class Api : IDisposable
     /// category's logging up to Trace, as a careless settings file
     /// could, instead of the app's own; what the app filters in its
     /// code still applies.</param>
-    public Api(bool everyLog = false)
+    /// <param name="services">Changes the app's services, after its
+    /// own.</param>
+    public Api(
+        bool everyLog = false,
+        Action<IServiceCollection>? services = null)
     {
         Factory = new NudgeWebFactory { Clock = Clock };
         _app = Factory.WithWebHostBuilder(
@@ -54,6 +60,11 @@ internal sealed class Api : IDisposable
             {
                 builder.ConfigureLogging(
                     logging => logging.AddProvider(Logs));
+                if (services is not null)
+                {
+                    builder.ConfigureTestServices(services);
+                }
+
                 if (everyLog)
                 {
                     foreach (var category in EveryCategory)

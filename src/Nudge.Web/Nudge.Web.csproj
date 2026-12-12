@@ -11,6 +11,19 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The official C# MCP SDK, for the MCP server at /mcp (M6). -->
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Pinned above what other packages bring, which NuGet's audit
+         fails as vulnerable: Microsoft.Bcl.Cryptography 10.0.2
+         (GHSA-jhxf-6qff-p2jg, fixed in 10.0.16). Drop the pin once
+         the packages that bring it ask for a fixed version. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Google sign-in for the web UI. On the same 10.0 patch as the
          framework, like the OpenAPI package. -->
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.15" />

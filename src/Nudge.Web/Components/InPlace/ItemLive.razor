@@ -1,0 +1,1263 @@
+@inherits InPlaceView
+@inject ItemEdits Edits
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+
+@* An item's details, edited in place: each field saves on its own
+   when it is changed (a text field when it loses the focus, or on
+   Enter in the title), with the Undo bar, and a refusal is shown
+   under its field, which keeps what was typed. Saves are sent one
+   at a time, in the order they were made; none is dropped, and the
+   buttons and the Undo bar's undo wait their turn with them. A
+   second click of the same button just after the first is a double
+   click and is ignored. Each
+   section is marked with data-section, the name its writes are
+   tested by. On the item's page, deleting stays a form the page
+   posts (see ItemPage); in the dialog over a list (see ItemDialog)
+   it is in place, and every write is passed on to the list. *@
+@if (Loaded && _item is null)
+{
+    <p class="empty">
+        This item is not there any more. It may have been deleted
+        elsewhere; see the <a href="/changes">changes</a> page.
+    </p>
+}
+else if (_item is { } item)
+{
+    @if (!Embedded)
+    {
+        <h1>@item.Title</h1>
+        <p>
+            @Words.List(item.State)
+            <ItemFacts Item="item" />
+        </p>
+    }
+
+    @* Title and notes, then one line per field beside them (below on
+       a narrow screen); defer, repeat and reminders are folded into a
+       line that says what is set, open on the page and closed in the
+       dialog over a list unless it shows a refusal. *@
+    <div class="editor@(Embedded ? " embedded" : "")">
+        <div class="editor-main">
+            @if (item.CompletedAt is { } completed)
+            {
+                <p class="done">
+                    Completed @Plain.Instant(completed, _zone, _today). Undo
+                    that change on the <a href="/changes">changes</a> page to
+                    reopen it.
+                </p>
+            }
+            else
+            {
+                <form class="inline"
+                      data-section="complete"
+                      @onsubmit="() => CompleteAsync(item)">
+                    <input type="hidden" name="occurrence" value="@Occurrence(item)" />
+                    <button type="submit" class="complete" disabled="@(!Connected)">
+                        Complete@(item.Recurrence is null
+                            ? ""
+                            : $" the occurrence of {OccurrenceWords(item)}")
+                    </button>
+                    <FieldError Message="@ErrorOf("complete")" />
+                </form>
+            }
+            <form class="fields" data-section="title" @onsubmit="SaveTitleAsync">
+                <label>
+                    Title
+                    <input type="text"
+                           name="title"
+                           @bind="_title"
+                           @bind:after="SaveTitleAsync"
+                           disabled="@(!Connected)" />
+                </label>
+                <FieldError Message="@ErrorOf("title")" />
+            </form>
+            <div class="fields" data-section="notes">
+                <label>
+                    Notes
+                    <textarea name="notes"
+                              rows="@(Embedded ? 6 : 3)"
+                              @bind="_notes"
+                              @bind:after="SaveNotesAsync"
+                              disabled="@(!Connected)"></textarea>
+                </label>
+                <FieldError Message="@ErrorOf("notes")" />
+            </div>
+        </div>
+
+        <div class="editor-side">
+            <div class="fields line" data-section="list">
+                <label>
+                    List
+                    <select name="list"
+                            @bind="_list"
+                            @bind:after="SaveListAsync"
+                            disabled="@(!Connected)">
+                        @foreach (var list in Enum.GetValues<ItemState>())
+                        {
+                            <option value="@list">@Words.List(list)</option>
+                        }
+                    </select>
+                </label>
+                <FieldError Message="@ErrorOf("list")" />
+            </div>
+            <div class="fields line" data-section="project">
+                <label>
+                    Project
+                    <select name="projectId"
+                            @bind="_project"
+                            @bind:after="SaveProjectAsync"
+                            disabled="@(!Connected)">
+                        <option value="">No project</option>
+                        @foreach (var project in _projects)
+                        {
+                            <option value="@project.Id">@project.Name</option>
+                        }
+                    </select>
+                </label>
+                <FieldError Message="@ErrorOf("project")" />
+            </div>
+            <div class="line due">
+                <div class="field-row" data-section="due">
+                    <span class="name" aria-hidden="true">Due</span>
+                    <DateField Name="date"
+                               Value="@_dueDate"
+                               Label="Due date"
+                               Disabled="!Connected"
+                               Changed="SaveDueDateAsync" />
+                    <TimeField Name="time"
+                               Value="@_dueTime"
+                               Label="Due time"
+                               Disabled="!Connected"
+                               Changed="SaveDueTimeAsync" />
+                    @if (!Embedded)
+                    {
+                        <span class="hint">A time needs a date.</span>
+                    }
+                    <FieldError Message="@ErrorOf("due")" />
+                </div>
+                @if (item.DueDate is not null)
+                {
+                    <form class="inline"
+                          data-section="clear-due"
+                          @onsubmit="ClearDueAsync">
+                        <button type="submit"
+                                class="clear"
+                                title="Clear the due date"
+                                disabled="@(!Connected)">
+                            Clear the due date
+                        </button>
+                        <FieldError Message="@ErrorOf("clear-due")" />
+                    </form>
+                }
+            </div>
+            <div class="line deadline">
+                <div class="field-row" data-section="deadline">
+                    <span class="name" aria-hidden="true">Deadline</span>
+                    <DateField Name="deadline"
+                               Value="@_deadline"
+                               Label="Deadline"
+                               Empty="No deadline"
+                               Disabled="!Connected"
+                               Changed="SaveDeadlineAsync" />
+                    @if (!Embedded)
+                    {
+                        <span class="hint">Apart from the due date.</span>
+                    }
+                    <FieldError Message="@ErrorOf("deadline")" />
+                </div>
+            </div>
+            <form class="fields line"
+                  data-section="duration"
+                  @onsubmit="SaveDurationAsync">
+                <label>
+                    Duration
+                    <input type="text"
+                           name="duration"
+                           placeholder="30m, 1h 30m"
+                           @bind="_duration"
+                           @bind:after="SaveDurationAsync"
+                           disabled="@(!Connected)" />
+                </label>
+                <FieldError Message="@ErrorOf("duration")" />
+            </form>
+            <div class="fields line" data-section="priority">
+                <label>
+                    Priority
+                    <select name="priority"
+                            @bind="_priority"
+                            @bind:after="SavePriorityAsync"
+                            disabled="@(!Connected)">
+                        @foreach (var priority in Enum.GetValues<Priority>())
+                        {
+                            <option value="@priority">
+                                @Words.Priority(priority)
+                            </option>
+                        }
+                    </select>
+                </label>
+                <FieldError Message="@ErrorOf("priority")" />
+            </div>
+
+            @* Not a group: the reminders' rows are the page's list items. *@
+            <div class="line contexts">
+                <span class="name">Contexts</span>
+                <ul class="chips">
+                    @foreach (var context in item.Contexts.OrderBy(c => c.Name))
+                    {
+                        var name = $"remove-context-{context.Id:N}";
+                        <li @key="context.Id">
+                            @context.Name
+                            <form class="inline"
+                                  data-section="@name"
+                                  @onsubmit="() => RemoveContextAsync(context.Id)">
+                                <button type="submit"
+                                        class="remove"
+                                        aria-label="@($"Remove {context.Name}")"
+                                        title="Remove"
+                                        disabled="@(!Connected)">
+                                    Remove
+                                </button>
+                                <FieldError Message="@ErrorOf(name)" />
+                            </form>
+                        </li>
+                    }
+                </ul>
+                @if (Addable(item).Any())
+                {
+                    <form class="field-row"
+                          data-section="add-context"
+                          @onsubmit="AddContextAsync">
+                        <select name="contextId"
+                                aria-label="Context"
+                                @bind="_contextId"
+                                disabled="@(!Connected)">
+                            @foreach (var context in Addable(item))
+                            {
+                                <option value="@context.Id">@context.Name</option>
+                            }
+                        </select>
+                        <button type="submit" disabled="@(!Connected)">Add context</button>
+                        <FieldError Message="@ErrorOf("add-context")" />
+                    </form>
+                }
+            </div>
+
+            <section class="group fold">
+                <details open="@(Unfolded("defer"))">
+                    <summary>
+                        <h2>Defer</h2>
+                        <span class="sum">@DeferWords(item)</span>
+                    </summary>
+                    <div class="field-row" data-section="defer">
+                        <span class="name" aria-hidden="true">Until</span>
+                        <DateField Name="deferUntil"
+                                   Value="@_defer"
+                                   Label="Defer until"
+                                   Empty="Not deferred"
+                                   Disabled="!Connected"
+                                   Changed="SaveDeferAsync" />
+                        <span class="hint">No date to stop deferring.</span>
+                        <FieldError Message="@ErrorOf("defer")" />
+                    </div>
+                </details>
+            </section>
+
+            <section class="group fold">
+                <details open="@(Unfolded("repeat", "stop-repeating"))">
+                    <summary>
+                        <h2>Repeat</h2>
+                        <span class="sum">@RepeatWords(item)</span>
+                    </summary>
+                    <form class="fields" data-section="repeat" @onsubmit="SaveRepeatAsync">
+                        <label>
+                            How often
+                            <select name="preset"
+                                    @bind="_preset"
+                                    @bind:after="SavePresetAsync"
+                                    disabled="@(!Connected)">
+                                @if (item.Recurrence is null)
+                                {
+                                    <option value="">Choose how often</option>
+                                }
+                                @foreach (var choice in RepeatPresets.For(
+                                    RepeatDay(item),
+                                    item.Recurrence?.Rule))
+                                {
+                                    <option value="@choice.Key">@choice.Label</option>
+                                }
+                                <option value="@RepeatPresets.Custom">Custom</option>
+                            </select>
+                        </label>
+                        <details class="organize" open="@(_preset == RepeatPresets.Custom)">
+                            <summary>Custom rule</summary>
+                            <label>
+                                Rule (RRULE), used when How often is Custom
+                                <input type="text"
+                                       name="rule"
+                                       @bind="_rule"
+                                       @bind:after="SaveRepeatAsync"
+                                       placeholder="FREQ=WEEKLY;BYDAY=FR"
+                                       disabled="@(!Connected)" />
+                            </label>
+                            <span class="hint">
+                                An iCalendar repeat rule
+                                (<a href="https://icalendar.org/iCalendar-RFC-5545/3-8-5-3-recurrence-rule.html"
+                                    target="_blank"
+                                    rel="noopener noreferrer">reference</a>).
+                                Nudge reads FREQ, INTERVAL, BYDAY, BYMONTHDAY,
+                                BYMONTH, UNTIL and WKST.
+                            </span>
+                        </details>
+                        <label>
+                            Mode
+                            <select name="mode"
+                                    @bind="_mode"
+                                    @bind:after="SaveRepeatAsync"
+                                    disabled="@(!Connected)">
+                                @foreach (var mode in Enum.GetValues<RecurrenceMode>())
+                                {
+                                    <option value="@mode">@Words.Mode(mode)</option>
+                                }
+                            </select>
+                        </label>
+                        <div class="field-row">
+                            <span class="name" aria-hidden="true">Starting</span>
+                            <DateField Name="start"
+                                       Value="@_start"
+                                       Label="Repeat starting"
+                                       Empty="From the due date"
+                                       Disabled="!Connected"
+                                       Changed="StartAsync" />
+                        </div>
+                        <span class="hint">
+                            No date to start from the due date. Sent with the
+                            next change of how often or the mode.
+                        </span>
+                        <FieldError Message="@ErrorOf("repeat")" />
+                    </form>
+                    @if (item.Recurrence is not null)
+                    {
+                        <form class="inline"
+                              data-section="stop-repeating"
+                              @onsubmit="StopRepeatingAsync">
+                            <button type="submit" disabled="@(!Connected)">Stop repeating</button>
+                            <FieldError Message="@ErrorOf("stop-repeating")" />
+                        </form>
+                    }
+                </details>
+            </section>
+
+            <section class="group fold">
+                <details open="@(Unfolded("add-reminder", "remove-reminder-"))">
+                    <summary>
+                        <h2>Reminders</h2>
+                        <span class="sum">@ReminderCount(item)</span>
+                    </summary>
+                    <ul>
+                        @foreach (var reminder in item.Reminders)
+                        {
+                            var name = $"remove-reminder-{reminder.Id:N}";
+                            <li @key="reminder.Id">
+                                @Reminder(item, reminder)
+                                <form class="inline"
+                                      data-section="@name"
+                                      @onsubmit="() => RemoveReminderAsync(reminder.Id)">
+                                    <button type="submit" disabled="@(!Connected)">Remove</button>
+                                    <FieldError Message="@ErrorOf(name)" />
+                                </form>
+                            </li>
+                        }
+                    </ul>
+                    <form class="field-row"
+                          data-section="add-reminder"
+                          @onsubmit="AddReminderAsync">
+                        <label>
+                            When
+                            <select name="reminder"
+                                    @bind="_reminder"
+                                    disabled="@(!Connected)">
+                                @foreach (var choice in ReminderPresets.For(item.DueTime))
+                                {
+                                    <option value="@choice.Key">@choice.Label</option>
+                                }
+                                <option value="@ReminderPresets.Custom">Custom</option>
+                            </select>
+                        </label>
+                        <details class="organize">
+                            <summary>Custom minutes</summary>
+                            <label>
+                                Minutes from the due time (midnight if it has no time;
+                                negative is before); typing here chooses Custom
+                                <input type="number"
+                                       name="offsetMinutes"
+                                       @bind="_minutes"
+                                       @bind:event="oninput"
+                                       @bind:after="ChooseCustomReminder"
+                                       disabled="@(!Connected)" />
+                            </label>
+                        </details>
+                        <button type="submit" disabled="@(!Connected)">Add reminder</button>
+                        <span class="hint">
+                            @(item.DueDate is null
+                                ? "A reminder fires once the item has a due date."
+                                : "A reminder keeps its distance from the due time"
+                                    + " if the item moves.")
+                            @if (item.DueDate is not null && item.DueTime is null)
+                            {
+                                @(" Give it a due time to remind at that time or"
+                                    + " before it.")
+                            }
+                        </span>
+                        <FieldError Message="@ErrorOf("add-reminder")" />
+                    </form>
+                </details>
+            </section>
+
+            <div class="fields line" data-section="do-not-auto-reschedule">
+                <label class="check">
+                    <input type="checkbox"
+                           name="doNotAutoReschedule"
+                           value="true"
+                           @bind="_noAuto"
+                           @bind:after="SaveNoAutoAsync"
+                           disabled="@(!Connected)" />
+                    Do not reschedule on its own
+                </label>
+                <FieldError Message="@ErrorOf("do-not-auto-reschedule")" />
+            </div>
+
+            @if (Embedded)
+            {
+                @* In place here; the item's page posts a form instead
+                   (see ItemPage). The dialog closes once it is gone. *@
+                <form class="inline"
+                      data-section="delete"
+                      @onsubmit="DeleteAsync">
+                    <button type="submit" class="danger" disabled="@(!Connected)">
+                        Delete this item
+                    </button>
+                    <FieldError Message="@ErrorOf("delete")" />
+                </form>
+            }
+        </div>
+    </div>
+}
+
+<UndoBar Change="Notice" Ready="Connected" Undo="UndoInTurnAsync" />
+
+@if (Connected)
+{
+    <span hidden data-live></span>
+}
+
+@code {
+    private Item? _item;
+    private IReadOnlyList<Project> _projects = [];
+    private IReadOnlyList<Context> _contexts = [];
+    private TimeZoneInfo _zone = TimeZoneInfo.Utc;
+    private DateOnly _today;
+
+    /// <summary>The saves not yet made, in order: each waits for the
+    /// one before it.</summary>
+    private Task _last = Task.CompletedTask;
+
+    /// <summary>Each section's key, refusal and saves waiting, by
+    /// the name in its data-section.</summary>
+    private readonly Dictionary<string, Section> _sections = [];
+
+    // What the fields hold, as text, as a form's fields are.
+    private string _title = "";
+    private string _notes = "";
+    private string _list = "";
+    private string _priority = "";
+    private string _project = "";
+    private bool _noAuto;
+    private string _defer = "";
+    private string _deadline = "";
+    private string _duration = "";
+    private string _dueDate = "";
+    private string _dueTime = "";
+    private string _preset = "";
+    private string _rule = "";
+    private string _mode = "";
+    private string _start = "";
+    private string _reminder = "";
+    private string _minutes = "";
+    private string _contextId = "";
+
+    [Parameter, EditorRequired]
+    public Guid Id { get; set; }
+
+    /// <summary>Shown in the dialog over a list rather than on the
+    /// item's page: no page heading, the folds closed, and deleting
+    /// in place.</summary>
+    [Parameter]
+    public bool Embedded { get; set; }
+
+    /// <summary>Told of each write carried out or refused, with the
+    /// change the Undo bar now shows, so the list under the dialog
+    /// can show it too and read itself again.</summary>
+    [Parameter]
+    public Func<Nudge.Web.Data.Change?, Task>? Changed { get; set; }
+
+    /// <summary>Told once the item has been deleted here.</summary>
+    [Parameter]
+    public Func<Task>? Deleted { get; set; }
+
+    /// <summary>Done once every save and button made so far is done,
+    /// however each ended, including any queued while waiting. The
+    /// dialog waits for it before it closes or shows another item,
+    /// so that a field left by doing so is still saved first.
+    /// </summary>
+    public async Task SettleAsync()
+    {
+        Task last;
+        do
+        {
+            last = _last;
+            await last.ConfigureAwait(
+                ConfigureAwaitOptions.SuppressThrowing
+                | ConfigureAwaitOptions.ContinueOnCapturedContext);
+        }
+        while (last != _last);
+    }
+
+    /// <summary>The title last put on the browser tab.</summary>
+    private string? _tabTitle;
+
+    /// <summary>Keeps the browser tab's title in step with the item,
+    /// after a rename or an undo; the static page set the first.
+    /// </summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // In a dialog the tab keeps the list's title.
+        if (!RendererInfo.IsInteractive || Embedded || _item is not { } item)
+        {
+            return;
+        }
+
+        var title = $"{item.Title} - Nudge";
+        if (title == _tabTitle)
+        {
+            return;
+        }
+
+        _tabTitle = title;
+        try
+        {
+            await JS.InvokeVoidAsync("nudgeTitle.set", title);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    /// <summary>A section's state. While it has a refusal or saves
+    /// waiting, reading the item again leaves its fields as they are,
+    /// so nothing typed is lost.</summary>
+    private sealed class Section
+    {
+        public string Key { get; set; } = WebWrites.NewKey();
+
+        public string? Error { get; set; }
+
+        public int Waiting { get; set; }
+
+        /// <summary>Changed, but with nothing to send yet (how often
+        /// set to Custom before a rule is typed).</summary>
+        public bool Drafting { get; set; }
+
+        public bool Held => Error is not null || Waiting > 0 || Drafting;
+
+        /// <summary>Until when another click of this section's button
+        /// is taken as the second click of a double click.</summary>
+        public long HeldUntil { get; set; }
+    }
+
+    protected override async Task LoadAsync(UiQueries queries)
+    {
+        _zone = queries.Zone;
+        _today = queries.Today();
+        _item = await queries.ItemAsync(Id);
+        _projects = await queries.ProjectsAsync();
+        _contexts = await queries.ContextsAsync();
+        if (_item is { } item)
+        {
+            foreach (var name in Shown)
+            {
+                if (!SectionOf(name).Held)
+                {
+                    Show(item, name);
+                }
+            }
+
+            var addable = Addable(item).ToList();
+            if (addable.All(c => c.Id.ToString() != _contextId))
+            {
+                _contextId = addable.FirstOrDefault()?.Id.ToString() ?? "";
+            }
+
+            var reminders = ReminderPresets.For(item.DueTime);
+            if (_reminder != ReminderPresets.Custom
+                && reminders.All(choice => choice.Key != _reminder))
+            {
+                _reminder = reminders.FirstOrDefault()?.Key
+                    ?? ReminderPresets.Custom;
+            }
+        }
+    }
+
+    /// <summary>The sections whose fields show the item.</summary>
+    private static readonly string[] Shown =
+    [
+        "title",
+        "notes",
+        "list",
+        "priority",
+        "project",
+        "do-not-auto-reschedule",
+        "defer",
+        "due",
+        "deadline",
+        "duration",
+        "repeat",
+    ];
+
+    private string _ruleShown = "";
+
+    /// <summary>Sets a section's fields to what the item has.</summary>
+    private void Show(Item item, string name)
+    {
+        switch (name)
+        {
+            case "title":
+                _title = item.Title;
+                break;
+            case "notes":
+                _notes = item.Notes;
+                break;
+            case "list":
+                _list = item.State.ToString();
+                break;
+            case "priority":
+                _priority = item.Priority.ToString();
+                break;
+            case "project":
+                _project = item.Project?.Id.ToString() ?? "";
+                break;
+            case "do-not-auto-reschedule":
+                _noAuto = item.DoNotAutoReschedule;
+                break;
+            case "defer":
+                _defer = Words.Date(item.DeferUntil);
+                break;
+            case "deadline":
+                _deadline = Words.Date(item.Deadline);
+                break;
+            case "duration":
+                _duration = Words.Duration(item.Duration);
+                break;
+            case "due":
+                _dueDate = Words.Date(item.DueDate);
+                _dueTime = Words.TimeValue(item.DueTime);
+                break;
+            case "repeat":
+                _preset = RepeatPresets.Selected(
+                    item.Recurrence?.Rule,
+                    RepeatDay(item));
+                _rule = item.Recurrence?.Rule.ToString() ?? "";
+                _ruleShown = _rule;
+                _mode = (item.Recurrence?.Mode
+                    ?? Enum.GetValues<RecurrenceMode>()[0]).ToString();
+                break;
+        }
+    }
+
+    private Section SectionOf(string name)
+    {
+        if (!_sections.TryGetValue(name, out var section))
+        {
+            section = new Section();
+            _sections[name] = section;
+        }
+
+        return section;
+    }
+
+    private string? ErrorOf(string name)
+    {
+        return _sections.TryGetValue(name, out var section)
+            ? section.Error
+            : null;
+    }
+
+    /// <summary>
+    /// Runs a write after the ones before it. The values it sends are
+    /// normally those of when it was made; starting a repeat uses
+    /// the draft available at its turn. Whether the write is needed
+    /// is decided at that turn, against a fresh read:
+    /// a save that changes nothing is not sent, and clears the
+    /// section's refusal. A refusal stays on the section; a write
+    /// carried out renews its key.
+    /// </summary>
+    private Task SaveAsync(
+        string name,
+        Func<Item, bool>? unchanged,
+        Func<string, Task<WebWriteResult>> write,
+        Action? done = null)
+    {
+        var section = SectionOf(name);
+        section.Waiting++;
+        return InTurnAsync(
+            async () =>
+            {
+                Item? unchangedItem = null;
+                try
+                {
+                    if (_item is null)
+                    {
+                        return null;
+                    }
+
+                    // A failed read does not stop the write.
+                    if (unchanged is not null
+                        && await FreshAsync() is { } fresh && unchanged(fresh))
+                    {
+                        unchangedItem = fresh;
+                        section.Error = null;
+                        return null;
+                    }
+
+                    var result = await WriteAsync(() => write(section.Key));
+                    if (result is null)
+                    {
+                        return null;
+                    }
+
+                    await PassOnAsync();
+
+                    section.Error = result.Error;
+                    if (Carried(result))
+                    {
+                        section.Key = WebWrites.NewKey();
+                        done?.Invoke();
+                    }
+
+                    return result;
+                }
+                finally
+                {
+                    section.Waiting--;
+                    section.HeldUntil = Environment.TickCount64
+                        + HoldMilliseconds;
+                    if (!section.Held && (unchangedItem ?? _item) is { } now
+                        && Shown.Contains(name))
+                    {
+                        Show(now, name);
+                    }
+
+                    StateHasChanged();
+                }
+            });
+    }
+
+    /// <summary>The item read again, or null if it cannot be read (the
+    /// save is then sent, and its answer says what happened).
+    /// </summary>
+    private async Task<Item?> FreshAsync()
+    {
+        try
+        {
+            Item? fresh = null;
+            await ReadAsync(async queries => fresh = await queries.ItemAsync(Id));
+            return fresh;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Runs work once the work queued before it is done,
+    /// however that ended.</summary>
+    private Task<WebWriteResult?> InTurnAsync(
+        Func<Task<WebWriteResult?>> work)
+    {
+        var turn = AfterAsync(_last, work);
+        _last = turn;
+        return turn;
+    }
+
+    private static async Task<WebWriteResult?> AfterAsync(
+        Task before,
+        Func<Task<WebWriteResult?>> work)
+    {
+        await before.ConfigureAwait(
+            ConfigureAwaitOptions.SuppressThrowing
+            | ConfigureAwaitOptions.ContinueOnCapturedContext);
+        return await work();
+    }
+
+    /// <summary>The Undo bar's undo, in turn with the saves, of the
+    /// change the bar showed when it was clicked; a second click just
+    /// after is a double click, and ignored. The repeat section is
+    /// drawn again from the item afterwards.</summary>
+    private Task<WebWriteResult?> UndoInTurnAsync(
+        string key,
+        long change)
+    {
+        var section = SectionOf("undo");
+        if (DoubleClick(section))
+        {
+            return Task.FromResult<WebWriteResult?>(null);
+        }
+
+        section.Waiting++;
+        return InTurnAsync(
+            async () =>
+            {
+                try
+                {
+                    var result = await WriteAsync(
+                        () => Writes.UndoAsync(key, change));
+                    if (result is not null)
+                    {
+                        await PassOnAsync();
+                    }
+
+                    if (result is not null && Carried(result))
+                    {
+                        Redraw("repeat");
+                    }
+
+                    return result;
+                }
+                finally
+                {
+                    section.Waiting--;
+                    section.HeldUntil = Environment.TickCount64
+                        + HoldMilliseconds;
+                    StateHasChanged();
+                }
+            });
+    }
+
+    /// <summary>Tells the list under the dialog what the Undo bar now
+    /// shows. Its own trouble reading the list again is its own.
+    /// </summary>
+    private async Task PassOnAsync()
+    {
+        if (Changed is not null)
+        {
+            await Changed(Notice);
+        }
+    }
+
+    /// <summary>Whether a click on a section's button is the second
+    /// of a double click: its write still waits, or was just made.
+    /// </summary>
+    private static bool DoubleClick(Section section)
+    {
+        return section.Waiting > 0
+            || Environment.TickCount64 < section.HeldUntil;
+    }
+
+    /// <summary>Drops what a section held and shows the item's values
+    /// in it again, unless a save of it still waits.</summary>
+    private void Redraw(string name)
+    {
+        var section = SectionOf(name);
+        if (section.Waiting > 0)
+        {
+            return;
+        }
+
+        section.Drafting = false;
+        section.Error = null;
+        if (_item is { } item)
+        {
+            Show(item, name);
+        }
+    }
+
+    private Task SaveTitleAsync()
+    {
+        var title = _title;
+        return SaveAsync(
+            "title",
+            item => title.Trim() == item.Title,
+            key => Edits.TitleAsync(key, Id, title));
+    }
+
+    private Task SaveNotesAsync()
+    {
+        var notes = _notes;
+        return SaveAsync(
+            "notes",
+            item => notes == item.Notes,
+            key => Edits.NotesAsync(key, Id, notes));
+    }
+
+    private Task SaveListAsync()
+    {
+        var list = _list;
+        return SaveAsync(
+            "list",
+            item => list == item.State.ToString(),
+            key => Edits.ListAsync(key, Id, list));
+    }
+
+    private Task SavePriorityAsync()
+    {
+        var priority = _priority;
+        return SaveAsync(
+            "priority",
+            item => priority == item.Priority.ToString(),
+            key => Edits.PriorityAsync(key, Id, priority));
+    }
+
+    private Task SaveProjectAsync()
+    {
+        var project = _project;
+        return SaveAsync(
+            "project",
+            item => project == (item.Project?.Id.ToString() ?? ""),
+            key => Edits.ProjectAsync(key, Id, project));
+    }
+
+    private Task SaveNoAutoAsync()
+    {
+        var value = _noAuto;
+        return SaveAsync(
+            "do-not-auto-reschedule",
+            item => value == item.DoNotAutoReschedule,
+            key => Edits.DoNotAutoRescheduleAsync(key, Id, value));
+    }
+
+    private Task SaveDeferAsync(string until)
+    {
+        _defer = until;
+        return SaveAsync(
+            "defer",
+            item => until == Words.Date(item.DeferUntil),
+            key => Edits.DeferAsync(key, Id, until));
+    }
+
+    private Task SaveDeadlineAsync(string deadline)
+    {
+        _deadline = deadline;
+        return SaveAsync(
+            "deadline",
+            item => deadline == Words.Date(item.Deadline),
+            key => Edits.DeadlineAsync(key, Id, deadline));
+    }
+
+    private Task SaveDurationAsync()
+    {
+        var duration = _duration;
+        return SaveAsync(
+            "duration",
+            item => Words.TryDuration(duration, out var minutes)
+                && minutes == item.Duration,
+            key => Edits.DurationAsync(key, Id, duration));
+    }
+
+    private Task SaveDueDateAsync(string date)
+    {
+        _dueDate = date;
+        return SaveAsync(
+            "due",
+            item => date == Words.Date(item.DueDate),
+            key => Edits.DueAsync(key, Id, DueField.Date, date));
+    }
+
+    private Task SaveDueTimeAsync(string time)
+    {
+        _dueTime = time;
+        // The display omits fractions of a second, and a time edit
+        // needs the date as it is in the write transaction.
+        return SaveAsync(
+            "due",
+            unchanged: null,
+            key => Edits.DueAsync(key, Id, DueField.Time, time));
+    }
+
+    /// <summary>The repeat's start is held until the rule is sent.
+    /// </summary>
+    private Task StartAsync(string start)
+    {
+        _start = start;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>How often was changed: Custom just chosen, with the
+    /// rule left as shown, only opens the rule to be typed.</summary>
+    private Task SavePresetAsync()
+    {
+        return SaveRepeatAsync(presetChosen: true);
+    }
+
+    private Task SaveRepeatAsync()
+    {
+        return SaveRepeatAsync(presetChosen: false);
+    }
+
+    /// <summary>
+    /// Sets the repeat rule when how often, the custom rule or the
+    /// mode is changed. Nothing is sent until there is a rule to send:
+    /// with no choice yet, Custom with no rule typed, or Custom just
+    /// chosen with the rule as shown. A change of mode sends the rule
+    /// as shown. The start, if given, goes with it, and is cleared
+    /// once it is saved.
+    /// </summary>
+    private Task SaveRepeatAsync(bool presetChosen)
+    {
+        var preset = _preset;
+        var rule = _rule;
+        var shown = _ruleShown;
+        var mode = _mode;
+        var section = SectionOf("repeat");
+        section.Drafting = preset.Length == 0
+            || (preset == RepeatPresets.Custom
+                && (rule.Trim().Length == 0
+                    || (presetChosen && rule == shown && !CustomNow())));
+        if (section.Drafting)
+        {
+            return Task.CompletedTask;
+        }
+
+        var sentStart = "";
+        return SaveAsync(
+            "repeat",
+            item =>
+            {
+                var chosen = RepeatPresets.Resolve(preset, rule, shown);
+                return item.Recurrence is { } recurrence
+                    && chosen.Value == recurrence.Rule.ToString()
+                    && mode == recurrence.Mode.ToString()
+                    && _start.Length == 0;
+            },
+            key =>
+            {
+                sentStart = _start;
+                return Edits.RepeatAsync(
+                    key,
+                    Id,
+                    preset,
+                    rule,
+                    shown,
+                    mode,
+                    sentStart);
+            },
+            () =>
+            {
+                if (_start == sentStart)
+                {
+                    _start = "";
+                }
+            });
+    }
+
+    /// <summary>Whether the item's rule is shown as Custom already;
+    /// otherwise choosing Custom only opens the rule to be typed.
+    /// </summary>
+    private bool CustomNow()
+    {
+        return _item is { } item
+            && RepeatPresets.Selected(item.Recurrence?.Rule, RepeatDay(item))
+                == RepeatPresets.Custom;
+    }
+
+    /// <summary>A button's write, in turn with the saves: a click
+    /// while a field is being saved waits for it, and is not dropped.
+    /// Only a second click of the same button just after the first
+    /// (see <see cref="DoubleClick"/>) is ignored.</summary>
+    private Task ActAsync(
+        string name,
+        Func<string, Task<WebWriteResult>> write,
+        Action? done = null)
+    {
+        return Connected && !DoubleClick(SectionOf(name))
+            ? SaveAsync(name, unchanged: null, write, done)
+            : Task.CompletedTask;
+    }
+
+    private Task CompleteAsync(Item item)
+    {
+        var occurrence = Occurrence(item);
+        return ActAsync(
+            "complete",
+            key => Edits.CompleteAsync(key, Id, occurrence));
+    }
+
+    private Task ClearDueAsync()
+    {
+        return ActAsync("clear-due", key => Edits.ClearDueAsync(key, Id));
+    }
+
+    private Task StopRepeatingAsync()
+    {
+        return ActAsync(
+            "stop-repeating",
+            key => Edits.StopRepeatingAsync(key, Id),
+            () => Redraw("repeat"));
+    }
+
+    /// <summary>Minutes typed count only under Custom, so typing
+    /// them chooses it.</summary>
+    private void ChooseCustomReminder()
+    {
+        if (_minutes.Trim().Length > 0)
+        {
+            _reminder = ReminderPresets.Custom;
+        }
+    }
+
+    private Task AddReminderAsync()
+    {
+        var reminder = _reminder;
+        var minutes = _minutes;
+        return ActAsync(
+            "add-reminder",
+            key => Edits.AddReminderAsync(key, Id, reminder, minutes),
+            () =>
+            {
+                if (_minutes == minutes)
+                {
+                    _minutes = "";
+                }
+            });
+    }
+
+    private Task RemoveReminderAsync(Guid reminderId)
+    {
+        return ActAsync(
+            $"remove-reminder-{reminderId:N}",
+            key => Edits.RemoveReminderAsync(key, Id, reminderId));
+    }
+
+    private Task AddContextAsync()
+    {
+        var context = _contextId;
+        return ActAsync(
+            "add-context",
+            key => Edits.AddContextAsync(key, Id, context));
+    }
+
+    /// <summary>Deletes the item, in the dialog over a list; once it
+    /// has gone, the dialog is told, outside the queue it waits on.
+    /// </summary>
+    private async Task DeleteAsync()
+    {
+        await ActAsync("delete", key => Writes.DeleteAsync(key, Id));
+        if (Loaded && _item is null && Deleted is not null)
+        {
+            await Deleted();
+        }
+    }
+
+    private Task RemoveContextAsync(Guid contextId)
+    {
+        return ActAsync(
+            $"remove-context-{contextId:N}",
+            key => Edits.RemoveContextAsync(key, Id, contextId));
+    }
+
+    private IEnumerable<Context> Addable(Item item)
+    {
+        return _contexts.Where(c => item.Contexts.All(i => i.Id != c.Id));
+    }
+
+    private DateOnly RepeatDay(Item item)
+    {
+        return item.DueDate ?? _today;
+    }
+
+    private string Reminder(
+        Item item,
+        Reminder reminder)
+    {
+        if (reminder.At is { } at)
+        {
+            return "At " + Plain.Instant(at, _zone, _today);
+        }
+
+        var fires = reminder.FireTime(item, _zone);
+        return Plain.ReminderOffset(reminder.Offset!.Value, item.DueTime)
+            + (fires is { } f
+                ? $" ({Plain.Instant(f, _zone, _today)})"
+                : "");
+    }
+
+    /// <summary>The folds a refusal has opened in the dialog.
+    /// </summary>
+    private readonly HashSet<string> _unfolded = [];
+
+    /// <summary>Whether a fold is open: always on the item's page,
+    /// and in the dialog from when a section in it (by name, or by the
+    /// start of its name) shows a refusal, which a closed fold would
+    /// hide. It is then left open, so that a save that clears the
+    /// refusal does not close it under the pointer.</summary>
+    private bool Unfolded(params string[] names)
+    {
+        if (!Embedded)
+        {
+            return true;
+        }
+
+        var refused = _sections.Any(
+            section => section.Value.Error is not null
+                && names.Any(
+                    name => section.Key == name
+                        || (name.EndsWith('-')
+                            && section.Key.StartsWith(
+                                name,
+                                StringComparison.Ordinal))));
+        if (refused)
+        {
+            _unfolded.Add(names[0]);
+        }
+
+        return _unfolded.Contains(names[0]);
+    }
+
+    /// <summary>The defer fold's line.</summary>
+    private string DeferWords(Item item)
+    {
+        return item.DeferUntil is { } until
+            ? "Until " + Plain.Absolute(until, _today)
+            : "Not deferred";
+    }
+
+    /// <summary>The repeat fold's line.</summary>
+    private static string RepeatWords(Item item)
+    {
+        return item.Recurrence is { } recurrence
+            ? Plain.Repeat(recurrence.Rule, recurrence.Mode)
+            : "Does not repeat";
+    }
+
+    /// <summary>The reminders fold's line.</summary>
+    private static string ReminderCount(Item item)
+    {
+        return item.Reminders.Count switch
+        {
+            0 => "None",
+            1 => "1 reminder",
+            var n => $"{n} reminders",
+        };
+    }
+
+    private string OccurrenceWords(Item item)
+    {
+        return item.OccurrenceDate is { } date
+            ? Plain.Absolute(date, _today)
+            : "";
+    }
+
+    private static string Occurrence(Item item)
+    {
+        return item.Recurrence is null ? "" : Words.Date(item.OccurrenceDate);
+    }
+}

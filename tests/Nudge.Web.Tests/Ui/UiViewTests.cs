@@ -49,7 +49,6 @@ public sealed class UiViewTests : IAsyncLifetime
         await _host.ApiAsync("POST", $"/api/items/{done}/complete");
 
         Assert.Equal(["Captured"], await TitlesAsync("/inbox"));
-        Assert.Equal(["Captured"], await TitlesAsync("/"));
     }
 
     [Fact]
@@ -261,8 +260,10 @@ public sealed class UiViewTests : IAsyncLifetime
     public async Task Changes_ListsTheLatestWithTheirSource()
     {
         await ItemAsync("From the agent");
-        var inbox = await UiPage.OpenAsync(_host, "/inbox");
-        await inbox.SubmitAsync("capture", ("title", "From the browser"));
+        var waiting = await UiPage.OpenAsync(_host, "/waiting");
+        await waiting.SubmitAsync(
+            Nudge.Web.Components.Shared.QuickAdd.FormName,
+            ("title", "From the browser"));
 
         var page = await UiPage.OpenAsync(_host, "/changes");
         var rows = page.Document.QuerySelectorAll("table.changes tbody tr")

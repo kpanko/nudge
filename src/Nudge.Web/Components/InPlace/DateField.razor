@@ -1,0 +1,101 @@
+@* A date field: a button showing the date in words, which opens a
+   date picker (see DatePanel) in a popover under it, or a sheet along
+   the bottom on a phone. The value is kept, as a form sends it
+   (yyyy-MM-dd, or empty), in a hidden field under the field's name;
+   a choice hands the new text to the page's own save. The button is
+   disabled until the page can reach the server. *@
+<span class="picker" style="@($"anchor-name: --{_id}")">
+    <input type="hidden" name="@Name" value="@Value" />
+    <button type="button"
+            id="@(_id + "-button")"
+            class="picker-button@(Date is null ? " empty" : "")"
+            popovertarget="@_id"
+            aria-label="@($"{Label}: {Shown()}")"
+            disabled="@Disabled"
+            @onclick="Open">
+        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+            <rect x="3" y="4.5" width="14" height="12" rx="2" />
+            <path d="M3 8.5h14M7 3v3M13 3v3" />
+        </svg>
+        <span>@Shown()</span>
+    </button>
+    <div id="@_id"
+         popover
+         class="when-menu picker-menu"
+         role="dialog"
+         aria-label="@Label"
+         style="@($"position-anchor: --{_id}")">
+        <DatePanel @ref="_panel"
+                   PopoverId="@_id"
+                   Label="@Label"
+                   Selected="Date"
+                   Clearable="Clearable"
+                   Ready="!Disabled"
+                   Chosen="ChooseAsync" />
+    </div>
+</span>
+
+@code {
+    private readonly string _id = "date-" + Guid.NewGuid().ToString("N");
+    private DatePanel? _panel;
+
+    /// <summary>The form field's name, as before the picker.</summary>
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = default!;
+
+    /// <summary>The field's text: yyyy-MM-dd, or empty for none.
+    /// </summary>
+    [Parameter]
+    public string Value { get; set; } = "";
+
+    /// <summary>What the field is, read out with its date.</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = default!;
+
+    /// <summary>What the button says with no date.</summary>
+    [Parameter]
+    public string Empty { get; set; } = "No date";
+
+    /// <summary>Whether No date is offered.</summary>
+    [Parameter]
+    public bool Clearable { get; set; } = true;
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>The page's save, given the new text: yyyy-MM-dd, or
+    /// empty for no date.</summary>
+    [Parameter, EditorRequired]
+    public EventCallback<string> Changed { get; set; }
+
+    private DateOnly? Date =>
+        Words.TryDate(Value, out var date) ? date : null;
+
+    private string Shown()
+    {
+        if (Date is { } date)
+        {
+            var today = QuickDates.Today(Clock.GetUtcNow(), Zone.Zone);
+            return Plain.Day(date, today);
+        }
+
+        // Text that is not a date, kept after a refusal, as it was.
+        return Value.Trim().Length == 0 ? Empty : Value;
+    }
+
+    private void Open()
+    {
+        _panel?.Open();
+    }
+
+    private Task ChooseAsync(DateOnly? date)
+    {
+        return Changed.InvokeAsync(Words.Date(date));
+    }
+
+    [Inject]
+    private TimeProvider Clock { get; set; } = default!;
+
+    [Inject]
+    private OwnerTimeZone Zone { get; set; } = default!;
+}

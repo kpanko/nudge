@@ -1,9 +1,280 @@
 # Status
 
-**Last updated:** 2026-11-22
-**Current milestone:** M2 Alarm spike (M3 Web UI is `done`)
+**Last updated:** 2026-12-11
+**Current milestone:** M6 MCP server and cutover (started
+2026-12-08); M4 awaits the owner's real imports; M3.5 awaits the
+owner's acceptance after daily use (M2 on hold)
 
 ## In Progress
+- Durations and deadlines (owner's decision, 2026-12-11, before the
+  real import): branch `claude/project-thread-npxr4g`, not yet a PR.
+  `Item.Duration` (minutes, 1 to 10080) and `Item.Deadline` (a day),
+  with a migration, REST, MCP (`duration`, `duration_unit`,
+  `deadline_date`), the item page and row facts, and the importer
+  bringing Todoist's duration and deadline onto them (and taking
+  the old "Deadline in Todoist" notes line out). Design: DECISIONS.md,
+  2026-12-11 "Durations and deadlines". A trial import of the
+  owner's account on a scratch database (kept outside the repo)
+  matched an earlier trial except the 2 durations and 2 deadlines
+  now on their fields; reruns changed nothing. Rerunning over a
+  database made by the old importer moved the two deadlines out of
+  the notes. Not deployed; the real import waits for it.
+- Repeat rule shown as Custom (owner's report, 2026-12-09): PR #58,
+  branch `claude/repeat-rule-weekday`, no issue. A weekly rule on a
+  weekday other than the due date's (or with no due date) matched no
+  preset and showed as Custom with its raw RRULE; the rule's own
+  "every week" / "every 2 weeks" preset is now offered and selected,
+  and the Custom rule field links to the icalendar.org RRULE
+  reference and lists the parts Nudge reads (DECISIONS.md,
+  2026-12-09). CI passed and CodeRabbit had no actionable comments
+  on b7b7d88; main (with #57) was then merged in (71d5c59, the
+  DECISIONS.md conflict kept both entries), Core 230 and Web 1438
+  passed locally; CI passed on 71d5c59. Merged on 2026-12-09 with a
+  merge commit (c7a8576) at the owner's go-ahead. Deployed: on
+  2026-12-10 `/healthz` answered 0.1.201, commit d348daa (PR #60),
+  which includes c7a8576. Not
+  tried on the deployed app.
+  https://github.com/kpanko/nudge/pull/58
+- Date and time pickers after Todoist's scheduler, merged and
+  deployed on 2026-12-10 (0.1.201, d348daa). Typed words, quick
+  choices and a Monday-first calendar for dates; typed times and a
+  quarter-hour list for times. In every date and time field: the
+  rows' date menu, due date and time, Defer until (item page and
+  inbox Organize) and repeat Starting. Design: DECISIONS.md,
+  2026-12-09. CodeRabbit did not review; merged on CI and own
+  review. Not checked: a real phone, Safari or Firefox. Todoist's
+  scheduler was read from its help page, not seen live (the
+  Todoist session in the browser had expired); look again once
+  the owner signs in there.
+  https://github.com/kpanko/nudge/pull/60
+- M6, MCP server and cutover, started on 2026-12-08. Design:
+  DECISIONS.md, 2026-12-08 "MCP server design". A survey found that
+  planning-agent does not use MCP: it imports a copy of todoist-mcp's
+  functions and calls Todoist in process, and its context snapshot
+  and nightly replan call Todoist directly. Issues: #54 (the MCP
+  server), #55 (switch planning-agent, a code change in
+  kpanko/planning-agent), #56 (import Todoist's `no_reschedule`
+  label as `doNotAutoReschedule`, before the owner's real import).
+  - #56: PR open (2026-12-11). The state import sets
+    `doNotAutoReschedule` from the label and no longer makes it a
+    context (DECISIONS.md, 2026-12-11).
+  - #54: PR #57 merged on 2026-12-09 with a merge commit (92ff60e);
+    #54 closed, its M6 task ticked. Deployed: `/healthz` answered
+    0.1.192, commit 92ff60e (no migration); the deployed `/mcp`
+    answers 401 without a token. `/mcp` in the web app (official C#
+    SDK, Streamable HTTP, stateless), API tokens only,
+    planning-agent's nine tool names and text format; writes go
+    through `WriteRunner` like the REST API's. An independent review
+    found five issues (fixed in 2f8caca); CodeRabbit's five comments
+    were fixed in b300dd9, each with a test that fails without the
+    fix, threads answered and resolved (DECISIONS.md, 2026-12-09
+    "MCP server: answers to CodeRabbit's review (#54)"): refusals
+    (finished item, p1 for `reschedule_tasks`) checked again inside
+    the write's transaction, one clock reading for `find_tasks`,
+    contexts differing only in non-ASCII case told apart, filter
+    names keep inner spaces. Locally at b300dd9 Core 230 and Web 1432
+    passed; CI passed. Not yet tried with a token on the deployed
+    app, nor from planning-agent (#55).
+    https://github.com/kpanko/nudge/pull/57
+  - Flaky browser test found on PR #57 (also fails on main):
+    `ReminderAlertTests.Alert_ComesDueWhileThePageIsOpen`. Its clock
+    starts before the host and browser launch and the reminder is due
+    3 s later; when setup takes over about 4 s the page sees "next
+    due" already passed and waits a minute, past the 15 s wait.
+    Fixed in the test only by PR #61 (merge 365f16f, 2026-12-09):
+    6 of 6 cold runs passed; CodeRabbit did not review (limit).
+    https://github.com/kpanko/nudge/pull/61
+- M4, Todoist import, started on 2026-12-07. Issues #45 (recurrence
+  translator), #46 (state import from the live account), #47
+  (history from the export), #48 (completions since the export),
+  built in that order, one PR each. Design: DECISIONS.md,
+  2026-12-07 "Todoist importer design". Running the imports on the
+  deployed app is the owner's step (Todoist token, uploading the
+  zip); the commands do a dry run unless given `--apply`.
+  - #46: PR #50 merged on 2026-12-07 with a merge commit (0d88b06);
+    #46 closed and ticked. Deployed: `/healthz` answered 0.1.173,
+    commit 0d88b06, so the `TodoistLinks` migration ran. CodeRabbit's
+    14 comments: 13 fixed in 6890fe2, each with a test, threads
+    answered and resolved; one declined (an interval rule Todoist
+    moved runs from the new date, as Todoist's help says), its
+    thread answered and left open. An independent review of 6890fe2
+    found a label bug and a likely one, fixed in 29ae2f6 with tests.
+    At 29ae2f6 locally Core 228 and Web 1299 passed (browser tests
+    not run); CI passed. Not yet run against the real Todoist API.
+    Next, the owner's step: a dry run over `fly ssh console` (steps
+    in the PR), read the report, then `--apply`.
+    https://github.com/kpanko/nudge/pull/50
+  - #47 (history from the export): PR #51 merged on 2026-12-07
+    with a merge commit (fb42df6); #47 closed and ticked. Deployed:
+    `/healthz` answered 0.1.176, commit fb42df6 (no migration).
+    Command `import todoist-history ZIP [--apply]`; refuses until
+    the state import has been applied. Choices in DECISIONS.md,
+    2026-12-07 "History import details (#47)" (finished items for
+    gone tasks, lost all-digit ids grouped by title, one-minute
+    same-completion rule). An independent review found two defects:
+    UTC due days (fixed) and a possible double completion when the
+    state import later finds a history-imported task gone (cannot
+    happen with this export; #48 must check). CodeRabbit's two
+    comments (a null task id; a repeat after a take-back) fixed in
+    2105e33 with tests, threads answered and resolved; CI passed.
+    Locally at 2105e33 Core 230 and Web 1324 passed (browser tests
+    not run). A dry run on the real export on a scratch database
+    (no links) read 7,919 events and would record 7,848 completions
+    on 1,432 finished items, in about 12 s. Not yet run on the
+    deployed app.
+    https://github.com/kpanko/nudge/pull/51
+    Owner's step, after the state import's `--apply`: upload the zip
+    to `/tmp`, dry run, then `--apply`, then delete the zip.
+  - #48 (completions since the export): PR #52 merged on 2026-12-08
+    with a merge commit (7538c56); #48 closed and ticked, so every M4
+    task is ticked. M4 stays `in-progress`: its acceptance criteria
+    need the real imports. Deployed: `/healthz` answered 0.1.188,
+    commit 7538c56 (no migration). Every `import todoist` run now
+    also reads the activity log (from 15 Nov 2026) and brings its
+    completions in, in the same change, after the state import.
+    Choices in DECISIONS.md, 2026-12-07 "Completions since the
+    export (#48)". Two independent reviews found six defects and
+    CodeRabbit three more (a dense hour of the log, a postponed
+    occurrence done in both apps, export notes for finished items
+    made from the log); all fixed with tests, threads answered and
+    resolved. Before merging, main (with PR #53) was merged into the
+    branch (abc9b51); the one conflict, in DECISIONS.md, kept both
+    entries. Locally at abc9b51 Core 230 and Web 1365 passed
+    (browser tests not run). CI on the merge commit first failed in
+    an unrelated browser test (`ItemDialogTests.ModifiedClick_
+    OpensTheItemsPage`, a 30 s wait for a new page; same tree passed
+    on the PR) and passed on a rerun. Not run against the real
+    Todoist API: the owner's dry run is the first contact (check the
+    "Completions since 15 Nov 2026: events N" line; `events 0` means
+    the query form is wrong).
+    https://github.com/kpanko/nudge/pull/52
+- UX polish from issue #28: done; #28 closed on 2026-12-07 with a
+  summary comment. Fuller Organize (item 4) was dropped as covered;
+  batch 3 became six M3.5 tasks (DECISIONS.md 2026-12-07), all
+  merged: #37, #38, #39, #40, #41 and #43 (keyboard shortcuts,
+  merge 6f3864d; CI had not started on its last push, and closing
+  and reopening the PR started it).
+  - Todoist's shortcuts were observed on 2026-12-07
+    (`TODOIST-REFERENCE.md`, Keyboard shortcuts): `q`, `Ctrl K`,
+    Up/`k`, Down/`j`, `e`, `t`, Enter and `?` match. Todoist's focus
+    wraps at the ends of the list, so PR #44 (merge 9eef1bc) made
+    Nudge's wrap too; `t`'s focus and the extra `/` are kept
+    (DECISIONS.md, "Keyboard shortcuts checked against Todoist").
+    https://github.com/kpanko/nudge/pull/44
+    CI passed; CodeRabbit had no actionable comments. Locally: Core
+    102, Web 1250, browser 98 passed (run alone; beside the Web
+    tests, 4 unrelated browser tests timed out at about 50 s and
+    passed on a rerun). Deployed: `/healthz` answered 0.1.168,
+    commit 9eef1bc. Not tried on the deployed app.
+  - Every M3.5 task is ticked; the acceptance criteria stay the
+    owner's to tick after daily use, so M3.5 stays `in-progress`.
+- Working mode from 2026-12-05: the owner no longer reviews PRs or
+  answers their choices, and merging does not need them. UX calls
+  are settled by Todoist's behaviour (`TODOIST-REFERENCE.md`; the
+  owner's Todoist session is signed in to in the built-in browser,
+  for reading only) and recorded in DECISIONS.md.
+- M3.5 "Item details edited in place", PR #26, merged on
+  2026-12-05 with a merge commit (5942b99) at the owner's request.
+  Before that, main (with #24) was merged into the branch (57b3aab):
+  the one conflict, in `App.razor`, kept both `<script>` lines.
+  At 57b3aab locally: Core 102, Web 918, browser 47 passed; CI
+  passed. Deployed: on 2026-12-05 `/healthz` answered version
+  0.1.119, commit 5942b99, and pages load both `ItemLive` and
+  `version-check.js`. The item page itself was not tried on the
+  deployed app. The CodeRabbit "AI-generated" marker in 7ea1293's message
+  stays in history (merge commit chosen). All M3.5 tasks are now
+  ticked; the acceptance criteria are the owner's to tick after
+  daily use, so M3.5 stays `in-progress`.
+  https://github.com/kpanko/nudge/pull/26
+  The item page is a static shell around an Interactive Server
+  island (`ItemLive`) that saves each field on its own (selects,
+  dates and checkbox on change; title on blur or Enter; notes on
+  blur), sending only the changed field, through `WebWrites`, with
+  one Undo bar entry per save. Saves, buttons and Undo wait in one
+  queue. Delete stays a posted form. The PR ticks the task in
+  MILESTONES.md, which leaves no open M3.5 task; the acceptance
+  criteria are still the owner's to tick after daily use.
+  Seven choices to confirm are in the PR and in DECISIONS.md
+  (2026-12-03), plus one known exception: changing the repeat Mode
+  sends the page's shown rule, so a stale page can put back a rule
+  changed elsewhere.
+  The posted-form tests of the page were ported to drive the same
+  edits; the PR has an old-to-new table. Both named M1 tests keep
+  their assertions word for word. An independent review found two
+  bugs (a button or Undo click during a save was dropped; a Mode
+  change after picking Custom was dropped) and four refusal tests
+  that no longer checked the page; all fixed in 99246d1, with a
+  browser test for each refusal. Locally 1057 of 1057 passed with
+  browser tests (Core 102, Web 913, UiTests 42).
+  CodeRabbit then left 10 comments and 5 follow-ups; all are fixed
+  (93ea44b, 7d276e4) and the threads answered. CodeRabbit's own
+  autofix pushed 7ea1293, merged in 9d16ce4; its commit message
+  carries a CodeRabbit "AI-generated" marker that only a force-push
+  or a squash merge removes: the owner's call when merging. 7d276e4
+  also runs every in-place write (inbox and next actions too) off
+  the circuit's thread, because SQLite blocks it and typing made
+  during a save was lost; an independent review found that safe
+  (each write and read opens its own scope). Locally at 9d16ce4:
+  Core 102, Web 917, browser 47 passed (one browser test needed a
+  rerun). Not tested: a failed fresh read before a repeat save.
+  Not verified: a phone, the deployed app.
+- M3.5 "Completion history", PR #25, merged on 2026-12-03 with a
+  merge commit (e58d47e) at the owner's request. CI passed on the PR
+  and CodeRabbit had no actionable comments. Deployed: on
+  2026-12-03 `/healthz` answered version 0.1.109, commit e58d47e,
+  so the `CompletionHistory` migration ran on the deployed
+  database and the app started. The app itself was not looked at.
+  https://github.com/kpanko/nudge/pull/25
+  Every `Item.Complete` appends a `Completion` row (item, occurrence
+  date, due date, completed at) in the same change; undo removes it
+  through the change log. Storage and tests only, no API or UI.
+  Core 102 and Web 909 tests passed locally (27 browser tests
+  skipped). An independent review found one bug
+  (a same-day completion after a reschedule was swallowed), fixed in
+  e1f5b25. Choices to confirm are listed in the PR and in
+  DECISIONS.md (2026-12-02), above all the extra same-day skip for
+  after-completion items. Not verified: the migration on a file
+  database or the deployed app.
+- PR #26: after the 2026-12-03 status update, fb1ddcc (a browser
+  test holds the reminder save while typing) was pushed and one
+  more CodeRabbit thread answered (a 500 ms wait kept, no test hook
+  in production code).
+- M3.5 "Quick add with date words", PR #23, merged on 2026-12-01
+  with a merge commit (160eef1) at the owner's request; CI passed at
+  9b81a39. Deployed (the 2026-12-03 deploy of e58d47e carries
+  it); not yet tried on the deployed app. https://github.com/kpanko/nudge/pull/23
+  It supersedes PR #19, closed unmerged on 2026-12-01 with a
+  comment pointing to #23: `CapturePhrase` and its tests are carried
+  over, `capture.js` is replaced by `CaptureBox.razor` and
+  `CaptureBox.razor.js`, used by the inbox (in place) and the
+  header's quick-add (still a posted form). Both CodeRabbit findings
+  on #19 are fixed and tested (see DECISIONS.md, 2026-12-01). An
+  independent review of ffcf263 found four more, all fixed in the
+  next commit: the page and server disagreed on some non-ASCII
+  input (U+0085, U+FEFF, the Kelvin sign); a refused web write
+  logged the change description, which can now name a title; a
+  dismissal held as a plain prefix ("every week" covered
+  "every weekday"); and a backspace in an IME composition or that
+  could not be cancelled was taken as a dismissal. CodeRabbit's one
+  comment on #23 (an "every weekday" capture at the weekend started
+  the series on a weekend day) is fixed in 9b81a39, answered and
+  resolved. The choices to confirm are under "Blockers / Open
+  Questions".
+  - One local run of Nudge.Web.Tests at 9b81a39 took 28 minutes
+    and had 2 failures (names not printed); the rerun passed all
+    901 in 5 minutes, and CI passed. Probably timeouts on a slow
+    machine, not confirmed.
+  - Not verified: a phone keyboard (Gboard and others, IME
+    composition), and the deployed app.
+- M3.5, PR #20 merged (c79743d) on 2026-12-01 and deployed with
+  PR #21: on 2026-12-01 `/healthz` on the deployed app answered
+  version 0.1.100, commit 0ef0eac (CI run 100). The in-place lists
+  themselves were not looked at on the deployed app. Next the owner uses the
+  inbox and next actions for a few days and reports what feels
+  wrong; that decides the rest of M3.5. The M3.5 acceptance
+  criteria are left for the owner to tick after that use.
+  - Not verified: a real phone, the deployed app behind Fly's proxy
+    (long-polling fallback, what a deploy restart shows).
 - M1. All six tasks are on main: PR #6 was merged on 2026-11-15
   with a merge commit (359a633), which brought #2, #3, #4 and #5
   with it. M1 is `done` as of 2026-11-15: the owner approved the
@@ -18,13 +289,19 @@
   this file, in the six pull request descriptions, and in the
   DECISIONS.md entries of those three dates.
 - M2, the Kotlin alarm spike: built, PR #8 is open and not merged
-  (branch `m2-kotlin-alarm-spike`, four commits; CI passes at
-  the third, check it at the fourth, 017da13).
+  (branch `m2-kotlin-alarm-spike`). On 2026-11-22 main was merged
+  into it (b6a2b91). Only DECISIONS.md conflicted, and both sides
+  were kept. CI passes at b6a2b91 and the PR merges cleanly. The
+  release APK builds from it.
   https://github.com/kpanko/nudge/pull/8
-  CodeRabbit reviewed it and left three minor comments; all three
-  are fixed in 017da13 and answered on the pull request (see 67
-  and 68 under "Blockers / Open Questions"). The owner said on
-  2026-11-15 they will review the PR before it is merged.
+  CodeRabbit left three minor comments, fixed in 017da13 and
+  answered on the pull request (see 67 and 68 under "Blockers /
+  Open Questions"). One thread is still open: another app could
+  send `QUICKBOOT_POWERON` to the exported boot receiver, causing a
+  false boot log line and a restore. This was not tested. The owner
+  has to accept that for a throwaway spike or ask for a fix. The
+  owner said on 2026-11-15 they will review the PR before it is
+  merged; it has not been approved yet.
   The first M2 task is ticked in MILESTONES.md on that branch, not
   on main yet. The second task is the owner's: sideload the APK
   and run the checklist in `spikes/AlarmSpikeKotlin/README.md` on
@@ -61,12 +338,10 @@
   https://github.com/kpanko/nudge/pull/7
 
 ### The deploy
-The merge to main started a deploy that waits for approval of the
-`production` environment. Startup then applies the five migrations
-to the production database at `/data/nudge.db`, which is empty so
-far. An older run on main, from 2026-11-13, is also waiting for
-approval; it is for the commit before the merge, so do not
-approve it.
+Since 2026-12-01 every push to main that changes more than Markdown
+deploys as soon as its tests pass: the owner turned off the
+approval of the `production` environment. Startup applies any
+pending migrations to the production database at `/data/nudge.db`.
 
 ### Must be done by hand
 - Done on 2026-11-15: the owner's time zone is staged as a Fly
@@ -139,6 +414,349 @@ approve it.
      account, and check that another account is refused.
 
 ## Recently Completed
+- Reminders in the web UI (M3.5), asked for by the owner on
+  2026-12-08: PR #53 merged on 2026-12-09 with a merge commit
+  (285c9dc). CI passed; every CodeRabbit finding fixed or answered
+  and its threads resolved. Deployed: `/healthz` answered 0.1.186,
+  commit 285c9dc.
+  https://github.com/kpanko/nudge/pull/53
+  An alert at the top of any open signed-in page for a reminder
+  that came due in the last day, and a browser notification if
+  allowed (no Web Push), with Complete (same `WebWrites` completion
+  as a list row, with Undo), Snooze and Dismiss. Snooze and Dismiss
+  are kept in the browser, changed under a Web Lock across tabs.
+  Design in DECISIONS.md, 2026-12-08 "Reminders alert in the web
+  UI"; VISION.md's "phone is the only channel" line changed with
+  the owner's agreement.
+  - Tests at merge: Core 230, Web 1343, browser 106 passed. Verify
+    run: PASS 28, FAIL 0.
+  - Not verified, for the owner: allow notifications on the
+    deployed site and check one arrives from a tab in the
+    background; real Google sign-in unchanged.
+  - The environment's setup script failed on `dotnet restore`
+    (a stale NuGet index); it now retries without the HTTP cache
+    and no longer stops the rest of the setup. Unproven until a
+    fresh session starts.
+- M4 #45, the `TodoistRecurrence` translator: PR #49 merged on
+  2026-12-07 with a merge commit (7978ea3). CI passed; CodeRabbit
+  was rate-limited and did not review, so it was merged on CI and an
+  independent review (whose findings were fixed). All 41 distinct
+  repeating due strings in the owner's export translate (checked
+  locally, never committed). https://github.com/kpanko/nudge/pull/49
+- Search items by title and notes (#28 item 10, M3.5 task 5), PR
+  #41, merged on 2026-12-07 with a merge commit (9716baf). CI and
+  CodeRabbit passed on the PR; CodeRabbit's two minor comments were
+  answered (one fixed in e2c386e, one left as a known cosmetic
+  edge). Deployed: `/healthz` answered 0.1.161, commit 9716baf;
+  not tried on the deployed app or a phone.
+  https://github.com/kpanko/nudge/pull/41
+  "Search" is the first navigation link (and in the phone bottom
+  bar, now six items) and opens `/search`: results as you type,
+  `?q=` kept in the address, every word in title or notes, open
+  items only, matching projects first, live rows through
+  `WebWrites`, at most 50. Design in DECISIONS.md 2026-12-07
+  "Search items by title and notes".
+  After the merge, main's CI failed once:
+  `SearchTests.Desktop_SearchIsTheFirstView` timed out waiting for
+  the search page to go live, after clicking Search before Today's
+  circuit was up. A rerun of the failed job passed and deployed.
+  The test fix (wait for Today to be live before clicking, as the
+  other navigation tests do) is PR #42, merged on 2026-12-07
+  (215a7f2) after CI passed and CodeRabbit had no comments. On main
+  an older test, `ItemDialogTests.ModifiedClick_OpensTheItemsPage`,
+  then timed out once waiting for its new tab; a rerun passed and
+  deployed (`/healthz` 0.1.163, commit 215a7f2). Not verified:
+  whether a real click in the first moment after a page loads can
+  leave the search page static (its GET form still works).
+  https://github.com/kpanko/nudge/pull/42
+- Rename, move and delete a project from its page (#28 item 9),
+  PR #40, merged on 2026-12-07 with a merge commit (16a9a9c) after
+  CI passed; CodeRabbit was rate-limited and did not review (noted
+  on the PR). Deployed (`/healthz` answered 0.1.158, commit
+  16a9a9c); not tried on the deployed app.
+  https://github.com/kpanko/nudge/pull/40
+  A "Project options" menu on the project page with Edit (Name and
+  Parent project, sending only what changed) and Delete (lists the
+  sub-projects, says it can be undone, then goes to the parent or
+  Projects with the Undo notice). The header (`ProjectHead.razor`)
+  is inside the live list and re-read after each write and Undo.
+  Todoist's dialogs were observed on 2026-12-07 (cancelled, nothing
+  changed); decisions in DECISIONS.md, 2026-12-07, and
+  `TODOIST-REFERENCE.md`, "Project options". Locally Core 102,
+  Web 1223, browser 86 passed. An independent review found nothing
+  serious. Left as is (listed in the PR): after a delete elsewhere
+  the header keeps the loaded name and the menu stays enabled (the
+  server refuses); a parameter-driven re-read can briefly show an
+  older state; no test pins that a no-change Save writes nothing.
+- Project pages in place (#28 item 9), PR #39, merged on
+  2026-12-07 with a merge commit (011f75a) after CI passed and
+  CodeRabbit had no actionable comments; deployed (`/healthz`
+  answered 0.1.156, commit 011f75a). The project page itself was
+  not tried on the deployed app.
+  https://github.com/kpanko/nudge/pull/39
+  A project's items are a live list (`ProjectLive`): complete, date
+  menu, Undo and the item dialog; rows don't name the project; a
+  "New item" capture files a next action into the project
+  (`WebWrites.CaptureIntoProjectAsync`); the header's quick-add is
+  hidden there. Decisions in DECISIONS.md, 2026-12-06.
+  - The web form copy of the first named M1 test
+    (`UiOperationTests.CompletingARepeatingItem_AdvancesItExactlyOnce`)
+    now posts the waiting list's rows: only its setup changed,
+    every assertion word for word; a browser test repeats it on
+    the live project page.
+  - Left as is: a capture refused because the project was deleted
+    elsewhere shows the API's message with the project's id.
+- Lighter navigation (#28 item 8), PR #38, merged on 2026-12-07
+  with a merge commit (0cf31b7) after CI passed and CodeRabbit had
+  no actionable comments; deployed (`/healthz` answered 0.1.154,
+  commit 0cf31b7). https://github.com/kpanko/nudge/pull/38
+  Changes and Sign out are in a "Menu" in the header; on a phone the
+  views are a bottom bar (Today, Inbox, Next, Projects, More, which
+  opens Waiting, Someday, Review and Missed and turns red with
+  Missed's count); `/` shows Today and Inbox is at `/inbox` only.
+  `menus.js` opens and closes both menus. Todoist's web app has no
+  phone bottom bar; its phone app does, and #28 asked for one
+  (DECISIONS.md, 2026-12-06; `TODOIST-REFERENCE.md`, Navigation).
+  Locally Core 102, Web 1207, browser 81 passed. An independent
+  review's two minor findings were fixed; a tap on More in the
+  moment before a live page connects can be lost (left as is).
+  In one run of both web test projects at once, two browser tests
+  timed out after about 2 minutes and passed alone: run the test
+  projects one after another. Not verified: a real phone, the
+  navigation on the deployed app.
+- Live counts in the navigation (#28 item 8), PR #37, merged on
+  2026-12-07 with a merge commit (874056c) at the owner's go, after
+  CI passed; deployed (`/healthz` answered 0.1.152, commit 874056c).
+  https://github.com/kpanko/nudge/pull/37
+  `ViewsNav` shows counts beside Today, Inbox and Missed (Missed red
+  when not zero). It is interactive only on `[UpdatesInPlace]` pages
+  and follows each write there through a circuit-scoped
+  `WriteSignal`, and reads again once a minute. Locally Core 102,
+  Web 1191, browser 79 passed; verify skill 23 PASS, 0 FAIL. An
+  independent review's five findings were fixed before merge.
+  Not verified: the once-a-minute read, a phone, the counts on the
+  deployed app. The PR description carries a "Generated by Claude
+  Code" footer that the GitHub tooling puts back on every edit; the
+  owner can remove it on GitHub.
+- On 2026-12-07 Fuller Organize (#28 item 4) was dropped as covered,
+  and batch 3 of #28 was planned as six tasks (DECISIONS.md).
+- Item editor in a dialog over the lists, PR #36, merged on
+  2026-12-06 with a merge commit (8ea4940) at the owner's request,
+  after CI passed (CodeRabbit skipped it: not triggered).
+  Deployed: on 2026-12-06 `/healthz` answered version 0.1.150,
+  commit 8ea4940 (CI run 150, test and deploy passed).
+  https://github.com/kpanko/nudge/pull/36
+  A plain click on a title in Inbox, Next actions or Today opens
+  the item in a modal dialog (full screen on a phone) at
+  `<list>#item-<id>`; Back closes it, arrows step through the list.
+  `ItemLive` is now two columns with Defer, Repeat and Reminders
+  folded, on the item's page too. Design and choices: DECISIONS.md
+  2026-12-06 "The item editor in a dialog over the lists". Locally
+  Core 102, Web 1176, browser 76 passed; /verify 48 PASS, 0 FAIL,
+  65 browser tests on the test host. An independent review found
+  five bugs (Back after leaving a list, Back during a slow
+  navigation, double click, a list at ?change=, the dialog over the
+  reconnect banner), all fixed in f385c09 with a test each. Not
+  verified: a real phone, Safari and Firefox, screen readers, the
+  dialog on the deployed app. The PR body ends with a "Generated by
+  Claude Code" footer the GitHub tool adds on every write; the owner
+  can delete it on GitHub.
+- Looking around the seeded data, PR #35, merged on 2026-12-06
+  with a merge commit (db92569) after CI passed.
+  `dotnet run --project tests/Nudge.Web.UiTests` starts the browser
+  tests' host (fake Google) on an empty database,
+  seeds it with the verify skill's own seed through the API
+  (`look.sh`, `nv_look_seed`; the data stays defined once, in
+  `seed.sh`), prints an address on `http://127.0.0.1` and stays up
+  until Ctrl+C or a stop file. Plain HTTP behind a stand-in for
+  Fly's proxy, so the desktop app's built-in browser signs in with
+  no clicks. It is the test host: nothing seen there is evidence
+  about the launched app. SKILL.md "Looking around"; DECISIONS.md
+  2026-12-06 "Looking around the seeded data". Checked on Windows in
+  the built-in browser: signed in, Today view Overdue 2, Today 3,
+  Next seven days 8, a completion and sign-out and in worked.
+  `dotnet build` 0 warnings; CI ran all tests with the browser tests
+  and passed. Locally, full parallel runs time out three browser
+  tests at 30 s under load (the browser tests alone pass 65/65);
+  not caused by this change, but a full local run on this machine
+  is not a reliable signal. An independent review (8 risks and
+  nits) and CodeRabbit (2: an inherited `ConnectionStrings`
+  variable, a bash that cannot start) were all fixed and answered.
+- The `/verify` skill (`.claude/skills/verify/`), PR #34, merged on
+  2026-12-06 with a merge commit (fe78105) after CI passed. It
+  replaces PR #12, closed: #12's branch had a commit with AI
+  attribution trailers, reworded in #34 (same tree) so that a merge
+  commit could be used. The skill publishes the app, runs it on a
+  scratch database on 127.0.0.1, and now seeds it through the REST
+  API with 29 invented items (`nv_seed`, `seed-data.md`; dates
+  relative to the owner's today, so the Today view always has
+  overdue, today and week rows). DECISIONS.md 2026-12-06 has the
+  design. New features for the Today view and quick dates and for
+  the in-place web UI; `nv_ui_smoke` takes a test filter. Checked
+  on Windows at cdd101b: every journey with the seed and the
+  Today and in-place browser tests, PASS=149 FAIL=0 UNVERIFIED=1
+  (real Google sign-in) TEST-HOST=2; all 65 browser tests passed;
+  `dotnet build` 0 warnings; Core 102 and Web 1176 passed. A decoy
+  database passed in through the environment stayed byte-identical.
+  An independent review (7 findings) and CodeRabbit (19) were fixed
+  or answered; the two left open are the journeys' fixed 2030
+  dates, which must move to later years before 2030. CodeRabbit's
+  replies after cdd101b named three more failure-of-a-failure edge
+  cases in the skill's own scripts, not fixed: a seed validation
+  failure goes uncounted if `results.tsv` cannot be written; the
+  pre-launch `_nv_save_state` in `lib.sh` is not checked; a file
+  name with a newline can make `_nv_fingerprint` skip a file.
+  Not verified:
+  the seed on Linux; the seeded data in the signed-in pages (the
+  launched app's pages stay locked).
+  https://github.com/kpanko/nudge/pull/34
+- UX polish from #28, merged on 2026-12-05/06 with merge commits,
+  each after CI passed and its CodeRabbit thread was resolved:
+  #30 plain Undo and Changes text (e6145cf), #31 lighter rows and
+  the quick date menu (47b9e56), #32 Today view (e9da69a; focus now
+  follows a row that moves group), #29 date words at the end
+  (438d40a; "next friday", numbers kept in the title, only the end
+  read when both ends have date words). #33 (fdf1bc8) put LF line
+  endings back in DECISIONS.md and SmokeTests.cs after the #30/#31
+  merges saved them with CRLF. Each merge to main deploys:
+  `/healthz` answered 0.1.136 at e9da69a after #32. Not verified:
+  the pages on the deployed app, a real phone, browsers other than
+  Chromium, dark mode.
+- Reminder form fix, PR #27, merged on 2026-12-05 with a merge
+  commit (9d587db) at the owner's request, after CI passed and
+  CodeRabbit (triggered by the owner) had no comments.
+  Deployed: on 2026-12-05 `/healthz` answered version 0.1.122,
+  commit 9d587db. The page itself was not tried on the deployed app.
+  https://github.com/kpanko/nudge/pull/27
+  The owner, on the phone, typed minutes while When showed a
+  preset and was refused ("Choose Custom to use the minutes you
+  typed"), which read as the app failing. Typing in the minutes
+  field now picks Custom. New preset "30 minutes before the due
+  time". The presets from the due time (at, 15, 30, 60 minutes, 1
+  day before) show only when the item has a due time; an item with
+  a date but no time now gets a hint saying so (the owner's item
+  had no time, so they did not see them). Choosing a preset after
+  typing still refuses; see DECISIONS.md 2026-12-05. Locally:
+  Core 102, Web 920, browser 48 passed. Not tried on a phone.
+  Open for the owner: show the minutes field only under Custom
+  instead of the "Custom minutes" disclosure.
+  The same PR added a rule to the project CLAUDE.md: text written
+  to GitHub is not hard-wrapped.
+- PR #24 ("Tell the owner when a newer build is running"), merged
+  on 2026-12-05 with a merge commit (7883999) at the owner's
+  request, after a review that day; no new commits pushed.
+  CI on 7883999: tests and the deploy job passed. On 2026-12-05
+  `/healthz` answered version 0.1.117, commit 7883999, and the
+  signed-out page carried the hidden notice with that version. The
+  notice was not seen shown on the deployed app.
+  https://github.com/kpanko/nudge/pull/24
+  A hidden, `data-permanent` bar (`UpdateNotice.razor`) holds the
+  version and commit the page loaded with; `version-check.js` asks
+  `/healthz` when the tab becomes visible and every 5 minutes while
+  visible (10 s abort), and shows "A newer version of Nudge is
+  running." with Reload when they differ. Web only, no server change.
+  Checked on 2026-12-05, on the PR merged with today's main (it is 7
+  commits behind; merges cleanly): build clean, AppVersionTests 9/9;
+  in Chromium against a local run, with `/healthz` faked: hidden for
+  the same build, shown for another, Reload clears it, and a
+  stalled request blocks checks only until the 10 s abort. CI passed
+  at b29eac9. Full test suite not run on the merge.
+  Notes for the owner:
+  - CodeRabbit's one finding (a stalled request stopped all later
+    checks) is fixed in b29eac9, but the thread was never answered
+    or resolved.
+  - It conflicts with PR #26 in `App.razor` only: both add a
+    `<script>` line; keep both.
+  - The bar sits where the reconnect bar does; if both show they
+    overlap. After a deploy the circuit drops anyway, so pages that
+    update in place usually show "Could not reconnect" first.
+  - The PR body ends with CodeRabbit's release-notes block.
+- Quick add with date words, PR #23, merged on 2026-12-01 (160eef1);
+  PR #19 closed unmerged in its favour. See "In Progress".
+- Project allow rules in `.claude/settings.json` (32fad07, pushed
+  straight to main on 2026-12-01 at the owner's request): sessions
+  may run `git push` and `gh pr create`, `gh pr comment` and
+  `gh pr close` without asking. Merging still needs the owner.
+- Version stamp, PR #21 "Show the app's version in the corner of
+  the web UI", merged on 2026-12-01 (fadddab) at the owner's request.
+  https://github.com/kpanko/nudge/pull/21
+  - Every web UI page shows "v0.1.<CI run> · <commit>" in the bottom
+    right corner (full commit on hover); `/healthz` returns `version`
+    and `commit`. The deploy job passes `github.run_number` and
+    `github.sha` to the Docker build. Design in DECISIONS.md,
+    2026-11-30.
+  - CodeRabbit's one comment (the hover tooltip could not show
+    because of `pointer-events: none`) was fixed in e001185 and
+    answered on the pull request. CI passed at e001185.
+  - Not verified: the Docker image built with the new build args,
+    the deployed app, a phone screen. The first deploy from main
+    after fadddab is the first to carry it; check it with
+    `curl https://nudge-gtd.fly.dev/healthz`, which should show
+    that deploy run's number and the deployed commit.
+- M3.5 first pull request, PR #20 "M3.5: inbox and next actions
+  update in place" (2026-11-29 to 2026-12-01, merged by the owner).
+  https://github.com/kpanko/nudge/pull/20
+  - Blazor Interactive Server islands (`InboxLive`,
+    `NextActionsLive`) inside the static pages: capture, complete and
+    organize with no page load, an Undo bar, a reconnect bar. Writes
+    stay in `WebWrites`; in a circuit the owner is re-checked on every
+    write with the cookie's rule (`OwnerAuthentication.StillAllowed`)
+    and the idempotency key is kept with the API write's own
+    fingerprint. `/_blazor` needs the owner. Design in DECISIONS.md,
+    2026-11-29 "How the inbox and next actions update in place".
+  - After a write the list's buttons ignore clicks for 1 s from when
+    the list is drawn again (double-click guard). The owner confirmed
+    on 2026-12-01 this choice, and that a sign-out in another tab
+    does not reach an open inbox tab, and that the list is briefly
+    blank when the circuit connects.
+  - Tests: 931 locally (97 core, 811 web, 23 browser). HTTP tests
+    that posted the inbox or next actions forms now post the same
+    forms on static pages; `InPlaceWriteTests` and the browser
+    `InPlaceTests` replace the rest, including the first named M1
+    regression test in place. CI failed once (a browser test acted
+    before the page went live; fixed with the `data-live` marker)
+    and passed at 7d518b9.
+  - Reviews: an Opus first review (two double-click bugs and four
+    smaller points, fixed) and CodeRabbit, triggered by hand (four
+    minor comments, fixed in e091f2c and 7d518b9, answered and
+    resolved). The GitHub tool appended a "Generated by Claude Code"
+    footer to those replies, against the no-attribution rule; the
+    owner may delete it by hand.
+- Web UI design review (2026-11-29). The owner had not used the web
+  UI. The session ran the app locally on invented data through the
+  browser tests' fake Google (a scratch test, not committed) and
+  screenshotted every page at desktop and phone width. Observations
+  shared with the owner: the inbox leads with Complete rather than
+  processing; no Today or upcoming view; the item page is seven
+  separate forms; date fields follow the browser locale (mm/dd/yyyy)
+  while labels read "Wed 2 Dec"; Missed and Changes sit in the main
+  nav; at phone width the nav scrolls off screen and chips wrap
+  into tall boxes. Outcome: the owner chose an interactive web UI
+  (DECISIONS.md 2026-11-29, milestone M3.5) and will refine features
+  from daily use.
+- Web UI improvements (2026-11-23 and 2026-11-24): six stacked pull
+  requests, #13 to #18, merged on 2026-11-24 by merging #18 with a
+  merge commit (a158067), and deployed with the owner's approval.
+  #13 phone layout and visual style; #14 notice and Undo stay in
+  view; #15 per-row Organize in the inbox; #16 plain-language
+  dates, repeats and reminders; #17 capture from every page; #18
+  Google's account picker on "sign in again".
+  https://github.com/kpanko/nudge/pull/18
+  - Before merging, all seven CodeRabbit threads (on #13, #14, #16
+    and #17) were fixed on the branch where each started and merged
+    forward, each reproduced first by a test: the phone changes
+    table keeps its column names for screen readers (91bd5bd);
+    project chip links are 44 px high on phones (91bd5bd); the
+    scroll padding covers the tallest notice and the notice text
+    takes keyboard focus for Safari (04e9795); a capture sent twice
+    from a deleted page lands on the inbox both times (be63d43).
+    The threads were not answered or resolved on GitHub.
+  - 910 tests passed locally on #18, browser tests included; CI
+    passed on every branch and on the merge.
+  - The owner confirmed on 2026-11-24 that sign-in works on the
+    deployed app, account picker included. The owner does not want
+    the layout tried on a real phone; only Chromium emulation, no
+    Safari, Firefox or screen reader, was used.
 - Kotlin alarm spike (PR #8, open), the first task of M2.
   `spikes/AlarmSpikeKotlin` is a standalone Gradle project, outside
   `Nudge.sln`, that CI never builds: Kotlin, platform APIs only (no
@@ -205,25 +823,124 @@ approve it.
   Tigris bucket `nudge-gtd-backup`.
 
 ## Next Up
-1. Confirm the two choices in the CodeRabbit fixes (see
-   "Blockers / Open Questions"); both can still be changed by a
-   new commit on main.
-2. Rehearse a restore from the Litestream backup. It needs the
-   owner's Fly and Tigris credentials, and is best done before the
-   Todoist import (M4) puts real data in.
-3. Keep the `planning-agent` token for the MCP server (M6);
-   nothing reads it until then.
-4. M2: review and merge PR #8 (merging starts the gated deploy
+- M6: #54 is merged and deployed (PR #57). Next #56 (the
+  `no_reschedule` label, before the owner's real import), then #55 in kpanko/planning-agent (an MCP toolset pointed at
+  `https://nudge-gtd.fly.dev/mcp` with the `planning-agent` token,
+  and its snapshot and nightly replan moved off Todoist).
+- M4: every task is ticked (PR #52 merged and deployed); the
+  acceptance criteria need the real imports. The owner's step: a
+  dry run of `import todoist` on the deployed app (first contact
+  with the real API), `--apply`, then the history import (#47) the
+  same way; rerun `import todoist --apply` before cutover for newer
+  completions.
+00. #28 is closed. Still untried: the shortcuts, the
+   item dialog, the counts, the new navigation, the project pages
+   and search on the deployed app and on a phone.
+0. Confirm #26's choices (DECISIONS.md, 2026-12-03) and #25's
+   (DECISIONS.md, 2026-12-02); both are merged and deployed, so
+   changes go in a new PR. The completion history could later back
+   undo-last-completion and simple stats (not yet tasks).
+0b. M3.5: PR #20 and PR #21 (the version stamp) are deployed; the
+   owner starts using the inbox and next actions; after a few days
+   decide whether the Todoist import (M4) comes next, or the next
+   M3.5 task (item details edited in place). Approve the deploy of
+   PR #23 (quick add with date words), try it on a phone keyboard,
+   and confirm its choices (see "Blockers / Open Questions"). Moving
+   the header's quick-add to an interactive island is a possible
+   later task.
+1. M2 (on hold until the web UI is settled): review and merge PR #8 (merging starts the gated deploy
    job, though nothing in the server changed), then sideload the
    APK and run the checklist on the phone, filling in the results
    table in the spike's README. When the three open M2 criteria
    pass, tick them and the second task, and mark M2 `done`.
-5. M4, the Todoist import, once the restore in step 2 has been
-   rehearsed. M3 builds on the M1 design in #2 to #6, which the
-   owner has not reviewed yet, and it changed M1 code: `WriteRunner`
-   is split into a core and the API's adapter (#10).
+2. M4, the Todoist import, planned on 2026-12-07 (DECISIONS.md,
+   "Todoist import: live account for state, export for history"):
+   current state from the live account through the API, and a
+   one-time history import from the Todoist export zip in the
+   owner's Downloads folder, which Todoist sent before deleting the
+   old history. Keep the zip until that import has run; it never
+   goes in the repository. M3 builds on the M1 design in #2 to #6,
+   which the owner has not reviewed yet, and it changed M1 code:
+   `WriteRunner` is split into a core and the API's adapter (#10).
+3. Confirm the two choices in the CodeRabbit fixes of 2026-11-15
+   (see "Blockers / Open Questions"); both can still be changed by
+   a new commit on main.
+4. Keep the `planning-agent` token for the MCP server (M6);
+   nothing reads it until then.
 
 ## Blockers / Open Questions
+- M6 choices made without the owner (DECISIONS.md, 2026-12-08 "MCP
+  server design"), to confirm: the MCP server inside the web app
+  rather than its own process; API tokens only; unknown labels
+  refused rather than created; `reschedule_tasks` refuses p1 (high)
+  items as planning-agent does today; items marked
+  `doNotAutoReschedule` are shown (`| no auto-reschedule`) but not
+  refused; the Todoist filter subset `find_tasks` reads; `inbox` as
+  the inbox's project id.
+- M4 choices made without the owner (DECISIONS.md, 2026-12-07
+  "Todoist importer design"), to confirm: server commands over
+  `fly ssh console` rather than an endpoint; labels become
+  contexts; sections become sub-projects and subtasks are
+  flattened; everything goes on Next actions unless a flag names
+  projects or labels for Waiting for or Someday; comments go into
+  Notes; an item gone from Todoist is completed or deleted only if
+  unchanged in Nudge; repeats completed within 60 seconds count
+  once, and old completions may have no occurrence date.
+- #48 choices (DECISIONS.md, 2026-12-07 "Completions since the
+  export (#48)"): part of every `import todoist` run, not its own
+  command; read from the activity log from 15 Nov 2026; on an item
+  linked to a task no longer open and repeating in Todoist, nothing
+  new is recorded (completing the item records it), so occurrences
+  done since the last run are lost for a series that ended, a repeat
+  removed, a task deleted or a project archived; a completion taken
+  back in Todoist after a run stays in Nudge.
+- #47 choices (DECISIONS.md, 2026-12-07 "History import details
+  (#47)"): tasks gone from Todoist become finished items on Next
+  actions (description kept, labels and priority not); old events
+  under one all-digit id are grouped by title, so two tasks of the
+  same title share an item; two completions within a minute are one
+  unless of different occurrences; it refuses to run before the
+  state import.
+- #46 choices (DECISIONS.md, 2026-12-07 "State import details"):
+  a same-named Nudge project or context is taken over and keeps its
+  name; `--waiting-for`/`--someday` must be repeated on every run; a
+  task neither open nor completed in the past 366 days counts as
+  deleted. From CodeRabbit's review (DECISIONS.md, "State import:
+  answers to CodeRabbit's review"): labels are linked by Todoist id,
+  so a rename renames the context; a label named by a flag moves an
+  inbox task too; a due date cleared in Nudge wins over a repeat
+  rule Todoist added; a defer date set in Nudge protects a gone
+  task; a moved interval rule runs from its new date, as in
+  Todoist.
+- PR #19 review findings (2026-11-29), and how PR #23 (merged)
+  answers them: (a) the highlight and the
+  saved item disagreed on a line ending in spaces: fixed, one
+  pattern decides both, with a table test; (b) a refused capture
+  could lose the dismissal: fixed, kept through a refusal in the
+  inbox and the header, with a form test and a browser test; (c)
+  "Monday meeting notes" saved as "meeting notes" due Monday with
+  only "Create item" shown: the change now reads "Create item
+  'meeting notes', due Mon 7 Dec"; (d) a weekday name means today
+  when it is that day: kept, the owner's choice; (e) never tried
+  on a phone keyboard: still not.
+- Choices in PR #23 (merged) for the owner to confirm
+  (2026-12-01; see DECISIONS.md):
+  - The highlight is drawn by a script beside a shared
+    `CaptureBox` component, and the dismissed words are held by the
+    page's component (in place) or the posted hidden field.
+  - The header's quick-add stays a posted form, not an interactive
+    island with its own Undo bar as approved: about 25 form tests
+    and the replay middleware are built on it. Moving it is its own
+    task.
+  - Date words with no title after them yet are marked as pending
+    (dotted underline) and can be dismissed then; they are read as
+    a date only once a title follows.
+  - The change log names the title of a capture with date words
+    ("Create item 'meeting notes', due Mon 7 Dec"); other captures
+    are still "Create item".
+  - The screen-reader hint ("Date: friday. Backspace to keep it as
+    text.") is kept.
+  - A weekday name means today when today is that day (kept).
 - No blockers.
 - Decided on 2026-11-15: the owner chose a merge commit for #6,
   so commit 11a1267, which wrote the APK's full path on the dev
@@ -587,6 +1304,92 @@ approve it.
 - The open questions in VISION.md are unchanged.
 
 ## Key Context
+- todoist.com (help site and web app) is not reachable from the
+  cloud session (DNS fails through the proxy). Observing Todoist
+  needs the owner's machine and its built-in browser.
+- CodeRabbit reviews only when triggered by hand (`@coderabbitai
+  review`); it does not review later commits on its own.
+- Row buttons in the in-place lists are held for one second after a
+  write (`InPlaceView.HoldMilliseconds`); a test or a shortcut that
+  acts twice in a row must wait for the button to be enabled.
+- Browser tests on CI flake now and then (on 2026-12-07 a search
+  test and `ItemDialogTests.ModifiedClick_OpensTheItemsPage` each
+  timed out once on main). When the failing test has nothing to do
+  with the change, `gh run rerun <id> --failed` reruns it, and a
+  pass deploys. A browser test that acts on a page should wait for
+  `BrowserHost.WaitUntilLiveAsync` first.
+- In the 2026-12-07 search session the permission check refused
+  handing push and PR creation to a subagent, and refused opening a
+  second PR beyond the briefed task until the owner said yes in
+  chat. Push and open the task's own PR from the main session.
+- An interactive component in the static layout (`ViewsNav`) is
+  kept by Blazor across enhanced navigation between pages that render
+  it interactive, so its own state goes stale. The navigation event
+  for a posted form comes before the write; the fix is
+  `[PersistentState(AllowUpdates = true)]`, which brings the next
+  page's prerendered values in (DECISIONS.md 2026-12-07).
+- After a merge, GitHub deletes the `claude/...` branch; restart it
+  from main with a plain push (force-with-lease finds no ref).
+- In a full test run, `CapturePhraseTests` failed once (a "friday"
+  case) while the project was being rebuilt mid-run; it passed alone
+  and in the next full run.
+- The item dialog (PR #36) takes Back and Forward itself: its
+  script, `ItemDialog.razor.js`, is loaded before `blazor.web.js` and
+  stops Blazor's `popstate` handler, but only for a move to or from
+  the dialog's own history entry (marked `{nudgeItem}` in
+  `history.state`) on the list's own address. A change to Blazor's
+  navigation, to the script order in `App.razor`, or a new list page
+  with a dialog should rerun `ItemDialogTests`, which cover Back
+  from other pages and during a slow navigation. Pages with a dialog
+  open have two `[data-live]` markers (the list's is `main >
+  [data-live]`) and two Undo bars.
+- Work left only in an agent worktree or a local branch is lost with
+  the container: push WIP to a branch before a session ends (the
+  Fuller Organize WIP of 2026-12-05 was lost this way).
+- To see the signed-in pages on invented data (by hand or in a UX
+  walkthrough), run `dotnet run --project tests/Nudge.Web.UiTests`
+  from the repository root: it prints an `http://127.0.0.1` address
+  that signs in through the test host's fake Google, on the verify
+  skill's seed, and a stop file to create when done (SKILL.md
+  "Looking around"). It works in the desktop app's built-in browser
+  with no clicks. It is the test host, never evidence about the
+  launched app. On this Windows machine a full parallel
+  `NUDGE_PLAYWRIGHT=1 dotnet test` times out a few browser tests
+  under load; run `tests/Nudge.Web.UiTests` on its own to check
+  them, and trust CI for the full run.
+- The GitHub connection in cloud sessions appends a "Generated by
+  Claude Code" footer to every PR body and comment, again on each
+  edit; it cannot be removed from the session. The owner removes it
+  by hand on GitHub.
+- Since 2026-12-05 the cloud environment allows
+  `nudge-gtd.fly.dev`, so a session can check `/healthz` on the
+  deployed app after a merge. Environment-change approval cards
+  cannot be approved from the phone app; the owner adds hosts in the
+  environment's settings, or approves from the browser or desktop.
+- GitHub from cloud sessions (since 2026-11-30): the built-in GitHub
+  MCP tools are retired; use `gh api` (REST only, no `gh pr` or
+  GraphQL). Review threads are under
+  `repos/kpanko/nudge/pulls/{n}/ccr/`.
+- A push to main or a pull request that changes only Markdown
+  files starts no CI run (`paths-ignore: '**.md'` in ci.yml), so doc
+  updates neither test nor deploy. Any other push to main tests and
+  then deploys at once.
+- Browser tests run in cloud sessions too: `NUDGE_PLAYWRIGHT=1
+  dotnet test` finds the pre-installed Chromium. Tests that act on
+  the inbox or next actions must wait for `BrowserHost
+  .WaitUntilLiveAsync` (the `data-live` marker): Blazor draws those
+  lists again when the circuit connects.
+- Fable is no longer available; reviews use Opus agents and design
+  calls go to the owner.
+- Cloud sessions are told to push only to their own `claude/...`
+  branch unless the owner says otherwise. On 2026-11-24 the owner
+  said to push review fixes to the pull request branches themselves.
+- Deploys no longer wait for approval (turned off by the owner on
+  2026-12-01; `production` is the only environment). A merge to
+  main is a deploy: merge only what may go live.
+- To see what is deployed: the corner of any web UI page, or
+  `curl https://nudge-gtd.fly.dev/healthz` (`version` is
+  0.1.<CI run number>, `commit` the deployed commit).
 - What was and was not checked:
   - For the web UI (PRs #9, #10 and #11), on 2026-11-16:
     - `dotnet build` (warnings are errors) and `dotnet test` pass:
@@ -902,8 +1705,29 @@ approve it.
 - MAUI and Android workloads are installed for .NET 9; the .NET 10
   workloads have not been checked.
 - `dotnet workload list` hangs on this machine; avoid it.
-- Pushes to main deploy after approval of the `production`
-  environment in GitHub Actions. The local
+- Pushes to main deploy from GitHub Actions once the tests pass
+  (no approval since 2026-12-01). The local
   flyctl is old and failed to allocate IPs on first deploy; they
   were allocated by hand.
-- A restore from backup has not been rehearsed yet.
+- Backup restore, rehearsed on the production machine on
+  2026-11-22, into a temporary folder that was then deleted; the
+  live database was not written to:
+
+  ```sh
+  litestream restore -o /tmp/rr/nudge.db /data/nudge.db
+  ConnectionStrings__Nudge=Filename=/tmp/rr/nudge.db \
+    dotnet /app/Nudge.Web.dll token list
+  ```
+
+  Run them in `flyctl ssh console --app nudge-gtd` after
+  `mkdir /tmp/rr`, and `rm -rf /tmp/rr` afterwards.
+  - Checked: the snapshot and WAL files were applied; the copy is
+    163,840 bytes, as is the live main file; the app opened it,
+    found no pending migration, and listed the `planning-agent`
+    token. Replication lag was about 0.5 s, and the replica's last
+    write matched the live WAL's time (02:11 UTC).
+  - Not checked: a marker row written just before the restore; a
+    full SQLite integrity check; a real recovery, where `run.sh`
+    restores by itself onto a new empty volume.
+  - The Data Protection keys in `/data/keys` are not in the backup,
+    so a real recovery signs the owner out.

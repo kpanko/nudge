@@ -1,0 +1,71 @@
+@inherits InPlaceView
+
+@* The next actions by context, updating in place: complete and move
+   the due date without a page load, with the Undo bar. An item
+   under two contexts is listed under both. *@
+@if (Loaded && _groups.Count == 0)
+{
+    <p class="empty">No next actions.</p>
+}
+
+@foreach (var group in _groups)
+{
+    <section class="group" @key="group.Context?.Id">
+        <h2>@(group.Context?.Name ?? "No context")</h2>
+        <ul class="items">
+            @foreach (var item in group.Items)
+            {
+                <LiveRow @key="item.Id"
+                         Item="item"
+                         Ready="Ready"
+                         Complete="(key, day) => CompleteAsync(item, key, day)"
+                         SetDue="(key, date) => SetDueAsync(item, key, date)" />
+            }
+        </ul>
+    </section>
+}
+
+<ItemDialog Items="Shown()" Name="Next actions" Changed="ShowChangeAsync" />
+
+<UndoBar Change="Notice" Ready="Ready" Undo="UndoAsync" />
+
+@if (Connected)
+{
+    <span hidden data-live></span>
+}
+
+@code {
+    private IReadOnlyList<ContextGroup> _groups = [];
+
+    /// <summary>Each item once, in the order of its first row, for
+    /// the dialog's arrows.</summary>
+    private IReadOnlyList<Item> Shown()
+    {
+        return _groups
+            .SelectMany(group => group.Items)
+            .DistinctBy(item => item.Id)
+            .ToList();
+    }
+
+    protected override async Task LoadAsync(UiQueries queries)
+    {
+        _groups = await queries.NextActionsAsync();
+    }
+
+    private Task<WebWriteResult?> CompleteAsync(
+        Item item,
+        string key,
+        DateOnly? occurrence)
+    {
+        return WriteAsync(() => Writes.CompleteAsync(key, item.Id, occurrence));
+    }
+
+    private Task<WebWriteResult?> SetDueAsync(
+        Item item,
+        string key,
+        DateOnly? date)
+    {
+        return WriteAsync(
+            () => QuickDates.SetAsync(Writes, key, item.Id, date));
+    }
+}

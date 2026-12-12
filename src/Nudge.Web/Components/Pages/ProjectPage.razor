@@ -1,55 +1,34 @@
 @page "/projects/{Id:guid}"
+@attribute [UpdatesInPlace]
 @inject UiQueries Queries
 @inject NavigationManager Navigation
 
 @if (_project is not null)
 {
+    @* Initial title for the static response; ProjectLive updates it
+       in the browser after a rename. *@
     <PageTitle>@_project.Name - Nudge</PageTitle>
 
-    <h1>@_project.Name</h1>
-    @if (_project.Parent is { } parent)
-    {
-        <p>In <a href="@($"/projects/{parent.Id}")">@parent.Name</a></p>
-    }
-
-    @if (_children.Count > 0)
-    {
-        <h2>Projects in it</h2>
-        <ul class="projects">
-            @foreach (var child in _children)
-            {
-                <li><a href="@($"/projects/{child.Id}")">@child.Name</a></li>
-            }
-        </ul>
-    }
-
-    @foreach (var group in _items.GroupBy(i => i.State).OrderBy(g => g.Key))
-    {
-        <section class="group">
-            <h2>@Words.List(group.Key)</h2>
-            <ul class="items">
-                @foreach (var item in group)
-                {
-                    <ItemRow Item="item" />
-                }
-            </ul>
-        </section>
-    }
-
-    @if (_items.Count == 0)
-    {
-        <p class="empty">No open items in this project.</p>
-    }
-    else if (!_items.Any(i => i.State == ItemState.NextAction))
-    {
-        <p class="warn">This project has no next action.</p>
-    }
+    @* Updates in place, with its name, parent and the projects in it,
+       which its Edit and Delete change; see ProjectLive. Keyed by the
+       project, so that Blazor starts a new one, not the last
+       project's, when an enhanced navigation brings another project's
+       page. *@
+    <ProjectLive @rendermode="InteractiveServer"
+                 @key="Id"
+                 ProjectId="Id"
+                 Name="@_project.Name"
+                 Parent="_parent"
+                 Children="_children" />
 }
 
 @code {
     private Project? _project;
-    private IReadOnlyList<Project> _children = [];
-    private IReadOnlyList<Item> _items = [];
+    private ProjectLink? _parent;
+    private IReadOnlyList<ProjectLink> _children = [];
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
 
     [Parameter]
     public Guid Id { get; set; }
@@ -59,13 +38,17 @@
         _project = await Queries.ProjectAsync(Id);
         if (_project is null)
         {
-            Navigation.NotFound();
+            QuickAdd.PageIsGone(HttpContext, Navigation);
             return;
         }
 
+        _parent = _project.Parent is { } parent
+            ? new ProjectLink(parent.Id, parent.Name)
+            : null;
         _children = (await Queries.ProjectsAsync())
             .Where(p => p.Parent?.Id == Id)
+            .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(p => new ProjectLink(p.Id, p.Name))
             .ToList();
-        _items = await Queries.ProjectItemsAsync(Id);
     }
 }

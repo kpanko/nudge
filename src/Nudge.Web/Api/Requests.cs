@@ -38,14 +38,22 @@ public sealed class ItemCreate
     public IReadOnlyList<ReminderInput>? Reminders { get; init; }
 
     public bool? DoNotAutoReschedule { get; init; }
+
+    /// <summary>How long it takes, in whole minutes: 1 to 10080 (a
+    /// week).</summary>
+    public int? Duration { get; init; }
+
+    /// <summary>The day it must be done by; apart from the due
+    /// date.</summary>
+    public DateOnly? Deadline { get; init; }
 }
 
 /// <summary>
 /// Changes to an item. A property left out is left as it is; one
-/// given is set, and null clears <c>projectId</c> or
-/// <c>deferUntil</c>. The due date, the repeat rule, contexts,
-/// reminders and completion each have endpoints of their own, and
-/// are refused here.
+/// given is set, and null clears <c>projectId</c>,
+/// <c>deferUntil</c>, <c>duration</c> or <c>deadline</c>. The due
+/// date, the repeat rule, contexts, reminders and completion each
+/// have endpoints of their own, and are refused here.
 /// </summary>
 public sealed class ItemPatch
 {
@@ -62,6 +70,14 @@ public sealed class ItemPatch
     public DateOnly? DeferUntil { get; init; }
 
     public bool? DoNotAutoReschedule { get; init; }
+
+    /// <summary>How long it takes, in whole minutes: 1 to 10080 (a
+    /// week).</summary>
+    public int? Duration { get; init; }
+
+    /// <summary>The day it must be done by; apart from the due
+    /// date.</summary>
+    public DateOnly? Deadline { get; init; }
 }
 
 /// <summary>When the current occurrence is due.</summary>

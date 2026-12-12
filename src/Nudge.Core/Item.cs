@@ -9,9 +9,16 @@ public sealed class Item
 {
     private readonly HashSet<Context> _contexts = [];
     private readonly List<Reminder> _reminders = [];
+
+    // The completions made through this object, which is how they
+    // reach the database: it is never loaded with the ones already
+    // stored, so it is not the item's history. Read that from the
+    // database's own list of completions.
+    private readonly List<Completion> _completions = [];
     private string _title;
     private ItemState _state = ItemState.Inbox;
     private Priority _priority;
+    private int? _duration;
 
     public Item(string title)
     {
@@ -56,6 +63,41 @@ public sealed class Item
     /// <summary>Tells the planning agent to leave the due date alone.
     /// </summary>
     public bool DoNotAutoReschedule { get; set; }
+
+    /// <summary>
+    /// How long the item takes, in whole minutes, or null if not
+    /// said. It is not tied to the due time: rescheduling the item or
+    /// moving a repeating item to its next occurrence keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is
+    /// not between 1 and <see cref="MaxDurationMinutes"/>.</exception>
+    public int? Duration
+    {
+        get => _duration;
+        set
+        {
+            if (value is < 1 or > MaxDurationMinutes)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(value),
+                    value,
+                    $"A duration is 1 to {MaxDurationMinutes} minutes.");
+            }
+
+            _duration = value;
+        }
+    }
+
+    /// <summary>The longest duration: a week.</summary>
+    public const int MaxDurationMinutes = 7 * 24 * 60;
+
+    /// <summary>
+    /// The day the item must be done by, or null. It is apart from
+    /// the due date, the day it is planned for: rescheduling,
+    /// completing an occurrence or finishing the item never changes
+    /// it.
+    /// </summary>
+    public DateOnly? Deadline { get; set; }
 
     public IReadOnlyCollection<Context> Contexts => _contexts;
 
@@ -205,14 +247,17 @@ public sealed class Item
     /// <summary>
     /// Completes the item. A repeating item moves on by exactly one
     /// occurrence and stays open; if the series has ended, or the
-    /// item does not repeat, it is finished for good.
+    /// item does not repeat, it is finished for good. Either way a
+    /// <see cref="Completion"/> records what was done, and is saved
+    /// with the item.
     /// </summary>
     /// <param name="at">When it was completed.</param>
     /// <param name="zone">The owner's time zone, which decides what
     /// day that was.</param>
+    /// <returns>The record of this completion.</returns>
     /// <exception cref="InvalidOperationException">The item is
     /// already finished.</exception>
-    public void Complete(
+    public Completion Complete(
         DateTimeOffset at,
         TimeZoneInfo zone)
     {
@@ -223,10 +268,17 @@ public sealed class Item
                 "The item is already completed.");
         }
 
+        var completion = new Completion(
+            Id,
+            OccurrenceDate,
+            DueDate,
+            at);
+        _completions.Add(completion);
+
         if (Recurrence is null || OccurrenceDate is not { } occurrence)
         {
             CompletedAt = at;
-            return;
+            return completion;
         }
 
         var completedOn = DateOnly.FromDateTime(
@@ -235,12 +287,67 @@ public sealed class Item
         if (next is not { } nextDay)
         {
             CompletedAt = at;
-            return;
+            return completion;
         }
 
         DeferUntil = NextDeferDate(occurrence, nextDay);
         OccurrenceDate = nextDay;
         DueDate = nextDay;
+        return completion;
+    }
+
+    /// <summary>
+    /// Whether completing the item at <paramref name="at"/> would
+    /// leave it exactly as it is: it repeats, the next occurrence
+    /// comes out as the current one (an after-completion item done
+    /// one interval early), and the due date and defer date would
+    /// not move either. <see cref="Complete"/> would still record a
+    /// completion.
+    /// </summary>
+    public bool CompletingWouldChangeNothing(
+        DateTimeOffset at,
+        TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        if (IsCompleted
+            || Recurrence is null
+            || OccurrenceDate is not { } occurrence)
+        {
+            return false;
+        }
+
+        var completedOn = DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTime(at, zone).DateTime);
+        return Recurrence.NextAfterCompletion(occurrence, completedOn)
+                == occurrence
+            && DueDate == occurrence
+            && NextDeferDate(occurrence, occurrence) == DeferUntil;
+    }
+
+    /// <summary>
+    /// Records a completion made before the item came to Nudge, such
+    /// as one read from another app's history. Nothing about the
+    /// item changes: it does not move on, and it is not finished.
+    /// The record is saved with the item, like one made by
+    /// <see cref="Complete"/>.
+    /// </summary>
+    /// <param name="at">When it was completed.</param>
+    /// <param name="occurrenceDate">The day the rule placed that
+    /// occurrence on, if it repeated and that is known.</param>
+    /// <param name="dueDate">The day it was due, if known.</param>
+    /// <returns>The record of this completion.</returns>
+    public Completion RecordPastCompletion(
+        DateTimeOffset at,
+        DateOnly? occurrenceDate,
+        DateOnly? dueDate)
+    {
+        var completion = new Completion(
+            Id,
+            occurrenceDate,
+            dueDate,
+            at);
+        _completions.Add(completion);
+        return completion;
     }
 
     /// <summary>

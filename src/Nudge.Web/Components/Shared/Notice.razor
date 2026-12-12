@@ -4,10 +4,11 @@
 @* After a write, what was done, and a way to take it back. *@
 @if (_change is not null)
 {
+    @* Focusable, so that text past its height cap can be scrolled
+       by keyboard: Safari does not do that for a scroll box. *@
     <div class="notice" role="status">
-        <span>
-            @(_change.Undoes is null ? "Done" : "Undone"):
-            @_change.Description (change @_change.Id).
+        <span tabindex="0">
+            @ChangeWords.Sentence(_change.Description)
         </span>
         <ActionForm Name="undo-notice" Action="UndoAsync" Class="inline">
             <button type="submit">Undo</button>

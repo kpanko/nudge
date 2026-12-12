@@ -90,6 +90,31 @@ public sealed class ChangeLogTests : IDisposable
         return Assert.Single(change.Entries, e => e.TableName == table);
     }
 
+    /// <summary>The change added one completion, and its entry
+    /// holds every column of it.</summary>
+    /// <param name="columns">The columns other than the two ids, as
+    /// the inside of a JSON object.</param>
+    private static void AssertCompletionAdded(
+        Change change,
+        Completion completion,
+        Guid itemId,
+        string columns)
+    {
+        var entry = EntryFor(change, "Completions");
+        Assert.Equal(ChangeKind.Added, entry.Kind);
+        Assert.Null(entry.Before);
+        Assert.Equal(
+            $$"""{"Id":"{{Text(completion.Id)}}"}""",
+            entry.RowKey);
+        JsonAssert.Equal(
+            "{"
+            + $"\"Id\": \"{Text(completion.Id)}\","
+            + $"\"ItemId\": \"{Text(itemId)}\","
+            + columns
+            + "}",
+            entry.After);
+    }
+
     [Fact]
     public void NewItem_IsRecordedWithEveryRowItAdds()
     {
@@ -181,6 +206,7 @@ public sealed class ChangeLogTests : IDisposable
         var item = new Item("Put the bins out");
         item.SetDue(Day(13));
         var id = Save(item);
+        Completion? completion = null;
 
         Edit(
             id,
@@ -190,10 +216,25 @@ public sealed class ChangeLogTests : IDisposable
                 loaded.Priority = Priority.High;
                 loaded.State = ItemState.NextAction;
                 loaded.DoNotAutoReschedule = true;
-                loaded.Complete(Morning(12), NewYork);
+                completion = loaded.Complete(Morning(12), NewYork);
             });
 
-        var entry = Assert.Single(LastChange().Entries);
+        // The item's row, and the record of the completion.
+        var change = LastChange();
+        Assert.Equal(
+            ["Completions", "Items"],
+            change.Entries.Select(e => e.TableName).Order());
+        AssertCompletionAdded(
+            change,
+            completion!,
+            id,
+            """
+            "OccurrenceDate": null,
+            "DueDate": "2026-11-16",
+            "CompletedAt": "2026-11-12T13:00:00.0000000Z"
+            """);
+
+        var entry = EntryFor(change, "Items");
         Assert.Equal("Items", entry.TableName);
         Assert.Equal(ChangeKind.Changed, entry.Kind);
         Assert.Equal($$"""{"Id":"{{Text(id)}}"}""", entry.RowKey);
@@ -259,10 +300,28 @@ public sealed class ChangeLogTests : IDisposable
         var item = Weekly();
         item.DeferUntil = Day(11);
         var id = Save(item);
+        Completion? completion = null;
 
-        Edit(id, loaded => loaded.Complete(Morning(13), NewYork));
+        Edit(
+            id,
+            loaded => completion = loaded.Complete(Morning(13), NewYork));
 
-        var entry = Assert.Single(LastChange().Entries);
+        var change = LastChange();
+        Assert.Equal(
+            ["Completions", "Items"],
+            change.Entries.Select(e => e.TableName).Order());
+        AssertCompletionAdded(
+            change,
+            completion!,
+            id,
+            """
+            "OccurrenceDate": "2026-11-13",
+            "DueDate": "2026-11-13",
+            "CompletedAt": "2026-11-13T13:00:00.0000000Z"
+            """);
+
+        var entry = EntryFor(change, "Items");
+        Assert.Equal(ChangeKind.Changed, entry.Kind);
         JsonAssert.Equal(
             """
             {
@@ -437,7 +496,15 @@ public sealed class ChangeLogTests : IDisposable
         };
         item.AddContext(new Context("phone"));
         item.AddReminder(Reminder.FromDue(TimeSpan.Zero));
-        Save(item);
+        item.SetDue(Day(13));
+        item.Complete(Morning(12), NewYork);
+        using (var db = _database.NewContext())
+        {
+            db.Items.Add(item);
+            db.TodoistLinks.Add(
+                new TodoistLink("item", "123", item.Id, "{}"));
+            db.SaveChanges();
+        }
 
         var recorded = LastChange().Entries.ToDictionary(
             entry => entry.TableName,
@@ -449,13 +516,53 @@ public sealed class ChangeLogTests : IDisposable
 
         var tables = _database.DataTables();
         Assert.Equal(
-            ["Contexts", "ItemContexts", "Items", "Projects", "Reminders"],
+            [
+                "Completions",
+                "Contexts",
+                "ItemContexts",
+                "Items",
+                "Projects",
+                "Reminders",
+                "TodoistLinks",
+            ],
             tables);
         Assert.Equal(tables, recorded.Keys.Order());
         foreach (var table in tables)
         {
             Assert.Equal(_database.Columns(table).Order(), recorded[table]);
         }
+    }
+
+    // The history is only added to. Undo takes a row away by
+    // writing its own SQL; saving through a context never can.
+    [Fact]
+    public void Completion_CannotBeChangedOrRemoved()
+    {
+        var id = Save(Weekly());
+        Edit(id, item => item.Complete(Morning(13), NewYork));
+        var stored = _database.Dump();
+        var changes = _database.Changes().Count;
+
+        using (var db = _database.NewContext())
+        {
+            var completion = db.Completions.Single();
+            db.Entry(completion)
+                .Property(c => c.DueDate)
+                .CurrentValue = Day(14);
+            var refused = Assert.Throws<InvalidOperationException>(
+                () => db.SaveChanges());
+            Assert.Contains("only ever added to", refused.Message);
+        }
+
+        using (var db = _database.NewContext())
+        {
+            db.Completions.Remove(db.Completions.Single());
+            Assert.Throws<InvalidOperationException>(
+                () => db.SaveChanges());
+        }
+
+        Assert.Equal(stored, _database.Dump());
+        Assert.Equal(changes, _database.Changes().Count);
     }
 
     [Fact]

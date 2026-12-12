@@ -1,0 +1,16 @@
+@page "/search"
+@attribute [UpdatesInPlace]
+
+<PageTitle>Search - Nudge</PageTitle>
+
+<h1>Search</h1>
+
+@* Updates in place as the owner types; see SearchLive. Its box is a
+   plain GET form too, so the page searches without its circuit. *@
+<SearchLive @rendermode="InteractiveServer" Query="@Q" />
+
+@code {
+    /// <summary>The query in the address, <c>?q=</c>.</summary>
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? Q { get; set; }
+}

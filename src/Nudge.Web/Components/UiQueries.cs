@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Nudge.Core;
 using Nudge.Web.Data;
@@ -22,12 +23,26 @@ public sealed record ProjectLine(
     int OpenItems,
     bool HasNextAction);
 
+/// <summary>A project as a link to its page: what a project's page
+/// sends its live part for the parent and the projects in it, until
+/// that part has read them itself.</summary>
+public sealed record ProjectLink(
+    Guid Id,
+    string Name);
+
 /// <summary>A reminder that has fired, on an item still open.
 /// </summary>
 public sealed record MissedReminder(
     Item Item,
     Reminder Reminder,
     DateTimeOffset FiredAt);
+
+/// <summary>The reminders that have come due on open items, as
+/// <see cref="UiQueries.MissedAsync"/> lists them, and when the next
+/// one does.</summary>
+public sealed record ReminderAlerts(
+    IReadOnlyList<MissedReminder> Due,
+    DateTimeOffset? Next);
 
 /// <summary>What the weekly review goes through.</summary>
 public sealed record Review(
@@ -37,6 +52,31 @@ public sealed record Review(
     IReadOnlyList<Item> Someday,
     IReadOnlyList<Item> Overdue,
     IReadOnlyList<Item> NextSevenDays);
+
+/// <summary>The Today view's rows: open items due before today, on
+/// today, and on the seven days after it.</summary>
+public sealed record Agenda(
+    IReadOnlyList<Item> Overdue,
+    IReadOnlyList<Item> Today,
+    IReadOnlyList<Item> NextSevenDays)
+{
+    /// <summary>What the Today link counts: overdue and due today.
+    /// </summary>
+    public int Count => Overdue.Count + Today.Count;
+
+    public bool IsEmpty => Count == 0 && NextSevenDays.Count == 0;
+}
+
+/// <summary>The counts the navigation shows beside its views.
+/// </summary>
+/// <param name="Inbox">Open items in the inbox.</param>
+/// <param name="Today">Overdue and due today, as
+/// <see cref="Agenda.Count"/>.</param>
+/// <param name="Missed">Reminders on the Missed page.</param>
+public sealed record ViewCounts(
+    int Inbox,
+    int Today,
+    int Missed);
 
 /// <summary>
 /// What the web UI's pages show, read without tracking so that
@@ -213,11 +253,60 @@ public sealed class UiQueries(
                     reminder => (
                         item,
                         reminder,
-                        at: reminder.FireTime(item, zone.Zone))))
+                        at: FireTime(item, reminder))))
             .Where(r => r.at is { } at && at <= now)
             .Select(r => new MissedReminder(r.item, r.reminder, r.at!.Value))
             .OrderBy(r => r.FiredAt)
             .ToList();
+    }
+
+    /// <summary>
+    /// What the web page's reminder alerts need: every reminder on the
+    /// Missed page (<see cref="MissedAsync"/>), and the instant the
+    /// next one comes due, if any, so the page can ask again then.
+    /// </summary>
+    public async Task<ReminderAlerts> AlertsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var now = Now();
+        var fireTimes = (await OpenItemsAsync(cancellationToken))
+            .SelectMany(
+                item => item.Reminders.Select(
+                    reminder => (
+                        item,
+                        reminder,
+                        at: FireTime(item, reminder))))
+            .Where(r => r.at is not null)
+            .ToList();
+        var due = fireTimes
+            .Where(r => r.at <= now)
+            .Select(r => new MissedReminder(r.item, r.reminder, r.at!.Value))
+            .OrderBy(r => r.FiredAt)
+            .ToList();
+        var next = fireTimes
+            .Where(r => r.at > now)
+            .Select(r => r.at)
+            .Min();
+        return new ReminderAlerts(due, next);
+    }
+
+    /// <summary>
+    /// The navigation's counts: the inbox page's rows, the Today
+    /// link's count (<see cref="AgendaCountAsync"/>), and the Missed
+    /// page's rows, by the same rule as <see cref="MissedAsync"/>.
+    /// </summary>
+    public async Task<ViewCounts> CountsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var open = await OpenItemsAsync(cancellationToken);
+        var now = Now();
+        return new ViewCounts(
+            open.Count(item => item.State == ItemState.Inbox),
+            await AgendaCountAsync(cancellationToken),
+            open.Sum(
+                item => item.Reminders.Count(
+                    reminder => FireTime(item, reminder)
+                        is { } at && at <= now)));
     }
 
     /// <summary>
@@ -247,6 +336,98 @@ public sealed class UiQueries(
                         && item.DueDate < today.AddDays(7))));
     }
 
+    /// <summary>The Today view, from the owner's today. Only the items
+    /// it may show are loaded (see <see cref="OnAgenda"/>); the rest
+    /// of the rules, and the order, are <see cref="AgendaOf"/>'s.
+    /// </summary>
+    public async Task<Agenda> AgendaAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var today = Today();
+        var items = await db.Items
+            .AsNoTracking()
+            .Where(OnAgenda(today, today.AddDays(7)))
+            .ToListAsync(cancellationToken);
+        return AgendaOf(items, today);
+    }
+
+    /// <summary>
+    /// What the Today link counts: items overdue or due today, by
+    /// <see cref="AgendaOf"/>'s rules, counted in the database
+    /// without loading any item.
+    /// </summary>
+    public async Task<int> AgendaCountAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var today = Today();
+        return await db.Items
+            .IgnoreAutoIncludes()
+            .Where(OnAgenda(today, today))
+            .CountAsync(cancellationToken);
+    }
+
+    /// <summary>The rules of <see cref="AgendaOf"/> as a query, for
+    /// items due up to <paramref name="last"/>. Deleted items are
+    /// left out by the query filter.</summary>
+    private static Expression<Func<Item, bool>> OnAgenda(
+        DateOnly today,
+        DateOnly last)
+    {
+        return item => item.CompletedAt == null
+            && item.State != ItemState.Someday
+            && (item.DeferUntil == null || item.DeferUntil <= today)
+            && item.DueDate != null
+            && item.DueDate <= last;
+    }
+
+    /// <summary>
+    /// The Today view on <paramref name="today"/>: items not completed
+    /// or deleted, in any list but Someday/maybe, not deferred past
+    /// today, with a due date before today (Overdue), on it (Today),
+    /// or on one of the seven days after it (Next seven days). Each
+    /// group by date, then due time (a time before none), then
+    /// priority (high first), then title.
+    /// </summary>
+    public static Agenda AgendaOf(
+        IEnumerable<Item> items,
+        DateOnly today)
+    {
+        var shown = items
+            .Where(item => !item.IsCompleted && !item.IsDeleted)
+            .Where(item => item.State != ItemState.Someday)
+            .Where(item => !(item.DeferUntil > today))
+            .Where(item => item.DueDate <= today.AddDays(7))
+            .OrderBy(item => item.DueDate)
+            .ThenBy(item => item.DueTime is null)
+            .ThenBy(item => item.DueTime)
+            .ThenByDescending(item => item.Priority)
+            .ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Id)
+            .ToList();
+        return new Agenda(
+            shown.Where(item => item.DueDate < today).ToList(),
+            shown.Where(item => item.DueDate == today).ToList(),
+            shown.Where(item => item.DueDate > today).ToList());
+    }
+
+    /// <summary>What the search page finds for a query (see
+    /// <see cref="ItemSearch"/>); nothing is read for a query of no
+    /// words.</summary>
+    public async Task<SearchResults> SearchAsync(
+        string? query,
+        CancellationToken cancellationToken = default)
+    {
+        if (ItemSearch.Words(query).Count == 0)
+        {
+            return SearchResults.None;
+        }
+
+        return ItemSearch.Find(
+            await OpenItemsAsync(cancellationToken),
+            await ProjectsAsync(cancellationToken),
+            query);
+    }
+
     public async Task<Change?> ChangeAsync(
         long id,
         CancellationToken cancellationToken = default)
@@ -274,6 +455,27 @@ public sealed class UiQueries(
                 .ToListAsync(cancellationToken))
             .Where(item => !item.IsCompleted)
             .ToList();
+    }
+
+    /// <summary>
+    /// When a reminder fires for the item in the owner's zone, or
+    /// null if it does not, as <see cref="Reminder.FireTime"/> says.
+    /// A fire time past the last instant there is (an offset from a
+    /// due date at the end of the calendar) does not fire either,
+    /// rather than failing the whole page or list it is read for.
+    /// </summary>
+    private DateTimeOffset? FireTime(
+        Item item,
+        Reminder reminder)
+    {
+        try
+        {
+            return reminder.FireTime(item, zone.Zone);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Items with a due date first, earliest first, then

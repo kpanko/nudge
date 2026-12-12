@@ -1,0 +1,250 @@
+@*
+   The links to the views, with counts beside Today, Inbox and
+   Missed, as Todoist counts Inbox and Today. On a phone it is a bar
+   at the bottom of the screen: Search, Today, Inbox, Next, Projects,
+   and More for the rest (see app.css). The layout renders it
+   static, counted as the page is loaded, except on a page that
+   updates in place (see UpdatesInPlaceAttribute), where it joins the
+   page's circuit: it then counts again after each write made on the
+   page (the lists, the item dialog, Undo; see WriteSignal) and once
+   a minute, for a reminder that comes due, the turn of the day, or a
+   change made elsewhere. Blazor keeps it from one such page to the
+   next, by enhanced navigation; it then takes the next page's counts
+   as sent (AllowUpdates), which also brings in the write of a posted
+   form, such as the header's quick-add.
+*@
+@implements IDisposable
+@inject IServiceScopeFactory Scopes
+@inject NavigationManager Navigation
+@inject WriteSignal Signal
+@inject TimeProvider Clock
+@inject ILogger<ViewsNav> Logger
+
+<nav class="views" aria-label="Views">
+    @* First, as in Todoist's sidebar; see Pages/Search. *@
+    <NavLink href="/search">Search</NavLink>
+    <NavLink href="/today" class="@TodayClass">
+        Today
+        @CountOf(Counts?.Today, "Overdue and due today")
+    </NavLink>
+    <NavLink href="/inbox">
+        Inbox
+        @CountOf(Counts?.Inbox, "Items in the inbox")
+    </NavLink>
+    <NavLink href="/next">Next</NavLink>
+    <NavLink href="/projects" Match="NavLinkMatch.Prefix">
+        Projects
+    </NavLink>
+    @* On a phone the rest are behind More, at the end of the bottom
+       bar; elsewhere the button is hidden and they stand in the row.
+       See menus.js. *@
+    <button type="button"
+            class="@MoreClass"
+            data-menu
+            aria-expanded="false"
+            aria-controls="more-views">
+        More
+        @CountOf(Counts?.Missed, "Reminders missed")
+    </button>
+    <div class="more-views" id="more-views" data-menu-panel>
+        <NavLink href="/waiting">Waiting</NavLink>
+        <NavLink href="/someday">Someday</NavLink>
+        <NavLink href="/review">Review</NavLink>
+        <NavLink href="/missed" class="@MissedClass">
+            Missed
+            @CountOf(Counts?.Missed, "Reminders missed")
+        </NavLink>
+    </div>
+</nav>
+
+@code {
+    /// <summary>How often the counts are read again while the page
+    /// is live, writes or not.</summary>
+    public static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
+
+    /// <summary>The counts, carried from the page as first sent to
+    /// the circuit, so that they do not blink out while it starts, and
+    /// from each page an enhanced navigation brings after it.
+    /// </summary>
+    [PersistentState(AllowUpdates = true)]
+    public ViewCounts? Counts { get; set; }
+
+    private readonly CancellationTokenSource _stop = new();
+
+    /// <summary>Which read is the latest: an older one that finishes
+    /// after it is not shown.</summary>
+    private int _read;
+
+    /// <summary>Also called when a navigation has brought the next
+    /// page's counts: a read begun before then is older, and is not
+    /// shown.</summary>
+    protected override void OnParametersSet()
+    {
+        _read++;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!RendererInfo.IsInteractive)
+        {
+            Counts ??= await ReadAsync();
+            return;
+        }
+
+        // Before any wait, so that Dispose, whenever it comes, finds
+        // them to take off.
+        Signal.Written += OnWritten;
+        Navigation.LocationChanged += OnLocationChanged;
+        _ = TickAsync(_stop.Token);
+        if (Counts is null)
+        {
+            // Not carried from the first response: read here, where a
+            // failure cannot end the circuit.
+            await RefreshAsync();
+        }
+    }
+
+    private Task<ViewCounts> ReadAsync()
+    {
+        // In a scope of its own, so that the navigation and the page
+        // never share a database context.
+        return Task.Run(
+            async () =>
+            {
+                await using var scope = Scopes.CreateAsyncScope();
+                return await scope.ServiceProvider
+                    .GetRequiredService<UiQueries>()
+                    .CountsAsync();
+            });
+    }
+
+    /// <summary>Reads the counts again and shows them. A failed read
+    /// is logged and the counts stay as they were: the circuit is the
+    /// page's too, and must not end over a count.</summary>
+    private async Task RefreshAsync()
+    {
+        var read = ++_read;
+        ViewCounts counts;
+        try
+        {
+            counts = await ReadAsync();
+        }
+        catch (Exception e)
+        {
+            Logger.LogError(e, "The navigation's counts could not be read.");
+            return;
+        }
+
+        if (read == _read && !_stop.IsCancellationRequested)
+        {
+            Counts = counts;
+            StateHasChanged();
+        }
+    }
+
+    private void OnWritten()
+    {
+        _ = OnWrittenAsync();
+    }
+
+    private async Task OnWrittenAsync()
+    {
+        try
+        {
+            await InvokeAsync(RefreshAsync);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The page has gone.
+        }
+    }
+
+    private async Task TickAsync(CancellationToken stop)
+    {
+        using var timer = new PeriodicTimer(Interval, Clock);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stop))
+            {
+                await RefreshAsync();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void OnLocationChanged(
+        object? sender,
+        LocationChangedEventArgs e)
+    {
+        // The site root's Today mark, and More's. Not a reason to
+        // count again: for a posted form it comes before the write is
+        // made; the next page's counts come with it (see Counts).
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        Signal.Written -= OnWritten;
+        Navigation.LocationChanged -= OnLocationChanged;
+        // Cancelled, not disposed: a read or the timer still running
+        // looks at it once more.
+        _stop.Cancel();
+    }
+
+    private static RenderFragment CountOf(
+        int? count,
+        string title)
+    {
+        return __builder =>
+        {
+            if (count > 0)
+            {
+                <span class="count" title="@title">@count</span>
+            }
+        };
+    }
+
+    /// <summary>The site root shows Today too, so its link is marked
+    /// there as well.</summary>
+    private string? TodayClass => Path.Length == 0 ? "active" : null;
+
+    /// <summary>The page's path, without the leading slash, the query
+    /// or the fragment.</summary>
+    private string Path
+    {
+        get
+        {
+            var path = Navigation.ToBaseRelativePath(Navigation.Uri);
+            var end = path.IndexOfAny(['?', '#']);
+            return end < 0 ? path : path[..end];
+        }
+    }
+
+    /// <summary>The views behind More on a phone.</summary>
+    private static readonly string[] MoreViews =
+        ["waiting", "someday", "review", "missed"];
+
+    /// <summary>More is marked while one of its views is showing, and
+    /// stands out while a reminder is missed, as Missed does.</summary>
+    private string MoreClass
+    {
+        get
+        {
+            var path = Path.TrimEnd('/');
+            var current = MoreViews.Any(
+                v => string.Equals(
+                    v,
+                    path,
+                    StringComparison.OrdinalIgnoreCase));
+            return "more"
+                + (current ? " active" : "")
+                + (Counts?.Missed > 0 ? " alert" : "");
+        }
+    }
+
+    /// <summary>Missed stands out while a reminder is missed.
+    /// </summary>
+    private string? MissedClass => Counts?.Missed > 0 ? "alert" : null;
+}

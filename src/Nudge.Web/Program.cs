@@ -5,12 +5,20 @@ using Nudge.Web.Api;
 using Nudge.Web.Auth;
 using Nudge.Web.Components;
 using Nudge.Web.Data;
+using Nudge.Web.Mcp;
 
 // "token create|list|revoke": manage API tokens without starting the
 // web server.
 if (args is [TokenCommand.Name, .. var tokenArgs])
 {
     return await TokenCommand.MainAsync(tokenArgs);
+}
+
+// "import todoist": bring in the owner's Todoist data without
+// starting the web server.
+if (args is [Nudge.Web.Import.ImportCommand.Name, .. var importArgs])
+{
+    return await Nudge.Web.Import.ImportCommand.MainAsync(importArgs);
 }
 
 var builder = WebApplication.CreateBuilder(args);
@@ -38,6 +46,7 @@ builder.Services.ConfigureHttpJsonOptions(
 builder.Services.AddNudgeAuthentication();
 builder.Services.AddNudgeApi();
 builder.Services.AddNudgeOpenApi();
+builder.Services.AddNudgeMcp();
 builder.Services.AddNudgeWebUi(
     builder.Configuration,
     OwnerSignIn.From(builder.Configuration));
@@ -91,12 +100,20 @@ app.MapGet(
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT 1;";
         command.ExecuteScalar();
-        return Results.Ok(new { status = "ok" });
+        return Results.Ok(new
+        {
+            status = "ok",
+            version = AppVersion.Current.Number,
+            commit = AppVersion.Current.Commit,
+        });
     })
     // Fly's health check.
     .AllowAnonymous();
 
 app.MapNudgeApi();
+
+// The MCP server for agents (M6); API tokens only.
+app.MapNudgeMcp();
 
 // Served in every environment, and without a token: the agent and
 // the MCP server (M6) read it, and it describes a public

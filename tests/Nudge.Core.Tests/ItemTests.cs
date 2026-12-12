@@ -84,6 +84,119 @@ public class ItemTests
         Assert.Equal(Day(2026, 11, 27), weekly.DueDate);
     }
 
+    // The record keeps the occurrence the rule placed and the day it
+    // was actually due, which differ once it has been rescheduled.
+    [Fact]
+    public void Complete_RepeatingItem_RecordsTheOccurrenceAndItsDueDate()
+    {
+        var weekly = Repeating(
+            "FREQ=WEEKLY;BYDAY=FR",
+            RecurrenceMode.FixedSchedule,
+            Day(2026, 11, 13));
+        weekly.SetDue(Day(2026, 11, 16), new TimeOnly(9, 0));
+
+        var completion = weekly.Complete(November(16, 8), NewYork);
+
+        Assert.Equal(weekly.Id, completion.ItemId);
+        Assert.Equal(Day(2026, 11, 13), completion.OccurrenceDate);
+        Assert.Equal(Day(2026, 11, 16), completion.DueDate);
+        Assert.Equal(November(16, 8), completion.CompletedAt);
+        Assert.Equal(Day(2026, 11, 20), weekly.OccurrenceDate);
+    }
+
+    [Fact]
+    public void CompleteTwice_RecordsEachOccurrence()
+    {
+        var weekly = Repeating(
+            "FREQ=WEEKLY;BYDAY=FR",
+            RecurrenceMode.FixedSchedule,
+            Day(2026, 11, 13));
+
+        var first = weekly.Complete(November(13, 8), NewYork);
+        var second = weekly.Complete(November(13, 9), NewYork);
+
+        Assert.NotEqual(first.Id, second.Id);
+        Assert.Equal(Day(2026, 11, 13), first.OccurrenceDate);
+        Assert.Equal(Day(2026, 11, 20), second.OccurrenceDate);
+        Assert.Equal(Day(2026, 11, 20), second.DueDate);
+    }
+
+    [Fact]
+    public void Complete_OneOffItem_RecordsTheDueDateButNoOccurrence()
+    {
+        var item = new Item("Return the library books");
+        item.SetDue(Day(2026, 11, 14), new TimeOnly(17, 0));
+
+        var completion = item.Complete(November(13, 8), NewYork);
+
+        Assert.Null(completion.OccurrenceDate);
+        Assert.Equal(Day(2026, 11, 14), completion.DueDate);
+        Assert.Equal(November(13, 8), item.CompletedAt);
+    }
+
+    [Fact]
+    public void CompletingWouldChangeNothing_OnlyWhenNothingWouldMove()
+    {
+        Item Filter()
+        {
+            return Repeating(
+                "FREQ=WEEKLY;INTERVAL=2",
+                RecurrenceMode.AfterCompletion,
+                Day(2026, 11, 27));
+        }
+
+        // Two weeks from the 13th is the 27th, the current one.
+        var early = Filter();
+        Assert.True(early.CompletingWouldChangeNothing(
+            November(13, 8),
+            NewYork));
+        early.DeferUntil = Day(2026, 11, 20);
+        Assert.True(early.CompletingWouldChangeNothing(
+            November(13, 8),
+            NewYork));
+        Assert.False(early.CompletingWouldChangeNothing(
+            November(14, 8),
+            NewYork));
+
+        var rescheduled = Filter();
+        rescheduled.SetDue(Day(2026, 11, 14));
+        Assert.False(rescheduled.CompletingWouldChangeNothing(
+            November(13, 8),
+            NewYork));
+
+        var deferredPast = Filter();
+        deferredPast.DeferUntil = Day(2026, 11, 30);
+        Assert.False(deferredPast.CompletingWouldChangeNothing(
+            November(13, 8),
+            NewYork));
+
+        var fixedSchedule = Repeating(
+            "FREQ=WEEKLY;INTERVAL=2",
+            RecurrenceMode.FixedSchedule,
+            Day(2026, 11, 27));
+        Assert.False(fixedSchedule.CompletingWouldChangeNothing(
+            November(13, 8),
+            NewYork));
+
+        var oneOff = new Item("Return the library books");
+        Assert.False(oneOff.CompletingWouldChangeNothing(
+            November(13, 8),
+            NewYork));
+    }
+
+    [Fact]
+    public void Complete_ItemWithNoDueDate_RecordsNeitherDate()
+    {
+        var item = new Item("Return the library books");
+
+        var completion = item.Complete(November(13, 8), NewYork);
+
+        Assert.Equal(item.Id, completion.ItemId);
+        Assert.Null(completion.OccurrenceDate);
+        Assert.Null(completion.DueDate);
+        Assert.Equal(November(13, 8), completion.CompletedAt);
+    }
+
     // Named regression test (MILESTONES.md M1). Do not weaken.
     [Fact]
     public void SettingDueDate_KeepsRepeatRule()
@@ -409,5 +522,83 @@ public class ItemTests
 
         item.RemoveContext(phone);
         Assert.Empty(item.Contexts);
+    }
+
+    [Fact]
+    public void RecordPastCompletion_LeavesTheItemAsItIs()
+    {
+        var item = Repeating(
+            "FREQ=WEEKLY;BYDAY=FR",
+            RecurrenceMode.FixedSchedule,
+            Day(2026, 11, 13));
+
+        var completion = item.RecordPastCompletion(
+            November(6, 9),
+            Day(2026, 11, 6),
+            Day(2026, 11, 7));
+
+        Assert.Equal(item.Id, completion.ItemId);
+        Assert.Equal(November(6, 9), completion.CompletedAt);
+        Assert.Equal(Day(2026, 11, 6), completion.OccurrenceDate);
+        Assert.Equal(Day(2026, 11, 7), completion.DueDate);
+        Assert.False(item.IsCompleted);
+        Assert.Equal(Day(2026, 11, 13), item.DueDate);
+        Assert.Equal(Day(2026, 11, 13), item.OccurrenceDate);
+    }
+
+    [Fact]
+    public void RecordPastCompletion_OnAFinishedItem_IsAllowed()
+    {
+        var item = new Item("File taxes");
+        item.Complete(November(12, 8), NewYork);
+
+        var completion = item.RecordPastCompletion(
+            November(2, 8),
+            null,
+            null);
+
+        Assert.Equal(November(2, 8), completion.CompletedAt);
+        Assert.Equal(November(12, 8), item.CompletedAt);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(Item.MaxDurationMinutes + 1)]
+    public void Duration_OutsideOneMinuteToAWeek_IsRefused(int minutes)
+    {
+        var item = new Item("Paint the fence") { Duration = 30 };
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => item.Duration = minutes);
+        Assert.Equal(30, item.Duration);
+    }
+
+    [Fact]
+    public void DurationAndDeadline_SurviveRescheduleAndEachOccurrence()
+    {
+        var item = Repeating(
+            "FREQ=WEEKLY",
+            RecurrenceMode.FixedSchedule,
+            Day(2026, 11, 2));
+        item.Duration = Item.MaxDurationMinutes;
+        item.Deadline = Day(2026, 12, 24);
+
+        item.SetDue(Day(2026, 11, 4));
+        item.Complete(November(4, 9), NewYork);
+        item.Complete(November(11, 9), NewYork);
+
+        Assert.Equal(Day(2026, 11, 16), item.DueDate);
+        Assert.Equal(Item.MaxDurationMinutes, item.Duration);
+        Assert.Equal(Day(2026, 12, 24), item.Deadline);
+
+        item.StopRepeating();
+        item.Complete(November(12, 9), NewYork);
+        Assert.True(item.IsCompleted);
+        Assert.Equal(Day(2026, 12, 24), item.Deadline);
+        Assert.Equal(Item.MaxDurationMinutes, item.Duration);
+
+        item.Duration = null;
+        Assert.Null(item.Duration);
     }
 }

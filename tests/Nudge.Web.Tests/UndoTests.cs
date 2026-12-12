@@ -167,6 +167,12 @@ public sealed class UndoTests : IDisposable
         return id.ToString().ToUpperInvariant();
     }
 
+    private List<Completion> Completions()
+    {
+        using var db = _database.NewContext();
+        return db.Completions.ToList();
+    }
+
     private Item Load(Guid id)
     {
         using var db = _database.NewContext();
@@ -277,8 +283,10 @@ public sealed class UndoTests : IDisposable
         var change = Edit(id, item => item.Complete(Morning(13), NewYork));
         Assert.Equal(Day(20), Load(id).DueDate);
         Assert.Equal(Day(18), Load(id).DeferUntil);
+        Assert.Equal(Day(13), Assert.Single(Completions()).OccurrenceDate);
 
         await UndoAsync(change);
+        Assert.Empty(Completions());
 
         var reopened = Load(id);
         Assert.False(reopened.IsCompleted);
@@ -294,6 +302,33 @@ public sealed class UndoTests : IDisposable
         Edit(id, item => item.Complete(Morning(13), NewYork));
         Assert.Equal(Day(20), Load(id).DueDate);
         Assert.Equal(Day(20), Load(id).OccurrenceDate);
+        Assert.Equal(Day(13), Assert.Single(Completions()).OccurrenceDate);
+    }
+
+    // The record of a completion goes with the undo, and comes back,
+    // the same row, when the undo is undone.
+    [Fact]
+    public async Task Undo_OfACompletion_TakesItsRecordAway_AndBack()
+    {
+        var id = SaveWorktop();
+        var change = Edit(id, item => item.Complete(Morning(13), NewYork));
+        var completion = Assert.Single(Completions());
+        var completed = _database.Dump();
+
+        var undo = await UndoAsync(change);
+        Assert.Empty(Completions());
+        Assert.Contains(
+            undo.Entries,
+            entry => entry.TableName == "Completions"
+                && entry.Kind == ChangeKind.Removed);
+
+        await UndoAsync(undo.Id);
+        var back = Assert.Single(Completions());
+        Assert.Equal(completion.Id, back.Id);
+        Assert.Equal(id, back.ItemId);
+        Assert.Equal(Day(13), back.OccurrenceDate);
+        Assert.Equal(Morning(13), back.CompletedAt);
+        Assert.Equal(completed, _database.Dump());
     }
 
     // The only way to reopen an item that was finished.

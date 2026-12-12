@@ -33,6 +33,31 @@ namespace Nudge.Web.Data.Migrations
                     b.ToTable("ItemContexts");
                 });
 
+            modelBuilder.Entity("Nudge.Core.Completion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CompletedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("OccurrenceDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId", "CompletedAt");
+
+                    b.ToTable("Completions", (string)null);
+                });
+
             modelBuilder.Entity("Nudge.Core.Context", b =>
                 {
                     b.Property<Guid>("Id")
@@ -63,6 +88,9 @@ namespace Nudge.Web.Data.Migrations
                     b.Property<string>("CompletedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateOnly?>("Deadline")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateOnly?>("DeferUntil")
                         .HasColumnType("TEXT");
 
@@ -77,6 +105,9 @@ namespace Nudge.Web.Data.Migrations
 
                     b.Property<TimeOnly?>("DueTime")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("Duration")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Notes")
                         .IsRequired()
@@ -123,6 +154,8 @@ namespace Nudge.Web.Data.Migrations
                     b.ToTable("Items", null, t =>
                         {
                             t.HasCheckConstraint("CK_Items_Due", "DueDate IS NOT NULL OR (DueTime IS NULL AND RecurrenceRule IS NULL)");
+
+                            t.HasCheckConstraint("CK_Items_Duration", "Duration IS NULL OR Duration BETWEEN 1 AND 10080");
 
                             t.HasCheckConstraint("CK_Items_Recurrence", "(RecurrenceRule IS NULL) = (RecurrenceMode IS NULL) AND (RecurrenceRule IS NULL) = (RecurrenceAnchor IS NULL) AND (RecurrenceRule IS NULL) = (OccurrenceDate IS NULL)");
                         });
@@ -311,6 +344,36 @@ namespace Nudge.Web.Data.Migrations
                     b.ToTable("IdempotencyRecords", (string)null);
                 });
 
+            modelBuilder.Entity("Nudge.Web.Data.TodoistLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Imported")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TodoistId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TargetId");
+
+                    b.HasIndex("Kind", "TodoistId")
+                        .IsUnique();
+
+                    b.ToTable("TodoistLinks", (string)null);
+                });
+
             modelBuilder.Entity("ItemContexts", b =>
                 {
                     b.HasOne("Nudge.Core.Context", null)
@@ -323,6 +386,15 @@ namespace Nudge.Web.Data.Migrations
                         .WithMany()
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nudge.Core.Completion", b =>
+                {
+                    b.HasOne("Nudge.Core.Item", null)
+                        .WithMany("_completions")
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
                         .IsRequired();
                 });
 
@@ -383,6 +455,8 @@ namespace Nudge.Web.Data.Migrations
             modelBuilder.Entity("Nudge.Core.Item", b =>
                 {
                     b.Navigation("Reminders");
+
+                    b.Navigation("_completions");
                 });
 
             modelBuilder.Entity("Nudge.Web.Data.Change", b =>
