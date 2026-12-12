@@ -13,8 +13,9 @@ namespace Nudge.Web.UiTests;
 /// picked from the list or typed, Escape leaving things as they were,
 /// no browser date or time fields left, and the picker as a sheet
 /// along the bottom on a phone, and under its button in the item
-/// dialog over a scrolled list, in Chromium and in WebKit (Safari's
-/// engine), where it once opened off the top of the screen. The
+/// dialog over a scrolled list, in Chromium, Firefox and WebKit
+/// (Safari's engine, where it once opened off the top of the screen),
+/// the sheet on each of <see cref="Phones"/>. The
 /// pickers' parts are tested on their own in Nudge.Web.Tests
 /// (PickerTests, DateTextTests).
 /// </summary>
@@ -38,19 +39,14 @@ public sealed class PickerTests
     private static async Task<IPage> OpenAsync(
         IBrowser browser,
         BrowserHost host,
-        Item item,
-        bool phone = false)
+        Item item)
     {
         var context = await browser.NewContextAsync(
             new BrowserNewContextOptions
             {
                 BaseURL = host.BaseAddress,
                 IgnoreHTTPSErrors = true,
-                ViewportSize = phone
-                    ? new ViewportSize { Width = 375, Height = 812 }
-                    : new ViewportSize { Width = 1280, Height = 900 },
-                IsMobile = phone,
-                HasTouch = phone,
+                ViewportSize = new ViewportSize { Width = 1280, Height = 900 },
             });
         var page = await context.NewPageAsync();
         await page.GotoAsync($"/items/{item.Id}");
@@ -271,6 +267,7 @@ public sealed class PickerTests
     [PlaywrightTheory]
     [InlineData("chromium")]
     [InlineData("webkit")]
+    [InlineData("firefox")]
     public async Task InTheItemDialog_OverAScrolledList_ThePickerIsUnderItsButton(
         string engine)
     {
@@ -379,15 +376,20 @@ public sealed class PickerTests
         await Expect(dialog).ToHaveCountAsync(1);
     }
 
-    [PlaywrightFact]
-    public async Task OnAPhone_ThePickerIsASheetAlongTheBottom()
+    [PlaywrightTheory]
+    [MemberData(nameof(Phones.All), MemberType = typeof(Phones))]
+    public async Task OnAPhone_ThePickerIsASheetAlongTheBottom(string phone)
     {
         var (host, item) = await StartAsync();
         await using var running = host;
         using var playwright = await Playwright.CreateAsync();
-        await using var browser = await playwright.Chromium.LaunchAsync(
-            new BrowserTypeLaunchOptions { Headless = true });
-        var page = await OpenAsync(browser, host, item, phone: true);
+        await using var browser = await Phones.LaunchAsync(playwright, phone);
+        var context = await Phones.NewContextAsync(
+            playwright, browser, host, phone);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync($"/items/{item.Id}");
+        await BrowserHost.WaitUntilLiveAsync(page);
+        var screen = page.ViewportSize!;
 
         foreach (var name in new[] { "date", "time" })
         {
@@ -397,14 +399,16 @@ public sealed class PickerTests
             await Expect(popover).ToBeVisibleAsync();
             var box = (await popover.BoundingBoxAsync())!;
             Assert.True(
-                box.X <= 1 && box.Width >= 373,
-                $"{name}: at {box.X}, {box.Width}px wide");
+                box.X <= 1 && box.Width >= screen.Width - 2,
+                $"{phone} {name}: at {box.X}, {box.Width}px wide");
             Assert.True(
-                Math.Abs(box.Y + box.Height - 812) <= 1,
-                $"{name}: from {box.Y}, {box.Height}px high");
+                Math.Abs(box.Y + box.Height - screen.Height) <= 1,
+                $"{phone} {name}: from {box.Y}, {box.Height}px high");
             var problems = await page.EvaluateAsync<string[]>(
                 PhoneLayoutTests.Problems);
-            Assert.True(problems.Length == 0, string.Join("; ", problems));
+            Assert.True(
+                problems.Length == 0,
+                $"{phone} {name}: {string.Join("; ", problems)}");
             // No keyboard over the sheet until the box is tapped.
             await Expect(picker.Locator(".picker-typed"))
                 .Not.ToBeFocusedAsync();

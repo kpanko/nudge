@@ -3409,3 +3409,25 @@ day. Keeping the notes line: it would not show on rows or sort.
 deadline views are not copied); the Agenda and Today views are
 unchanged. The history import still makes finished items without
 either field.
+
+## 2026-12-12 Every browser and phone check runs in CI
+
+**Context:** Firefox and phone checks ran only on the owner's
+laptop, by hand, through a remote session. The laptop sleeps, so
+work waited on it.
+
+**Decision:** CI installs Chromium, WebKit and Firefox. The picker
+in the item dialog is checked in all three engines. Every view at
+phone size and the picker's phone sheet run on each of `Phones`: a
+plain 375x812 Chromium phone, Playwright's iPhone 13 (WebKit) and
+Pixel 7 (Chromium), and Firefox at 375x812 with touch (Playwright
+has no mobile mode for Firefox).
+
+**Alternatives considered:** Running every browser test in every
+engine: about three times the run for little more cover, since most
+tests check the app's behaviour, not layout. Keeping the laptop for
+Firefox and phones: it is not always on.
+
+**Consequences:** A PR's CI result is the cross-browser verdict. A
+failing run uploads its Playwright traces and screenshots as the
+`playwright-artifacts` artifact.
