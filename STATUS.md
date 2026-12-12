@@ -17,9 +17,12 @@ owner's acceptance after daily use; M5 Android app started
   `testdata/recurrence-cases.json`, run by
   `SharedRecurrenceCasesTests` (DECISIONS.md, 2026-12-12; PR #69,
   merged). `GET /api/sync` merged in PR #70 (DECISIONS.md, "Sync
-  reads the change log"). Open: PR #73 (the app under `android/`:
+  reads the change log"). PR #73 (the app under `android/`:
   sign in, sync, lists, APK workflow) and PR #75 (alarms with
-  Complete and Snooze, stacked on #73). Owner still to do: add the
+  Complete and Snooze) merged 2026-12-12 at the owner's choice.
+  One CodeRabbit finding on #75 was left as is: if the phone fails
+  to save its firings and the next sync also fails, a completed
+  reminder can show once more. Owner still to do: add the
   signing-key secrets (see `android/README.md`), create a phone
   token, install the APK. Alarm firing is unverified until it runs
   on the owner's phone.

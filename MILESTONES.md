@@ -202,14 +202,15 @@ and sent with an idempotency key when the signal returns.
 **Tasks, first release:**
 - [x] Server: an endpoint for what changed since the last sync
 - [x] Recurrence test cases as a data file, run by the C# engine
-- [ ] Kotlin and Compose app with a local database, signed in with
-      a Nudge API token
-- [ ] Read-only lists from the synced copy, background sync
-- [ ] Local alarm scheduling, boot receiver, notification actions
-      (Complete, Snooze), swipe re-notify
-- [ ] Queued Complete, replayed with idempotency keys
-- [ ] APK built by GitHub Actions, signed with one key so updates
-      install over each other
+- [x] Kotlin and Compose app with a local copy (a JSON file),
+      signed in with a Nudge API token (PR #73)
+- [x] Read-only lists from the synced copy, background sync (PR #73)
+- [x] Local alarm scheduling, boot receiver, notification actions
+      (Complete, Snooze), swipe re-notify (PR #75; unverified on the
+      phone)
+- [x] Queued Complete, replayed with idempotency keys (PR #75)
+- [x] APK built by GitHub Actions, signed with one key so updates
+      install over each other (PR #73; needs the signing secrets)
 
 **Tasks, after the first release:**
 - [ ] Recurrence engine in Kotlin, passing the same test cases
