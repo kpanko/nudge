@@ -117,9 +117,11 @@ internal static class SyncEndpoints
                 .Where(item => !item.IsCompleted),
                 i => i.Id)
             .ToList();
-        var projects = await db.Projects
+        // All projects are read, as few as they are, so that each
+        // one's parent is loaded and its parentId is right.
+        var projects = (await db.Projects.ToListAsync(aborted))
             .Where(project => touched.Projects.Contains(project.Id))
-            .ToListAsync(aborted);
+            .ToList();
         var contexts = await db.Contexts
             .Where(context => touched.Contexts.Contains(context.Id))
             .ToListAsync(aborted);
@@ -180,6 +182,21 @@ internal static class SyncEndpoints
 
                     break;
             }
+        }
+
+        // A context that comes back (an undo of its deletion) is
+        // listed again on its items, which the change does not
+        // name: send them too. The link rows stay while a context is
+        // deleted, so they are read directly.
+        if (touched.Contexts.Count > 0)
+        {
+            var linked = await db.Set<Dictionary<string, object>>("ItemContexts")
+                .Where(
+                    link => touched.Contexts.Contains(
+                        EF.Property<Guid>(link, "ContextId")))
+                .Select(link => EF.Property<Guid>(link, "ItemId"))
+                .ToListAsync(aborted);
+            touched.Items.UnionWith(linked);
         }
 
         if (remindersToLookUp.Count > 0)

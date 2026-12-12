@@ -216,6 +216,47 @@ public sealed class SyncTests : IDisposable
     }
 
     [Fact]
+    public async Task Delta_NewProjectUnderAnUnchangedParent_KeepsItsParent()
+    {
+        var house = await _api.CreateProjectAsync("House");
+        var cursor = Cursor(await SyncAsync());
+
+        var kitchen = await _api.CreateProjectAsync("Kitchen", house);
+        var sync = await SyncAsync(cursor);
+
+        var project = Assert.Single(sync["projects"]!.AsArray())!;
+        Assert.Equal(kitchen, project["id"]!.GetValue<string>());
+        Assert.Equal(house, project["parentId"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Delta_ContextBroughtBack_SendsItsItemsAgain()
+    {
+        var errands = await _api.CreateContextAsync("errands");
+        var compost = await ItemAsync("Buy compost");
+        await _api.WriteAsync(
+            "PUT",
+            $"/api/items/{compost}/contexts/{errands}");
+        var deleted = await _api.SendAsync(
+            "DELETE",
+            $"/api/contexts/{errands}");
+        var cursor = Cursor(await SyncAsync());
+
+        await _api.WriteAsync(
+            "POST",
+            $"/api/changes/{deleted.ChangeId}/undo");
+        var sync = await SyncAsync(cursor);
+
+        Assert.Equal([errands], Ids(sync, "contexts"));
+        var item = Assert.Single(sync["items"]!.AsArray())!;
+        Assert.Equal(
+            [errands],
+            item["contextIds"]!.AsArray()
+                .Select(id => id!.GetValue<string>())
+                .ToList());
+    }
+
+    [Fact]
     public async Task Delta_RenamedContext_IsSent()
     {
         var errands = await _api.CreateContextAsync("errands");
