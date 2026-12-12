@@ -1,11 +1,22 @@
 # Status
 
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-12
 **Current milestone:** M6 MCP server and cutover (started
 2026-12-08); M4 awaits the owner's real imports; M3.5 awaits the
-owner's acceptance after daily use (M2 on hold)
+owner's acceptance after daily use; M5 Android app started
+2026-12-12 (M2 done)
 
 ## In Progress
+- M5, the Android app (started 2026-12-12, thread "Start the Nudge
+  Android app"). M2 is done: the owner sideloaded the alarm spike,
+  reported it works, and skipped the long Doze, airplane and reboot
+  checks (MILESTONES.md M2). PR #8 (the spike) was merged on
+  2026-12-12 at the owner's choice. A workflow to build
+  the spike APK in Actions (PR #68) was closed unmerged once the
+  owner had already installed it. First M5 task done:
+  `testdata/recurrence-cases.json`, run by
+  `SharedRecurrenceCasesTests` (DECISIONS.md, 2026-12-12). Next: the
+  sync endpoint, then the Kotlin and Compose app under `android/`.
 - Durations and deadlines (owner's decision, 2026-12-11, before the
   real import): branch `claude/project-thread-npxr4g`, not yet a PR.
   `Item.Duration` (minutes, 1 to 10080) and `Item.Deadline` (a day),
@@ -848,11 +859,7 @@ pending migrations to the production database at `/data/nudge.db`.
    and confirm its choices (see "Blockers / Open Questions"). Moving
    the header's quick-add to an interactive island is a possible
    later task.
-1. M2 (on hold until the web UI is settled): review and merge PR #8 (merging starts the gated deploy
-   job, though nothing in the server changed), then sideload the
-   APK and run the checklist on the phone, filling in the results
-   table in the spike's README. When the three open M2 criteria
-   pass, tick them and the second task, and mark M2 `done`.
+1. M2 is done (2026-12-12); see M5 under "In Progress".
 2. M4, the Todoist import, planned on 2026-12-07 (DECISIONS.md,
    "Todoist import: live account for state, export for history"):
    current state from the live account through the API, and a
