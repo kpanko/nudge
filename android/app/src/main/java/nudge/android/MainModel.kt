@@ -3,6 +3,7 @@ package nudge.android
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -62,11 +63,22 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun read(syncing: Boolean): MainState = MainState(
-        copy = store.load(),
+        copy = shownCopy(),
         serverUrl = settings.serverUrl,
         hasToken = settings.token.isNotBlank(),
         lastSyncAt = settings.lastSyncAt,
         lastError = settings.lastError,
         syncing = syncing,
     )
+
+    /**
+     * The copy to show. A file the phone cannot read shows nothing
+     * rather than stopping the screen; the next sync reports why.
+     */
+    private fun shownCopy(): LocalCopy? =
+        try {
+            store.load()
+        } catch (e: IOException) {
+            null
+        }
 }
