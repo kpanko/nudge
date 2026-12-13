@@ -22,10 +22,17 @@ owner's acceptance after daily use; M5 Android app started
   Complete and Snooze) merged 2026-12-12 at the owner's choice.
   One CodeRabbit finding on #75 was left as is: if the phone fails
   to save its firings and the next sync also fails, a completed
-  reminder can show once more. Owner still to do: add the
-  signing-key secrets (see `android/README.md`), create a phone
-  token, install the APK. Alarm firing is unverified until it runs
-  on the owner's phone.
+  reminder can show once more. Signing secrets set and Node 24
+  actions (PR #76) on 2026-12-13. PR #77 (merged 2026-12-13): signed
+  main builds publish to release `android-latest` (fixed link
+  `releases/download/android-latest/nudge.apk`), and the app shows
+  an Update button when a newer build is out. PR #78 (merged
+  2026-12-13): the app signs in with Google through the server
+  (`/phone/signin`, PKCE code exchange at `/phone/token`, which
+  makes a `phone-...` API token); the API token field stays as a
+  fallback (DECISIONS.md, 2026-12-13). Owner still to do: update
+  the app and sign in with Google. Google sign-in and alarm firing
+  are unverified until they run on the owner's phone.
 - Durations and deadlines (owner's decision, 2026-12-11, before the
   real import): branch `claude/project-thread-npxr4g`, not yet a PR.
   `Item.Duration` (minutes, 1 to 10080) and `Item.Deadline` (a day),
