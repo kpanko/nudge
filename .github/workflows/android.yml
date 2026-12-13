@@ -117,8 +117,14 @@ jobs:
           fi
           # A slower run of an older commit must not replace a newer
           # build; a retry of the same run may.
-          if gh release download android-latest -p latest.json -O old.json; then
-            published=$(jq -r '.versionCode' old.json)
+          # A latest.json that is there but cannot be read stops the
+          # run; one that is missing (first publish, or a failed
+          # upload) lets it through.
+          assets=$(gh release view android-latest --json assets \
+            --jq '.assets[].name')
+          if grep -qx latest.json <<< "$assets"; then
+            gh release download android-latest -p latest.json -O old.json
+            published=$(jq -er '.versionCode' old.json)
             if [ "$RUN" -lt "$published" ]; then
               echo "Build $published is already published; skipping $RUN."
               exit 0
