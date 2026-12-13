@@ -79,6 +79,51 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Starts a Google sign-in with [serverUrl]: keeps a new verifier
+     * and returns the page to open in the browser, or null (with the
+     * reason on the status line) if the address will not do.
+     */
+    fun startGoogleSignIn(serverUrl: String): String? {
+        val verifier = PhoneSignIn.newVerifier()
+        return try {
+            val page = NudgeClient(serverUrl, "")
+                .signInPage(PhoneSignIn.challengeOf(verifier))
+            settings.signInVerifier = verifier
+            settings.signInServer = serverUrl.trim()
+            page
+        } catch (e: SyncFailure) {
+            settings.lastError = e.message ?: "The server address will not do."
+            reload()
+            null
+        }
+    }
+
+    /** The page sent back a code: trade it for a token, keep both
+     * and sync. A code with no sign-in under way is ignored. */
+    fun finishGoogleSignIn(code: String) {
+        val verifier = settings.signInVerifier
+        val server = settings.signInServer
+        if (verifier.isEmpty() || server.isEmpty()) {
+            return
+        }
+
+        // One try per verifier, whatever comes of it.
+        settings.signInVerifier = ""
+        _state.value = read(syncing = true)
+        viewModelScope.launch {
+            try {
+                val token = NudgeClient(server, "").signIn(code, verifier)
+                Syncer.changeServer(getApplication(), server, token)
+                Syncer.run(getApplication())
+            } catch (e: SyncFailure) {
+                settings.lastError = e.message ?: "The sign-in did not work."
+            } finally {
+                _state.value = read(syncing = false)
+            }
+        }
+    }
+
     /** A new server or token starts the copy over, then syncs. */
     fun saveSettings(serverUrl: String, token: String) {
         _state.value = read(syncing = true)

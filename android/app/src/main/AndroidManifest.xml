@@ -26,10 +26,19 @@
     <activity
         android:name=".MainActivity"
         android:exported="true"
-        android:launchMode="singleTop">
+        android:launchMode="singleTask">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <!-- The server's sign-in page hands back a one-time code here,
+           by package name; the code is worth nothing without the
+           verifier this app keeps (PhoneSignIn). -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="nudge" android:host="signed-in" />
       </intent-filter>
     </activity>
 

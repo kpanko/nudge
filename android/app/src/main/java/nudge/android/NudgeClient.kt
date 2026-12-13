@@ -14,6 +14,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
+/** What POST /phone/token answers. */
+@kotlinx.serialization.Serializable
+data class SignedIn(val token: String, val name: String)
+
 /** Why a sync did not happen, in words for the status line. */
 class SyncFailure(message: String) : Exception(message)
 
@@ -115,6 +119,54 @@ class NudgeClient(
                 )
             }
         }
+
+    /**
+     * Trades the one-time code from the server's sign-in page, and
+     * the verifier behind its challenge, for an API token of this
+     * phone's own (POST /phone/token). Needs no token.
+     */
+    suspend fun signIn(code: String, verifier: String): String =
+        withContext(Dispatchers.IO) {
+            val url = base().newBuilder()
+                .addPathSegments("phone/token")
+                .build()
+            val body = buildJsonObject {
+                put("code", JsonPrimitive(code))
+                put("verifier", JsonPrimitive(verifier))
+            }.toString()
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
+            try {
+                http.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw SyncFailure(
+                            "The sign-in did not work. Try again.",
+                        )
+                    }
+
+                    val text = response.body?.string()
+                        ?: throw SyncFailure("The server sent nothing.")
+                    NudgeJson.decodeFromString(SignedIn.serializer(), text)
+                        .token
+                }
+            } catch (e: IOException) {
+                throw SyncFailure("No connection to the server (${e.message}).")
+            } catch (e: SerializationException) {
+                throw SyncFailure("The server's answer could not be read.")
+            }
+        }
+
+    /** The page that signs this phone in with Google, for a
+     * challenge from [PhoneSignIn.challengeOf]. */
+    fun signInPage(challenge: String): String =
+        base().newBuilder()
+            .addPathSegments("phone/signin")
+            .addQueryParameter("challenge", challenge)
+            .build()
+            .toString()
 
     /**
      * The server address. Only https carries the token, except to this

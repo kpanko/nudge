@@ -71,6 +71,9 @@ class MainActivity : ComponentActivity() {
         ) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        if (savedInstanceState == null) {
+            signedIn(intent)
+        }
         setContent {
             val colors = if (isSystemInDarkTheme()) {
                 darkColorScheme()
@@ -85,10 +88,31 @@ class MainActivity : ComponentActivity() {
                         model::syncNow,
                         model::saveSettings,
                         ::openUpdate,
+                        ::signInWithGoogle,
                     )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        signedIn(intent)
+    }
+
+    /** The server's sign-in page handing back its one-time code. */
+    private fun signedIn(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme == PhoneSignIn.SCHEME && uri.host == PhoneSignIn.HOST) {
+            uri.getQueryParameter("code")?.let(model::finishGoogleSignIn)
+        }
+    }
+
+    /** Opens the server's Google sign-in for this phone. */
+    private fun signInWithGoogle(server: String) {
+        val page = model.startGoogleSignIn(server) ?: return
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)))
     }
 
     /** The browser downloads the new build; tapping the download
@@ -110,6 +134,7 @@ private fun MainScreen(
     onSync: () -> Unit,
     onSave: (String, String) -> Unit,
     onUpdate: () -> Unit,
+    onGoogle: (String) -> Unit,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     val settingUp = !state.hasToken
@@ -129,10 +154,14 @@ private fun MainScreen(
         }
         state.update?.let { UpdateBar(it, onUpdate) }
         if (showSettings || settingUp) {
-            SettingsForm(state) { url, token ->
-                onSave(url, token)
-                showSettings = false
-            }
+            SettingsForm(
+                state,
+                onSave = { url, token ->
+                    onSave(url, token)
+                    showSettings = false
+                },
+                onGoogle = onGoogle,
+            )
         } else {
             ListsView(state.copy, state.completing, Modifier.weight(1f))
         }
@@ -204,15 +233,20 @@ private fun ItemRow(item: ItemView, project: String?, today: LocalDate) {
 }
 
 @Composable
-private fun SettingsForm(state: MainState, onSave: (String, String) -> Unit) {
+private fun SettingsForm(
+    state: MainState,
+    onSave: (String, String) -> Unit,
+    onGoogle: (String) -> Unit,
+) {
     var server by rememberSaveable { mutableStateOf(state.serverUrl) }
     var token by rememberSaveable { mutableStateOf("") }
+    var withToken by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            "Sign in with an API token made on the server for this phone.",
+            "Sign in with the Google account you use for Nudge.",
             style = MaterialTheme.typography.bodyMedium,
         )
         OutlinedTextField(
@@ -222,6 +256,19 @@ private fun SettingsForm(state: MainState, onSave: (String, String) -> Unit) {
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
+        Button(
+            onClick = { onGoogle(server) },
+            enabled = server.isNotBlank() && !state.syncing,
+        ) {
+            Text("Sign in with Google")
+        }
+        if (!withToken) {
+            TextButton(onClick = { withToken = true }) {
+                Text("Use an API token instead")
+            }
+            return@Column
+        }
+
         OutlinedTextField(
             value = token,
             onValueChange = { token = it },

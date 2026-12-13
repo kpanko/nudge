@@ -92,6 +92,7 @@ public static class WebUi
             provider => provider.GetRequiredService<InPlaceCircuit>());
         services.AddHttpContextAccessor();
         services.AddScoped<UiQueries>();
+        services.AddPhoneSignIn();
         services.AddScoped<WebWrites>();
         services.AddScoped<WriteSignal>();
         services.AddScoped<ItemEdits>();
@@ -113,6 +114,7 @@ public static class WebUi
             .RequireAuthorization(OwnerAuthentication.Policy);
         app.MapOwnerSignIn();
         app.MapReminderAlerts();
+        app.MapPhoneSignIn();
 
         if (!app.Services.GetRequiredService<OwnerSignIn>().Configured)
         {

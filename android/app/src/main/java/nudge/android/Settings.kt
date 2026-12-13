@@ -31,6 +31,16 @@ class Settings(context: Context) {
         get() = prefs.getString(KEY_LAST_ERROR, "") ?: ""
         set(value) = prefs.edit().putString(KEY_LAST_ERROR, value).apply()
 
+    /** The verifier of a Google sign-in under way, and the server
+     * it is with; empty when none is. */
+    var signInVerifier: String
+        get() = prefs.getString(KEY_SIGN_IN_VERIFIER, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SIGN_IN_VERIFIER, value).apply()
+
+    var signInServer: String
+        get() = prefs.getString(KEY_SIGN_IN_SERVER, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SIGN_IN_SERVER, value).apply()
+
     val isSetUp: Boolean
         get() = serverUrl.isNotBlank() && token.isNotBlank()
 
@@ -40,5 +50,7 @@ class Settings(context: Context) {
         private const val KEY_TOKEN = "api_token"
         private const val KEY_LAST_SYNC = "last_sync_at"
         private const val KEY_LAST_ERROR = "last_error"
+        private const val KEY_SIGN_IN_VERIFIER = "sign_in_verifier"
+        private const val KEY_SIGN_IN_SERVER = "sign_in_server"
     }
 }

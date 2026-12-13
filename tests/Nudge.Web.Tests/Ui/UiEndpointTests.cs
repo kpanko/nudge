@@ -26,6 +26,10 @@ public sealed class UiEndpointTests : IDisposable
         "GET /signed-out",
         "GET /signin",
         "POST /access-denied",
+
+        // The app trades a one-time code and its verifier for a
+        // token here; see PhoneSignIn.
+        "POST /phone/token",
         "POST /sign-in-unavailable",
         "POST /signed-out",
     ];
