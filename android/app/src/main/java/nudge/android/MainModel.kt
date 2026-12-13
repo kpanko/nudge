@@ -1,6 +1,7 @@
 package nudge.android
 
 import android.app.Application
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
@@ -20,11 +21,14 @@ data class MainState(
     val completing: Set<String>,
     val exactAlarms: Boolean,
     val notifications: Boolean,
+    /** A newer build to install, if one is published. */
+    val update: LatestBuild? = null,
 )
 
 class MainModel(app: Application) : AndroidViewModel(app) {
     private val settings = Settings(app)
     private val store = Syncer.store(app)
+    private var update: LatestBuild? = null
     private val _state = MutableStateFlow(read(syncing = false))
     val state: StateFlow<MainState> = _state
 
@@ -63,6 +67,18 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Looks for a newer build; quietly does nothing offline. */
+    fun checkForUpdate() {
+        val app = getApplication<Application>()
+        val installed = PackageInfoCompat.getLongVersionCode(
+            app.packageManager.getPackageInfo(app.packageName, 0),
+        )
+        viewModelScope.launch {
+            update = Updates().newerThan(installed.toInt())
+            reload()
+        }
+    }
+
     /** A new server or token starts the copy over, then syncs. */
     fun saveSettings(serverUrl: String, token: String) {
         _state.value = read(syncing = true)
@@ -86,6 +102,7 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         completing = completing(),
         exactAlarms = Alarms.canScheduleExact(getApplication()),
         notifications = Alarms.notificationsEnabled(getApplication()),
+        update = update,
     )
 
     /**

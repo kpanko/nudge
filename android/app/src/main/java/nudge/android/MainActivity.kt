@@ -1,7 +1,9 @@
 package nudge.android
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
@@ -78,15 +80,27 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = colors) {
                 Surface(Modifier.fillMaxSize()) {
                     val state by model.state.collectAsStateWithLifecycle()
-                    MainScreen(state, model::syncNow, model::saveSettings)
+                    MainScreen(
+                        state,
+                        model::syncNow,
+                        model::saveSettings,
+                        ::openUpdate,
+                    )
                 }
             }
         }
     }
 
+    /** The browser downloads the new build; tapping the download
+     * installs it over this one. */
+    private fun openUpdate() {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updates.APK_URL)))
+    }
+
     override fun onResume() {
         super.onResume()
         model.syncNow()
+        model.checkForUpdate()
     }
 }
 
@@ -95,6 +109,7 @@ private fun MainScreen(
     state: MainState,
     onSync: () -> Unit,
     onSave: (String, String) -> Unit,
+    onUpdate: () -> Unit,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     val settingUp = !state.hasToken
@@ -112,6 +127,7 @@ private fun MainScreen(
                 Text(if (showSettings) "Lists" else "Settings")
             }
         }
+        state.update?.let { UpdateBar(it, onUpdate) }
         if (showSettings || settingUp) {
             SettingsForm(state) { url, token ->
                 onSave(url, token)
@@ -221,6 +237,23 @@ private fun SettingsForm(state: MainState, onSave: (String, String) -> Unit) {
             enabled = server.isNotBlank() && (state.hasToken || token.isNotBlank()),
         ) {
             Text("Save")
+        }
+    }
+}
+
+@Composable
+private fun UpdateBar(update: LatestBuild, onUpdate: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Version ${update.versionName} is ready.",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Button(onClick = onUpdate) {
+            Text("Update")
         }
     }
 }
