@@ -115,4 +115,22 @@ jobs:
               --title "Android app (latest build)" \
               --notes "The newest signed build of the Android app from main. Open nudge.apk on the phone to install or update."
           fi
-          gh release upload android-latest nudge.apk latest.json --clobber
+          # A slower run of an older commit must not replace a newer
+          # build; a retry of the same run may.
+          if gh release download android-latest -p latest.json -O old.json; then
+            published=$(jq -r '.versionCode' old.json)
+            if [ "$RUN" -lt "$published" ]; then
+              echo "Build $published is already published; skipping $RUN."
+              exit 0
+            fi
+          fi
+          # The APK first, so latest.json never names a build that is
+          # not there. --clobber deletes the old file before the new
+          # one goes up, so a failed upload is retried.
+          for file in nudge.apk latest.json; do
+            for try in 1 2 3; do
+              gh release upload android-latest "$file" --clobber && break
+              [ "$try" = 3 ] && exit 1
+              sleep 10
+            done
+          done
