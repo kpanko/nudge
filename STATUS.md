@@ -32,7 +32,13 @@ owner's acceptance after daily use; M5 Android app started
   makes a `phone-...` API token); the API token field stays as a
   fallback (DECISIONS.md, 2026-12-13). Owner still to do: update
   the app and sign in with Google. Google sign-in and alarm firing
-  are unverified until they run on the owner's phone.
+  are unverified until they run on the owner's phone. Play Protect
+  called the 0.1.30 update harmful (new key, not from Play); the
+  owner installed it anyway. Likely a false alarm; options are
+  "send for scan" on the warning or Google's Play Protect appeal.
+  Watch Android developer verification for sideloaded apps
+  (reported as global in 2027, unconfirmed): may need a verified
+  developer account.
 - Durations and deadlines (owner's decision, 2026-12-11, before the
   real import): branch `claude/project-thread-npxr4g`, not yet a PR.
   `Item.Duration` (minutes, 1 to 10080) and `Item.Deadline` (a day),
