@@ -3609,3 +3609,58 @@ an App Link from a redirect may stay in the browser.
 until revoked. A restart of the server drops codes waiting to be
 used, which only means signing in again.
 
+
+## 2026-12-13 The rest of M5, in order
+
+**Context:** The first release of the Android app is on the
+owner's phone. The rest of M5 was planned for his go-ahead.
+
+**Decision:** The owner chose this order: the delivery log and
+Missed reminders; a health page; the recurrence engine in Kotlin;
+offline edits through one change queue (schedule, quick add, an
+item editor); push through Firebase Cloud Messaging (re-sync, and a
+backup push 5 minutes after an unconfirmed reminder); then a
+one-week soak with Todoist's reminders still on. Defaults taken
+with the plan: the server wins when the phone and the server both
+changed an item; re-notify stays every 10 minutes with no
+escalation.
+
+**Alternatives considered:** Offline edits first: more useful day
+to day, but a missed reminder would go unnoticed until the log
+exists. ntfy or UnifiedPush instead of Firebase: no Google, but
+another app on the phone and another server to run.
+
+**Consequences:** The owner makes a Firebase project before push.
+
+## 2026-12-13 The delivery log is bookkeeping, outside the change log
+
+**Context:** M5 asks the phone to record scheduled, fired, shown and
+acknowledged for every reminder, and the server's Missed reminders
+to follow from it. Every write of the API goes through the write
+runner: logged as a change, undoable, with dry runs and
+idempotency keys.
+
+**Decision:** The phone keeps each event as an entry with an id of
+its own and sends them in batches to `POST /api/deliveries`, which
+stores each id once in a `Deliveries` table. Like API tokens and
+idempotency records, entries are not in the change log; the
+endpoint carries a bookkeeping mark instead of the runner's, and
+the write guarantee tests list it by name as the one exception.
+Kinds: scheduled, fired, shown, blocked (notifications off),
+completed, snoozed (with until) and swiped. Entries are kept for
+30 days from the firing. A firing is the reminder id and its fire
+time, as `GET /api/sync` gives it. Missed reminders leave out a
+reminder while the phone has it snoozed; a swipe after a snooze
+brings it back. Each missed reminder says whether the phone showed
+it, and a new page, `/deliveries`, lists the last 7 days. The app
+gets a Missed tab worked out from its own firings.
+
+**Alternatives considered:** Through the write runner: every sync
+of the phone would be a change on the Changes page, and an undo
+could take entries away. A page of its own outside `/api`: the web
+side only takes the owner's cookie.
+
+**Consequences:** A reminder the phone has not reported shows as
+"not confirmed by the phone"; step 5's backup push will use the
+same test. Missed still keeps a reminder until the item is
+completed or rescheduled, as before.

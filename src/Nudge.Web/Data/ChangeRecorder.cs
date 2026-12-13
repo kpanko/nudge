@@ -65,6 +65,13 @@ internal static class ChangeRecorder
                 continue;
             }
 
+            // What a phone reports, not the owner's data. If it were
+            // logged, every sync of the phone would be a change.
+            if (tracked.Entity is Delivery)
+            {
+                continue;
+            }
+
             var entry = tracked.State switch
             {
                 EntityState.Added => Added(tracked),

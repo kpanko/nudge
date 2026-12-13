@@ -39,6 +39,11 @@ data class Firing(
     /** The occurrence of a repeating item the notification showed,
      * so Complete names that one even if the copy has moved on. */
     val occurrence: String? = null,
+    /** Completed on this phone, as against done for being old. */
+    val completed: Boolean = false,
+    /** Snoozed until then; cleared when it fires again or is
+     * swiped. */
+    val snoozedUntilMs: Long? = null,
 )
 
 @Serializable
@@ -84,9 +89,15 @@ object Firings {
             val key = keyOf(time)
             val old = known[key]
             if (old != null) {
-                val over = time.itemId in completing
-                    || old.fireAtMs <= nowMs - SHOW_FOR_MS
-                kept += if (over) old.copy(state = FiringState.Done) else old
+                kept += when {
+                    time.itemId in completing ->
+                        old.copy(state = FiringState.Done, completed = true)
+
+                    old.fireAtMs <= nowMs - SHOW_FOR_MS ->
+                        old.copy(state = FiringState.Done)
+
+                    else -> old
+                }
                 continue
             }
 
@@ -106,6 +117,7 @@ object Firings {
                 state = state,
                 alarmAtMs = maxOf(fireAt, nowMs),
                 code = nextCode++,
+                completed = time.itemId in completing,
             )
         }
 
@@ -126,12 +138,38 @@ object Firings {
         book.copy(
             firings = book.firings.map {
                 if (it.itemId == itemId) {
-                    it.copy(state = FiringState.Done)
+                    it.copy(state = FiringState.Done, completed = true)
                 } else {
                     it
                 }
             },
         )
+}
+
+/** A reminder that came due and has no answer yet. */
+data class MissedReminder(val item: ItemView, val fireAtMs: Long)
+
+/**
+ * Missed reminders, as the server's page lists them: reminders that
+ * came due on items still open and not being completed here, except
+ * while snoozed. Swiping is not an answer, so a swiped one stays.
+ * Earliest first.
+ */
+fun missedReminders(
+    copy: LocalCopy,
+    book: FiringBook,
+    hidden: Set<String>,
+    nowMs: Long,
+): List<MissedReminder> {
+    val items = copy.items.associateBy { it.id }
+    return book.firings
+        .filter { it.fireAtMs <= nowMs && !it.completed }
+        .filter { (it.snoozedUntilMs ?: 0) <= nowMs }
+        .filter { it.itemId !in hidden }
+        .mapNotNull { firing ->
+            items[firing.itemId]?.let { MissedReminder(it, firing.fireAtMs) }
+        }
+        .sortedBy { it.fireAtMs }
 }
 
 /** Keeps a [FiringBook] in one file, saved as [CopyStore] saves. */

@@ -60,6 +60,44 @@ object Alarms {
         server,
     )
 
+    /** The delivery log entries waiting for [server], by default
+     * the one now set up. */
+    fun deliveries(
+        context: Context,
+        server: String = Settings(context).serverUrl,
+    ) = DeliveryQueue(
+        File(context.filesDir, "deliveries.json"),
+        server,
+    )
+
+    /**
+     * Adds to the delivery log and sends it when there is a signal.
+     * A log that cannot be saved is given up on: the alarms matter
+     * more, and the server then shows those reminders as not
+     * confirmed.
+     */
+    private fun report(context: Context, entries: List<DeliveryEntry>) {
+        if (entries.isEmpty()) {
+            return
+        }
+
+        try {
+            deliveries(context).add(entries)
+        } catch (e: IOException) {
+            return
+        }
+
+        DeliveryWorker.sendSoon(context)
+    }
+
+    /** Shown, or blocked when notifications are off for the app. */
+    private fun shownKind(context: Context): DeliveryKind =
+        if (notificationsEnabled(context)) {
+            DeliveryKind.Shown
+        } else {
+            DeliveryKind.Blocked
+        }
+
     /**
      * Forgets a completion the server has. Under the same lock as
      * Complete, so one is never taken off the queue before its
@@ -79,13 +117,22 @@ object Alarms {
     fun refresh(context: Context) = synchronized(lock) {
         val store = firings(context)
         val copy = Syncer.store(context).load()
+        val before = store.load()
+        val now = System.currentTimeMillis()
         val plan = Firings.plan(
             copy,
-            store.load(),
+            before,
             completes(context).itemIds(),
-            System.currentTimeMillis(),
+            now,
         )
         store.save(plan.book)
+        val known = before.firings.map { it.key }.toSet()
+        report(
+            context,
+            plan.book.firings
+                .filter { it.key !in known && it.state == FiringState.Pending }
+                .map { DeliveryEntry.of(it, DeliveryKind.Scheduled, now) },
+        )
         for (firing in plan.dropped) {
             alarmManager(context).cancel(fireIntent(context, firing))
             notifications(context).cancel(firing.code)
@@ -113,9 +160,20 @@ object Alarms {
             return
         }
 
-        val showing = firing.copy(state = FiringState.Showing)
+        val showing = firing.copy(
+            state = FiringState.Showing,
+            snoozedUntilMs = null,
+        )
         store.save(book.replace(showing))
         show(context, showing, Syncer.store(context).load())
+        val now = System.currentTimeMillis()
+        report(
+            context,
+            listOf(
+                DeliveryEntry.of(firing, DeliveryKind.Fired, now),
+                DeliveryEntry.of(firing, shownKind(context), now),
+            ),
+        )
     }
 
     /** A notification action, or a swipe. */
@@ -144,6 +202,10 @@ object Alarms {
 
                     // Every firing of the item, before it is sent.
                     store.save(Firings.completeItem(book, firing.itemId))
+                    report(
+                        context,
+                        listOf(DeliveryEntry.of(firing, DeliveryKind.Completed, now)),
+                    )
                     for (done in book.firings) {
                         if (done.itemId == firing.itemId) {
                             alarmManager(context).cancel(fireIntent(context, done))
@@ -156,6 +218,10 @@ object Alarms {
                 action == ACTION_SWIPED && expired -> {
                     // Gone at the end of its day; it does not return.
                     store.save(book.replace(firing.copy(state = FiringState.Done)))
+                    report(
+                        context,
+                        listOf(DeliveryEntry.of(firing, DeliveryKind.Swiped, now)),
+                    )
                 }
 
                 action == ACTION_SNOOZE_SHORT
@@ -167,12 +233,29 @@ object Alarms {
                         ACTION_SNOOZE_LONG -> SNOOZE_LONG_MS
                         else -> RENOTIFY_MS
                     }
+                    val swiped = action == ACTION_SWIPED
                     val again = firing.copy(
                         state = FiringState.Pending,
                         alarmAtMs = now + wait,
+                        snoozedUntilMs = if (swiped) null else now + wait,
                     )
                     store.save(book.replace(again))
                     set(context, again)
+                    report(
+                        context,
+                        listOf(
+                            if (swiped) {
+                                DeliveryEntry.of(firing, DeliveryKind.Swiped, now)
+                            } else {
+                                DeliveryEntry.of(
+                                    firing,
+                                    DeliveryKind.Snoozed,
+                                    now,
+                                    untilMs = now + wait,
+                                )
+                            },
+                        ),
+                    )
                 }
 
                 else -> return
@@ -198,10 +281,23 @@ object Alarms {
             return
         }
 
-        val showing = firing.copy(state = FiringState.Showing)
+        val showing = firing.copy(
+            state = FiringState.Showing,
+            snoozedUntilMs = null,
+        )
         val store = firings(context)
         store.save(store.load().replace(showing))
         show(context, showing, copy)
+        report(
+            context,
+            listOf(
+                DeliveryEntry.of(
+                    firing,
+                    shownKind(context),
+                    System.currentTimeMillis(),
+                ),
+            ),
+        )
     }
 
     private fun set(context: Context, firing: Firing) {

@@ -324,7 +324,7 @@ internal sealed class Api : IDisposable
             WHERE type = 'table'
               AND name NOT IN
                 ('Changes', 'ChangeEntries', 'IdempotencyRecords',
-                 'ApiTokens')
+                 'ApiTokens', 'Deliveries')
               AND name NOT LIKE '\_\_EF%' ESCAPE '\'
               AND name NOT LIKE 'sqlite\_%' ESCAPE '\'
             ORDER BY name

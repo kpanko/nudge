@@ -32,10 +32,13 @@ public sealed record ProjectLink(
 
 /// <summary>A reminder that has fired, on an item still open.
 /// </summary>
+/// <param name="Phone">What the delivery log says about this firing,
+/// or null if the phone has reported nothing on it.</param>
 public sealed record MissedReminder(
     Item Item,
     Reminder Reminder,
-    DateTimeOffset FiredAt);
+    DateTimeOffset FiredAt,
+    FiringOnPhone? Phone = null);
 
 /// <summary>The reminders that have come due on open items, as
 /// <see cref="UiQueries.MissedAsync"/> lists them, and when the next
@@ -43,6 +46,16 @@ public sealed record MissedReminder(
 public sealed record ReminderAlerts(
     IReadOnlyList<MissedReminder> Due,
     DateTimeOffset? Next);
+
+/// <summary>One firing of a reminder in the delivery log, with
+/// everything the phone reported on it, oldest first.</summary>
+/// <param name="Title">The item's title, or null if the server does
+/// not have the item.</param>
+public sealed record LoggedFiring(
+    Guid ItemId,
+    string? Title,
+    DateTimeOffset FireAt,
+    IReadOnlyList<Delivery> Entries);
 
 /// <summary>What the weekly review goes through.</summary>
 public sealed record Review(
@@ -238,16 +251,16 @@ public sealed class UiQueries(
     /// <summary>
     /// Reminders that have fired on items that are still open: each
     /// reminder's fire time for the item as it stands (so for the
-    /// current occurrence of a repeating item) is in the past.
-    /// Provisional: until the phone records acknowledgements (M5),
-    /// a reminder stays here until the item is completed,
-    /// rescheduled, or the reminder removed.
+    /// current occurrence of a repeating item) is in the past. One
+    /// stays here until the item is completed or rescheduled, or the
+    /// reminder removed, except while the phone has it snoozed.
+    /// Each comes with what the delivery log says about it.
     /// </summary>
     public async Task<IReadOnlyList<MissedReminder>> MissedAsync(
         CancellationToken cancellationToken = default)
     {
         var now = Now();
-        return (await OpenItemsAsync(cancellationToken))
+        var fired = (await OpenItemsAsync(cancellationToken))
             .SelectMany(
                 item => item.Reminders.Select(
                     reminder => (
@@ -256,6 +269,37 @@ public sealed class UiQueries(
                         at: FireTime(item, reminder))))
             .Where(r => r.at is { } at && at <= now)
             .Select(r => new MissedReminder(r.item, r.reminder, r.at!.Value))
+            .ToList();
+        return await NotSnoozedAsync(fired, now, cancellationToken);
+    }
+
+    /// <summary>
+    /// The reminders of <paramref name="fired"/> that the phone does
+    /// not have snoozed, earliest first, each with what the delivery
+    /// log says about it.
+    /// </summary>
+    private async Task<IReadOnlyList<MissedReminder>> NotSnoozedAsync(
+        IReadOnlyList<MissedReminder> fired,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (fired.Count == 0)
+        {
+            return [];
+        }
+
+        var log = await DeliveryLog.FiringsAsync(
+            db,
+            fired.Min(r => r.FiredAt),
+            cancellationToken);
+        return fired
+            .Select(
+                r => r with
+                {
+                    Phone = log.GetValueOrDefault(
+                        new FiringKey(r.Reminder.Id, r.FiredAt)),
+                })
+            .Where(r => r.Phone?.SnoozedPast(now) != true)
             .OrderBy(r => r.FiredAt)
             .ToList();
     }
@@ -278,16 +322,59 @@ public sealed class UiQueries(
                         at: FireTime(item, reminder))))
             .Where(r => r.at is not null)
             .ToList();
-        var due = fireTimes
-            .Where(r => r.at <= now)
-            .Select(r => new MissedReminder(r.item, r.reminder, r.at!.Value))
-            .OrderBy(r => r.FiredAt)
-            .ToList();
+        var due = await NotSnoozedAsync(
+            fireTimes
+                .Where(r => r.at <= now)
+                .Select(
+                    r => new MissedReminder(r.item, r.reminder, r.at!.Value))
+                .ToList(),
+            now,
+            cancellationToken);
         var next = fireTimes
             .Where(r => r.at > now)
             .Select(r => r.at)
             .Min();
         return new ReminderAlerts(due, next);
+    }
+
+    /// <summary>How many days back the delivery log page goes.
+    /// </summary>
+    public const int DeliveryDays = 7;
+
+    /// <summary>
+    /// The delivery log of the last <see cref="DeliveryDays"/> days,
+    /// by the firing's time: the latest first, up to now.
+    /// </summary>
+    public async Task<IReadOnlyList<LoggedFiring>> DeliveriesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var now = Now();
+        var since = now.AddDays(-DeliveryDays);
+        var entries = await db.Deliveries
+            .AsNoTracking()
+            .Where(delivery => delivery.FireAt >= since)
+            .ToListAsync(cancellationToken);
+        var itemIds = entries.Select(e => e.ItemId).Distinct().ToList();
+        var titles = await db.Items
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(item => itemIds.Contains(item.Id))
+            .Select(item => new { item.Id, item.Title })
+            .ToDictionaryAsync(
+                item => item.Id,
+                item => item.Title,
+                cancellationToken);
+        return entries
+            .Where(e => e.FireAt <= now)
+            .GroupBy(e => new FiringKey(e.ReminderId, e.FireAt))
+            .Select(
+                group => new LoggedFiring(
+                    group.First().ItemId,
+                    titles.GetValueOrDefault(group.First().ItemId),
+                    group.Key.FireAt,
+                    group.OrderBy(e => e.At).ToList()))
+            .OrderByDescending(firing => firing.FireAt)
+            .ToList();
     }
 
     /// <summary>
@@ -300,13 +387,20 @@ public sealed class UiQueries(
     {
         var open = await OpenItemsAsync(cancellationToken);
         var now = Now();
+        var fired = open
+            .SelectMany(
+                item => item.Reminders.Select(
+                    reminder => (
+                        item,
+                        reminder,
+                        at: FireTime(item, reminder))))
+            .Where(r => r.at is { } at && at <= now)
+            .Select(r => new MissedReminder(r.item, r.reminder, r.at!.Value))
+            .ToList();
         return new ViewCounts(
             open.Count(item => item.State == ItemState.Inbox),
             await AgendaCountAsync(cancellationToken),
-            open.Sum(
-                item => item.Reminders.Count(
-                    reminder => FireTime(item, reminder)
-                        is { } at && at <= now)));
+            (await NotSnoozedAsync(fired, now, cancellationToken)).Count);
     }
 
     /// <summary>

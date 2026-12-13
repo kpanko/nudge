@@ -23,6 +23,8 @@ data class MainState(
     val notifications: Boolean,
     /** A newer build to install, if one is published. */
     val update: LatestBuild? = null,
+    /** Where each reminder stands on this phone. */
+    val firings: FiringBook = FiringBook(),
 )
 
 class MainModel(app: Application) : AndroidViewModel(app) {
@@ -156,7 +158,11 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         exactAlarms = Alarms.canScheduleExact(getApplication()),
         notifications = Alarms.notificationsEnabled(getApplication()),
         update = update,
+        firings = shownFirings(),
     )
+
+    private fun shownFirings(): FiringBook =
+        Alarms.firings(getApplication()).load()
 
     /**
      * The copy to show. A file the phone cannot read shows nothing

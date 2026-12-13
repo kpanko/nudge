@@ -77,7 +77,7 @@ internal sealed class TestDatabase : IDisposable
 
     /// <summary>The tables that hold the owner's data: every table
     /// but the change log, the record of idempotent requests, the API
-    /// tokens, and the ones EF Core and SQLite keep for themselves.
+    /// tokens, the delivery log, and the ones EF Core and SQLite keep for themselves.
     /// </summary>
     public List<string> DataTables()
     {
@@ -87,7 +87,7 @@ internal sealed class TestDatabase : IDisposable
             WHERE type = 'table'
               AND name NOT IN
                 ('Changes', 'ChangeEntries', 'IdempotencyRecords',
-                 'ApiTokens')
+                 'ApiTokens', 'Deliveries')
               AND name NOT LIKE '\_\_EF%' ESCAPE '\'
               AND name NOT LIKE 'sqlite\_%' ESCAPE '\'
             ORDER BY name

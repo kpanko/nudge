@@ -318,6 +318,15 @@ public sealed class OpenApiTests : IDisposable
             var query = parameters
                 .Where(p => p["in"]!.GetValue<string>() == "query")
                 .ToDictionary(p => p["name"]!.GetValue<string>());
+            // Bookkeeping is no write and has no dry run (see
+            // WriteGuaranteeTests).
+            if (endpoint.Metadata.GetMetadata<BookkeepingEndpoint>()
+                is not null)
+            {
+                Assert.Empty(query.Keys);
+                continue;
+            }
+
             if (method != "GET")
             {
                 Assert.Equal(["dryRun"], query.Keys);

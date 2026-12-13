@@ -97,6 +97,10 @@ public sealed class NudgeDbContext(
     /// Not part of the change log.</summary>
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
 
+    /// <summary>The delivery log: what the phone did with each
+    /// reminder. Not part of the change log.</summary>
+    public DbSet<Delivery> Deliveries => Set<Delivery>();
+
     /// <summary>
     /// Who is making the changes saved through this context: for
     /// example "web", or the name of an API token. It is recorded
@@ -316,6 +320,7 @@ public sealed class NudgeDbContext(
             new IdempotencyRecordConfiguration());
         modelBuilder.ApplyConfiguration(new ApiTokenConfiguration());
         modelBuilder.ApplyConfiguration(new TodoistLinkConfiguration());
+        modelBuilder.ApplyConfiguration(new DeliveryConfiguration());
     }
 
     /// <summary>

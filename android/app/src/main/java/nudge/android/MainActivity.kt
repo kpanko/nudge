@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -165,7 +166,12 @@ private fun MainScreen(
                 onGoogle = onGoogle,
             )
         } else {
-            ListsView(state.copy, state.completing, Modifier.weight(1f))
+            ListsView(
+                state.copy,
+                state.completing,
+                state.firings,
+                Modifier.weight(1f),
+            )
         }
         StatusLine(state)
     }
@@ -175,10 +181,11 @@ private fun MainScreen(
 private fun ListsView(
     copy: LocalCopy?,
     hidden: Set<String>,
+    firings: FiringBook,
     modifier: Modifier,
 ) {
     var tab by remember { mutableIntStateOf(0) }
-    val names = listOf("Today", "Inbox", "Next")
+    val names = listOf("Today", "Inbox", "Next", "Missed")
     Column(modifier) {
         TabRow(selectedTabIndex = tab) {
             names.forEachIndexed { index, name ->
@@ -197,7 +204,13 @@ private fun ListsView(
             return@Column
         }
 
-        val today by rememberToday(zoneOf(copy.timeZone))
+        val zone = zoneOf(copy.timeZone)
+        val today by rememberToday(zone)
+        if (tab == 3) {
+            MissedView(copy, firings, hidden, today, zone)
+            return@Column
+        }
+
         val items = when (tab) {
             0 -> Lists.today(copy, today, hidden)
             1 -> Lists.inbox(copy, hidden)
@@ -216,11 +229,52 @@ private fun ListsView(
     }
 }
 
+/** Reminders that came due with no answer, as the web app's
+ * Missed page lists them. */
 @Composable
-private fun ItemRow(item: ItemView, project: String?, today: LocalDate) {
+private fun MissedView(
+    copy: LocalCopy,
+    firings: FiringBook,
+    hidden: Set<String>,
+    today: LocalDate,
+    zone: ZoneId,
+) {
+    val missed = missedReminders(
+        copy,
+        firings,
+        hidden,
+        System.currentTimeMillis(),
+    )
+    if (missed.isEmpty()) {
+        Text("No missed reminders.", Modifier.padding(16.dp))
+        return
+    }
+
+    val projects = copy.projects.associate { it.id to it.name }
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(missed, key = { "${it.item.id}@${it.fireAtMs}" }) { row ->
+            ItemRow(
+                row.item,
+                projects[row.item.projectId],
+                today,
+                "reminded " + Words.instant(Instant.ofEpochMilli(row.fireAtMs), zone),
+            )
+            HorizontalDivider()
+        }
+    }
+}
+
+@Composable
+private fun ItemRow(
+    item: ItemView,
+    project: String?,
+    today: LocalDate,
+    first: String? = null,
+) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text(item.title, style = MaterialTheme.typography.bodyLarge)
         val facts = listOfNotNull(
+            first,
             item.due?.let { Words.due(it, today) },
             project,
             if (item.repeat != null) "repeats" else null,

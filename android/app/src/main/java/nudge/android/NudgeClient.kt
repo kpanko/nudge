@@ -5,6 +5,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import okhttp3.HttpUrl
@@ -108,6 +109,62 @@ class NudgeClient(
                         )
 
                         in 400..499 -> CompleteOutcome.Refused
+                        else -> throw SyncFailure(
+                            "The server answered ${response.code}.",
+                        )
+                    }
+                }
+            } catch (e: IOException) {
+                throw SyncFailure(
+                    "No connection to the server (${e.message}).",
+                )
+            }
+        }
+
+    /**
+     * POST /api/deliveries: entries of the delivery log. One the
+     * server refuses for good is taken as sent, so the queue moves
+     * on; one that may pass later throws [SyncFailure].
+     */
+    suspend fun deliveries(entries: List<DeliveryEntry>): Unit =
+        withContext(Dispatchers.IO) {
+            val url = base().newBuilder()
+                .addPathSegments("api/deliveries")
+                .build()
+            val body = buildJsonObject {
+                put(
+                    "deliveries",
+                    JsonArray(
+                        entries.map { entry ->
+                            buildJsonObject {
+                                put("id", JsonPrimitive(entry.id))
+                                put("itemId", JsonPrimitive(entry.itemId))
+                                put("reminderId", JsonPrimitive(entry.reminderId))
+                                put("fireAt", JsonPrimitive(entry.fireAt))
+                                put("kind", JsonPrimitive(entry.kind))
+                                put("at", JsonPrimitive(entry.at))
+                                if (entry.until != null) {
+                                    put("until", JsonPrimitive(entry.until))
+                                }
+                            }
+                        },
+                    ),
+                )
+            }.toString()
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer ${checkedToken()}")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
+            try {
+                http.newCall(request).execute().use { response ->
+                    when (response.code) {
+                        in 200..299 -> Unit
+                        401, 408, 429 -> throw SyncFailure(
+                            "The server answered ${response.code}.",
+                        )
+
+                        in 400..499 -> Unit
                         else -> throw SyncFailure(
                             "The server answered ${response.code}.",
                         )
