@@ -23,11 +23,22 @@ when the app opens, from the Sync button, and every 15 minutes in
 the background while there is a network (WorkManager). Changing the
 server or the token starts the copy over.
 
-## Getting the APK
+## Installing and updating
 
-Every run of the Android workflow keeps the APK as the `nudge-apk`
-artifact (a zip holding `app-release.apk`). Open the run on the
-phone, download the artifact, unzip it and install the APK.
+Each signed build from main replaces `nudge.apk` and `latest.json`
+on the `android-latest` release, so the newest build is always at
+
+https://github.com/kpanko/nudge/releases/download/android-latest/nudge.apk
+
+Open that on the phone to install. The first time, Android asks to
+allow installs from the browser. After that the app checks
+`latest.json` when it opens; when a newer build is out it shows
+"Version ... is ready" with an Update button, which downloads the
+APK; tap the download to install it over the old one.
+
+Every run of the Android workflow, pull requests included, also
+keeps its APK as the `nudge-apk` artifact (a zip holding
+`app-release.apk`).
 
 Until the repository has a signing key (below), each CI build is
 signed with that runner's own debug key, so a new build will not

@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
     defaults:
       run:
         working-directory: android
@@ -44,12 +46,14 @@ jobs:
       # secrets (see android/README.md); otherwise the build is
       # signed with this runner's debug key.
       - name: Signing key
+        id: key
         env:
           KEYSTORE_B64: ${{ secrets.NUDGE_ANDROID_KEYSTORE_B64 }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nudge.jks"
             echo "NUDGE_KEYSTORE=$RUNNER_TEMP/nudge.jks" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "No signing key in secrets; using the debug key."
           fi
@@ -74,3 +78,41 @@ jobs:
           name: android-test-reports
           path: android/app/build/reports/tests
           if-no-files-found: ignore
+
+  # Each signed build from main replaces the files of the
+  # android-latest release, so the phone always finds the newest at
+  # the same address (android/README.md, "Installing and updating").
+  publish:
+    needs: apk
+    if: >-
+      github.event_name == 'push'
+      && github.ref == 'refs/heads/main'
+      && needs.apk.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: android-latest
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: nudge-apk
+      - name: Replace the android-latest files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.run_number }}
+          SHA: ${{ github.sha }}
+        run: |
+          mv app-release.apk nudge.apk
+          printf '{"versionCode":%s,"versionName":"0.1.%s","sha":"%s"}\n' \
+            "$RUN" "$RUN" "$SHA" > latest.json
+          if ! gh release view android-latest > /dev/null 2>&1; then
+            gh release create android-latest \
+              --target "$SHA" \
+              --prerelease \
+              --title "Android app (latest build)" \
+              --notes "The newest signed build of the Android app from main. Open nudge.apk on the phone to install or update."
+          fi
+          gh release upload android-latest nudge.apk latest.json --clobber
