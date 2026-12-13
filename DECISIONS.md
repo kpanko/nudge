@@ -3578,3 +3578,34 @@ can be revoked on its own.
 **Consequences:** Until the signing-key secrets are added, CI builds
 are signed with each runner's debug key and do not install over
 each other.
+
+## 2026-12-13 The Android app signs in with Google through the server
+
+**Context:** Pasting an API token into the phone was a poor first
+step (owner, 2026-12-13); he asked to sign in with his Google
+account. The web UI already signs the owner in with Google and only
+allows the configured account.
+
+**Decision:** The app opens `/phone/signin?challenge=...` in the
+browser, where the challenge is the S256 of a random verifier kept
+on the phone (PKCE, RFC 7636). The page needs the owner's web
+sign-in, names the account, and its button is an Android intent
+address that gives a one-time code to package `nudge.android`
+only. The app posts the code and the verifier to `/phone/token`
+(anonymous, outside `/api`), which checks them and makes an API
+token named `phone-<date>-<time>-<random>`. Codes are random 32
+bytes, kept in memory for five minutes and used up by any attempt.
+Pasting a token stays available.
+
+**Alternatives considered:** Google's own sign-in on Android
+(Credential Manager) with the server checking Google's id token: a
+nicer account sheet, but it needs an Android OAuth client in the
+Google Cloud project, tied to the signing key, which the owner
+would have to make by hand. A custom-scheme or App Link redirect
+without a confirming page: another app could claim the scheme, and
+an App Link from a redirect may stay in the browser.
+
+**Consequences:** Every sign-in makes a new token; old ones stay
+until revoked. A restart of the server drops codes waiting to be
+used, which only means signing in again.
+

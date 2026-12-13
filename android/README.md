@@ -46,15 +46,23 @@ install over the last one: uninstall first, then sign in again.
 
 ## Signing in
 
-Make a token for the phone on the server; it is printed once:
+In the app, open Settings, keep the server
+(`https://nudge-gtd.fly.dev`) and tap **Sign in with Google**. The
+browser opens the server's own Google sign-in (the web app's,
+allowing only the owner's account), then a page that names the
+account with a **Sign in this phone** button. The button hands a
+one-time code to this app by package name; the app trades it, with
+a verifier it never sent anywhere else, for an API token of its own
+named `phone-<date>-<time>-<random>` (see `PhoneSignIn` on both
+sides). A lost phone is handled with `token list` and
+`token revoke <name>` on the server.
+
+An API token made by hand still works: **Use an API token instead**
+in Settings.
 
 ```bash
 flyctl ssh console --app nudge-gtd -C "dotnet /app/Nudge.Web.dll token create phone"
 ```
-
-In the app, open Settings, keep the server
-(`https://nudge-gtd.fly.dev`) and paste the token. A lost phone is
-handled with `token revoke phone`.
 
 ## A signing key of its own
 
