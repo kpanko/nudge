@@ -204,7 +204,7 @@ and sent with an idempotency key when the signal returns.
 - [x] Recurrence test cases as a data file, run by the C# engine
 - [x] Kotlin and Compose app with a local copy (a JSON file),
       signed in with a Nudge API token (PR #73), then with Google
-      through the server (PR #78; unverified on the phone)
+      through the server (PR #78; works on the phone)
 - [x] Read-only lists from the synced copy, background sync (PR #73)
 - [x] Local alarm scheduling, boot receiver, notification actions
       (Complete, Snooze), swipe re-notify (PR #75; unverified on the

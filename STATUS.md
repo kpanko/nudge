@@ -30,9 +30,12 @@ owner's acceptance after daily use; M5 Android app started
   2026-12-13): the app signs in with Google through the server
   (`/phone/signin`, PKCE code exchange at `/phone/token`, which
   makes a `phone-...` API token); the API token field stays as a
-  fallback (DECISIONS.md, 2026-12-13). Owner still to do: update
-  the app and sign in with Google. Google sign-in and alarm firing
-  are unverified until they run on the owner's phone. Play Protect
+  fallback (DECISIONS.md, 2026-12-13). The owner updated the app
+  and signed in with Google on his phone (2026-12-13). Alarm firing
+  is still unverified until a reminder fires on his phone. Plan for
+  the rest of M5 drafted 2026-12-13 for the owner's go-ahead: delivery
+  log and Missed reminders, health page, Kotlin recurrence engine,
+  offline edits (schedule, quick add, editor), FCM push, soak. Play Protect
   called the 0.1.30 update harmful (new key, not from Play); the
   owner installed it anyway. Likely a false alarm; options are
   "send for scan" on the warning or Google's Play Protect appeal.
