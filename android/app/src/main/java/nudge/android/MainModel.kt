@@ -100,11 +100,15 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The page sent back a code: trade it for a token, keep both
-     * and sync. A code with no sign-in under way is ignored. */
-    fun finishGoogleSignIn(code: String) {
+     * and sync. A code for another sign-in than the one under way
+     * (an earlier tab, or none) is ignored. */
+    fun finishGoogleSignIn(code: String, challenge: String) {
         val verifier = settings.signInVerifier
         val server = settings.signInServer
-        if (verifier.isEmpty() || server.isEmpty()) {
+        if (verifier.isEmpty()
+            || server.isEmpty()
+            || PhoneSignIn.challengeOf(verifier) != challenge
+        ) {
             return
         }
 
@@ -118,6 +122,10 @@ class MainModel(app: Application) : AndroidViewModel(app) {
                 Syncer.run(getApplication())
             } catch (e: SyncFailure) {
                 settings.lastError = e.message ?: "The sign-in did not work."
+            } catch (e: IOException) {
+                // Signed in, and kept; the next sync tries again.
+                settings.lastError =
+                    "The phone could not save its reminders (${e.message})."
             } finally {
                 _state.value = read(syncing = false)
             }

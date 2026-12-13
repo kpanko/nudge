@@ -38,13 +38,14 @@ public sealed class PhoneSignInTests : IDisposable
     /// button hands to the app.</summary>
     private async Task<string> CodeAsync(string verifier = Verifier)
     {
-        var page = await _host.GetAsync(
-            StartPath(PhoneSignIn.ChallengeOf(verifier)));
+        var challenge = PhoneSignIn.ChallengeOf(verifier);
+        var page = await _host.GetAsync(StartPath(challenge));
         var html = await page.Content.ReadAsStringAsync();
         Assert.True(page.StatusCode == HttpStatusCode.OK, html);
         var match = Regex.Match(
             html,
             "href=\"intent://signed-in\\?code=([A-Za-z0-9_-]+)"
+                + "&amp;challenge=" + challenge
                 + "#Intent;scheme=nudge;package=nudge\\.android;end\"");
         Assert.True(match.Success, html);
         return match.Groups[1].Value;

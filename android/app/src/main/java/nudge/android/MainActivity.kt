@@ -105,7 +105,9 @@ class MainActivity : ComponentActivity() {
     private fun signedIn(intent: Intent?) {
         val uri = intent?.data ?: return
         if (uri.scheme == PhoneSignIn.SCHEME && uri.host == PhoneSignIn.HOST) {
-            uri.getQueryParameter("code")?.let(model::finishGoogleSignIn)
+            val code = uri.getQueryParameter("code") ?: return
+            val challenge = uri.getQueryParameter("challenge") ?: return
+            model.finishGoogleSignIn(code, challenge)
         }
     }
 

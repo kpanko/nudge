@@ -90,10 +90,12 @@ public static partial class PhoneSignIn
     }
 
     /// <summary>The address that hands the code to the app, and to
-    /// no other: an Android intent naming the package.</summary>
-    public static string AppAddress(string code)
+    /// no other: an Android intent naming the package. The challenge
+    /// goes with it, so the app can tell which of its sign-ins the
+    /// code is for.</summary>
+    public static string AppAddress(string code, string challenge)
     {
-        return $"intent://{AppHost}?code={code}"
+        return $"intent://{AppHost}?code={code}&challenge={challenge}"
             + $"#Intent;scheme={AppScheme};package={AppPackage};end";
     }
 
@@ -116,7 +118,7 @@ public static partial class PhoneSignIn
         var email = http.User.FindFirstValue(OwnerAuthentication.EmailClaim);
         return Page(
             $"Sign in the Nudge app on this phone as {email}?",
-            AppAddress(code),
+            AppAddress(code, challenge!),
             StatusCodes.Status200OK);
     }
 
