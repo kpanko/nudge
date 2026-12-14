@@ -52,6 +52,9 @@ data class Firing(
     /** Whether its notification was reported shown; reset when it
      * comes back after a snooze or a swipe. */
     val shown: Boolean = false,
+    /** Moved to another day from the notification: answered, so not
+     * missed, though not completed. */
+    val rescheduled: Boolean = false,
 )
 
 @Serializable
@@ -157,6 +160,18 @@ object Firings {
         )
 }
 
+/** Every firing of the item done, as moved to another day. */
+fun rescheduleItem(book: FiringBook, itemId: String): FiringBook =
+    book.copy(
+        firings = book.firings.map {
+            if (it.itemId == itemId) {
+                it.copy(state = FiringState.Done, rescheduled = true)
+            } else {
+                it
+            }
+        },
+    )
+
 /** A reminder that came due and has no answer yet. */
 data class MissedReminder(
     val item: ItemView,
@@ -180,7 +195,7 @@ fun missedReminders(
 ): List<MissedReminder> {
     val items = copy.items.associateBy { it.id }
     return book.firings
-        .filter { it.fireAtMs <= nowMs && !it.completed }
+        .filter { it.fireAtMs <= nowMs && !it.completed && !it.rescheduled }
         .filter { (it.snoozedUntilMs ?: 0) <= nowMs }
         .filter { it.itemId !in hidden }
         .mapNotNull { firing ->

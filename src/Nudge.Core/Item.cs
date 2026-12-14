@@ -297,6 +297,50 @@ public sealed class Item
     }
 
     /// <summary>
+    /// Skips the current occurrence of a repeating item: it moves on
+    /// to the next occurrence exactly as <see cref="Complete"/> would,
+    /// but nothing is recorded as done. The rule and the reminders
+    /// stay as they are.
+    /// </summary>
+    /// <param name="at">When it was skipped.</param>
+    /// <param name="zone">The owner's time zone, which decides what
+    /// day that was.</param>
+    /// <exception cref="InvalidOperationException">The item is
+    /// finished, does not repeat, or its series has no later
+    /// occurrence.</exception>
+    public void Skip(
+        DateTimeOffset at,
+        TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        if (IsCompleted)
+        {
+            throw new InvalidOperationException(
+                "The item is already completed.");
+        }
+
+        if (Recurrence is null || OccurrenceDate is not { } occurrence)
+        {
+            throw new InvalidOperationException(
+                "The item does not repeat, so it has no next"
+                + " occurrence to skip to.");
+        }
+
+        var today = DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTime(at, zone).DateTime);
+        var next = Recurrence.NextAfterCompletion(occurrence, today);
+        if (next is not { } nextDay)
+        {
+            throw new InvalidOperationException(
+                "The series has no later occurrence.");
+        }
+
+        DeferUntil = NextDeferDate(occurrence, nextDay);
+        OccurrenceDate = nextDay;
+        DueDate = nextDay;
+    }
+
+    /// <summary>
     /// Whether completing the item at <paramref name="at"/> would
     /// leave it exactly as it is: it repeats, the next occurrence
     /// comes out as the current one (an after-completion item done

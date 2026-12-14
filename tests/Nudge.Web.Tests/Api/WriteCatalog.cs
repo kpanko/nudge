@@ -85,6 +85,13 @@ internal static class WriteCatalog
                 $"/api/items/{await WeeklyAsync(api)}/complete",
                 """{"occurrence":"2026-11-20"}""")),
         new(
+            "POST",
+            "/api/items/{id:guid}/skip",
+            async api => new Request(
+                "POST",
+                $"/api/items/{await WeeklyAsync(api)}/skip",
+                """{"occurrence":"2026-11-20"}""")),
+        new(
             "DELETE",
             "/api/items/{id:guid}",
             async api => new Request(

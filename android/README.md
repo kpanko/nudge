@@ -36,6 +36,24 @@ whether the phone showed it, and `/deliveries` lists the last 7
 days. The Missed tab lists reminders that came due with no answer,
 leaving out snoozed ones until they come back.
 
+## Answering a reminder
+
+A reminder's notification has three buttons (DECISIONS.md,
+2026-12-14 "Reschedule and custom snooze on the reminder"):
+
+- **Complete**, as before.
+- **Snooze** opens a sheet: 10 minutes, 1 hour, or until a time
+  picked on the clock. Only that alarm moves; the item and its other
+  reminders stay as they are.
+- **Reschedule** opens a sheet: the next time it repeats (repeating
+  items only, `POST /api/items/{id}/skip`), tomorrow, a week later,
+  next Monday, or a date picked on the calendar
+  (`PUT /api/items/{id}/due`, at the item's due time). Either way the
+  repeat rule is kept. The change waits in `reschedules.json` and is
+  sent with an idempotency key, like a Complete, as soon as there is
+  a network; the item's alarms stay off until the sync brings its new
+  times, so with no signal the lists keep the old date until then.
+
 ## Pushes
 
 When the server has Firebase set up, it pushes to the phone

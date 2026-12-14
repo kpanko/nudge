@@ -127,6 +127,18 @@ public sealed class DeliveryTests : IDisposable
     }
 
     [Fact]
+    public async Task Post_TakesARescheduleFromTheNotification()
+    {
+        var (item, reminder) = await ItemAsync();
+
+        var reply = await PostAsync(
+            Entry(item, reminder, "rescheduled", FireAt));
+
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
+        Assert.Contains("Rescheduled", _api.Rows("Deliveries")[0]);
+    }
+
+    [Fact]
     public async Task Post_RefusesASnoozeWithoutUntil()
     {
         var (item, reminder) = await ItemAsync();

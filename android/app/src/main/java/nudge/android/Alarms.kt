@@ -33,6 +33,9 @@ object Alarms {
     const val ACTION_SNOOZE_LONG = "nudge.android.SNOOZE_LONG"
     const val ACTION_SWIPED = "nudge.android.SWIPED"
     const val EXTRA_KEY = "firing_key"
+    const val EXTRA_SHEET = "sheet"
+    const val SHEET_SNOOZE = "snooze"
+    const val SHEET_RESCHEDULE = "reschedule"
 
     const val SNOOZE_SHORT_MS = 10L * 60 * 1000
     const val SNOOZE_LONG_MS = 60L * 60 * 1000
@@ -57,6 +60,16 @@ object Alarms {
         server: String = Settings(context).serverUrl,
     ) = CompleteQueue(
         File(context.filesDir, "completes.json"),
+        server,
+    )
+
+    /** The reschedules waiting for [server], by default the one now
+     * set up. */
+    fun reschedules(
+        context: Context,
+        server: String = Settings(context).serverUrl,
+    ) = RescheduleQueue(
+        File(context.filesDir, "reschedules.json"),
         server,
     )
 
@@ -253,35 +266,19 @@ object Alarms {
                 action == ACTION_SNOOZE_SHORT
                     || action == ACTION_SNOOZE_LONG
                     || action == ACTION_SWIPED -> {
-                    notifications(context).cancel(firing.code)
                     val wait = when (action) {
                         ACTION_SNOOZE_SHORT -> SNOOZE_SHORT_MS
                         ACTION_SNOOZE_LONG -> SNOOZE_LONG_MS
                         else -> RENOTIFY_MS
                     }
-                    val swiped = action == ACTION_SWIPED
-                    val again = firing.copy(
-                        state = FiringState.Pending,
-                        alarmAtMs = now + wait,
-                        snoozedUntilMs = if (swiped) null else now + wait,
-                        shown = false,
-                    )
-                    store.save(book.replace(again))
-                    set(context, again)
-                    report(
+                    putBack(
                         context,
-                        listOf(
-                            if (swiped) {
-                                DeliveryEntry.of(firing, DeliveryKind.Swiped, now)
-                            } else {
-                                DeliveryEntry.of(
-                                    firing,
-                                    DeliveryKind.Snoozed,
-                                    now,
-                                    untilMs = now + wait,
-                                )
-                            },
-                        ),
+                        store,
+                        book,
+                        firing,
+                        now + wait,
+                        swiped = action == ACTION_SWIPED,
+                        now,
                     )
                 }
 
@@ -293,6 +290,131 @@ object Alarms {
             CompleteWorker.sendSoon(context)
             refresh(context)
         }
+    }
+
+    /** Takes a showing notification down until [untilMs]. */
+    private fun putBack(
+        context: Context,
+        store: FiringStore,
+        book: FiringBook,
+        firing: Firing,
+        untilMs: Long,
+        swiped: Boolean,
+        now: Long,
+    ) {
+        notifications(context).cancel(firing.code)
+        val again = firing.copy(
+            state = FiringState.Pending,
+            alarmAtMs = untilMs,
+            snoozedUntilMs = if (swiped) null else untilMs,
+            shown = false,
+        )
+        store.save(book.replace(again))
+        set(context, again)
+        report(
+            context,
+            listOf(
+                if (swiped) {
+                    DeliveryEntry.of(firing, DeliveryKind.Swiped, now)
+                } else {
+                    DeliveryEntry.of(
+                        firing,
+                        DeliveryKind.Snoozed,
+                        now,
+                        untilMs = untilMs,
+                    )
+                },
+            ),
+        )
+    }
+
+    /** The firing behind a notification, and its item, for the
+     * Snooze and Reschedule sheets; null if it is not showing. */
+    fun showing(context: Context, key: String): Pair<Firing, ItemView?>? =
+        synchronized(lock) {
+            val firing = firings(context).load().firings
+                .find { it.key == key && it.state == FiringState.Showing }
+                ?: return null
+            val item = Syncer.store(context).load()?.items
+                ?.find { it.id == firing.itemId }
+            firing to item
+        }
+
+    /**
+     * Snoozes a showing notification until [untilMs], from the
+     * Snooze sheet. Only this alarm moves; the item and its other
+     * reminders stay as they are. False if it is no longer showing
+     * or the time has passed.
+     */
+    fun snooze(context: Context, key: String, untilMs: Long): Boolean =
+        synchronized(lock) {
+            val store = firings(context)
+            val book = store.load()
+            val firing = book.firings.find { it.key == key }
+                ?: return false
+            val now = System.currentTimeMillis()
+            if (firing.state != FiringState.Showing || untilMs <= now) {
+                return false
+            }
+
+            putBack(context, store, book, firing, untilMs, swiped = false, now)
+            true
+        }
+
+    /**
+     * Moves the item behind a showing notification, from the
+     * Reschedule sheet, to a day at its due time or on to its next
+     * occurrence: queued for the server (which keeps a repeating
+     * item's rule, so only this occurrence moves), and every firing
+     * of the item put down until the next sync brings its new times.
+     * False if it is no longer showing, or the item cannot skip.
+     */
+    fun reschedule(context: Context, key: String, to: RescheduleTo): Boolean {
+        synchronized(lock) {
+            val store = firings(context)
+            val book = store.load()
+            val firing = book.firings.find { it.key == key }
+                ?: return false
+            if (firing.state != FiringState.Showing) {
+                return false
+            }
+
+            val item = Syncer.store(context).load()?.items
+                ?.find { it.id == firing.itemId }
+            val pending = when (to) {
+                is RescheduleTo.Day -> PendingReschedule(
+                    firing.itemId,
+                    date = to.date.toString(),
+                    time = item?.due?.time,
+                )
+
+                RescheduleTo.NextOccurrence -> PendingReschedule(
+                    firing.itemId,
+                    skip = item?.repeat?.occurrence ?: return false,
+                )
+            }
+            try {
+                reschedules(context).add(pending)
+            } catch (e: IOException) {
+                return false
+            }
+
+            val now = System.currentTimeMillis()
+            store.save(rescheduleItem(book, firing.itemId))
+            report(
+                context,
+                listOf(DeliveryEntry.of(firing, DeliveryKind.Rescheduled, now)),
+            )
+            for (done in book.firings) {
+                if (done.itemId == firing.itemId) {
+                    alarmManager(context).cancel(fireIntent(context, done))
+                    notifications(context).cancel(done.code)
+                }
+            }
+        }
+
+        CompleteWorker.sendSoon(context)
+        return true
     }
 
     fun canScheduleExact(context: Context): Boolean =
@@ -387,8 +509,8 @@ object Alarms {
             .setContentIntent(openApp(context, firing.code))
             .setDeleteIntent(actionIntent(context, ACTION_SWIPED, firing))
             .addAction(button("Complete", actionIntent(context, ACTION_COMPLETE, firing)))
-            .addAction(button("10 min", actionIntent(context, ACTION_SNOOZE_SHORT, firing)))
-            .addAction(button("1 hour", actionIntent(context, ACTION_SNOOZE_LONG, firing)))
+            .addAction(button("Snooze", sheetIntent(context, SHEET_SNOOZE, firing)))
+            .addAction(button("Reschedule", sheetIntent(context, SHEET_RESCHEDULE, firing)))
             .build()
         notifications.notify(firing.code, notification)
     }
@@ -433,6 +555,24 @@ object Alarms {
         return PendingIntent.getBroadcast(
             context,
             firing.code * 8 + slot,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    /** Opens the Snooze or Reschedule sheet for the firing. */
+    private fun sheetIntent(
+        context: Context,
+        sheet: String,
+        firing: Firing,
+    ): PendingIntent {
+        val intent = Intent(context, ReminderActivity::class.java)
+            .putExtra(EXTRA_KEY, firing.key)
+            .putExtra(EXTRA_SHEET, sheet)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        return PendingIntent.getActivity(
+            context,
+            firing.code * 8 + if (sheet == SHEET_SNOOZE) 5 else 6,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

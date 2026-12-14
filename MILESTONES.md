@@ -217,6 +217,9 @@ and sent with an idempotency key when the signal returns.
 - [x] Delivery log and the server's Missed reminders from it (PR #79)
 - [x] Push for re-sync and backup delivery (Firebase Cloud Messaging)
       (PR #82; arriving on the phone unverified)
+- [x] Reschedule (next occurrence, a day, a picked date) and snooze
+      to a picked time from the notification (owner's ask,
+      2026-12-14)
 - [ ] Health page
 - [ ] Local database on the phone (Room) in place of the JSON files
 - [ ] Server sends each repeating item's next date in the sync, in

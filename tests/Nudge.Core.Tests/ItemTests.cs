@@ -388,6 +388,70 @@ public class ItemTests
     }
 
     [Fact]
+    public void Skip_MovesOnOneOccurrence_WithoutRecordingACompletion()
+    {
+        var item = Repeating(
+            "FREQ=WEEKLY;BYDAY=TU",
+            RecurrenceMode.FixedSchedule,
+            Day(2026, 11, 10));
+        var recurrence = item.Recurrence;
+
+        item.Skip(November(10, 7), NewYork);
+
+        Assert.Equal(Day(2026, 11, 17), item.DueDate);
+        Assert.Equal(Day(2026, 11, 17), item.OccurrenceDate);
+        Assert.Same(recurrence, item.Recurrence);
+        Assert.False(item.IsCompleted);
+    }
+
+    [Fact]
+    public void Skip_WhenLate_GoesToTheNextOccurrenceAfterToday()
+    {
+        var item = Repeating(
+            "FREQ=WEEKLY;BYDAY=TU",
+            RecurrenceMode.FixedSchedule,
+            Day(2026, 11, 3));
+
+        item.Skip(November(12, 7), NewYork);
+
+        Assert.Equal(Day(2026, 11, 17), item.DueDate);
+    }
+
+    [Fact]
+    public void Skip_KeepsTheTimeAndMovesTheDeferDate()
+    {
+        var item = Repeating(
+            "FREQ=WEEKLY;BYDAY=FR",
+            RecurrenceMode.FixedSchedule,
+            Day(2026, 11, 13));
+        item.SetDue(Day(2026, 11, 13), new TimeOnly(7, 0));
+        item.DeferUntil = Day(2026, 11, 11);
+
+        item.Skip(November(13, 8), NewYork);
+
+        Assert.Equal(Day(2026, 11, 20), item.DueDate);
+        Assert.Equal(new TimeOnly(7, 0), item.DueTime);
+        Assert.Equal(Day(2026, 11, 18), item.DeferUntil);
+    }
+
+    [Fact]
+    public void Skip_IsRefused_ForAnItemThatDoesNotRepeat_OrHasNoMore()
+    {
+        var oneOff = new Item("Buy a ladder");
+        var last = Repeating(
+            "FREQ=DAILY;UNTIL=20261112",
+            RecurrenceMode.FixedSchedule,
+            Day(2026, 11, 12));
+
+        Assert.Throws<InvalidOperationException>(
+            () => oneOff.Skip(November(12, 8), NewYork));
+        Assert.Throws<InvalidOperationException>(
+            () => last.Skip(November(12, 8), NewYork));
+        Assert.Equal(Day(2026, 11, 12), last.DueDate);
+        Assert.False(last.IsCompleted);
+    }
+
+    [Fact]
     public void StopRepeating_KeepsTheDueDate()
     {
         var item = Repeating(

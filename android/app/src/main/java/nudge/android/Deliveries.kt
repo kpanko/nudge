@@ -17,6 +17,7 @@ enum class DeliveryKind(val wire: String) {
     Completed("completed"),
     Snoozed("snoozed"),
     Swiped("swiped"),
+    Rescheduled("rescheduled"),
 }
 
 /**

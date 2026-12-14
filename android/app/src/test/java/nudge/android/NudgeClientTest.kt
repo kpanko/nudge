@@ -131,6 +131,60 @@ class NudgeClientTest {
     }
 
     @Test
+    fun reschedule_ToADay_PutsTheDateAndTime() = runTest {
+        server.enqueue(MockResponse().setBody("{}"))
+
+        val outcome = client().reschedule(
+            PendingReschedule(
+                "item-1",
+                date = "2026-12-21",
+                time = "07:00:00",
+                key = "key-1",
+            ),
+        )
+
+        val request = server.takeRequest()
+        assertEquals(CompleteOutcome.Done, outcome)
+        assertEquals("PUT", request.method)
+        assertEquals("/api/items/item-1/due", request.path)
+        assertEquals("key-1", request.getHeader("Idempotency-Key"))
+        assertEquals(
+            """{"date":"2026-12-21","time":"07:00:00"}""",
+            request.body.readUtf8(),
+        )
+    }
+
+    @Test
+    fun reschedule_ToTheNextOccurrence_PostsASkip() = runTest {
+        server.enqueue(MockResponse().setBody("{}"))
+
+        client().reschedule(
+            PendingReschedule("item-1", skip = "2026-12-15", key = "key-2"),
+        )
+
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/api/items/item-1/skip", request.path)
+        assertEquals("key-2", request.getHeader("Idempotency-Key"))
+        assertEquals("""{"occurrence":"2026-12-15"}""", request.body.readUtf8())
+    }
+
+    @Test
+    fun reschedule_RefusedForGood_IsRefused_AndAServerErrorWaits() = runTest {
+        server.enqueue(MockResponse().setResponseCode(409))
+        server.enqueue(MockResponse().setResponseCode(503))
+        val pending = PendingReschedule("item-1", skip = "2026-12-15")
+
+        assertEquals(CompleteOutcome.Refused, client().reschedule(pending))
+        try {
+            client().reschedule(pending)
+            fail("no failure")
+        } catch (e: SyncFailure) {
+            assertTrue(e.message!!.contains("503"))
+        }
+    }
+
+    @Test
     fun sync_PlainHttpToAnotherHost_IsRefusedBeforeSending() = runTest {
         val client = NudgeClient("http://nudge.example.com", "invented-token")
 

@@ -3791,3 +3791,35 @@ from the week too (as before): the owner loses them when planning.
 **Consequences:** No schema, API or sync change, so the phone app and
 planning-agent are unaffected. Only the row loses its button: the
 item's own page still offers everything, for a task done early.
+
+## 2026-12-14 Reschedule and custom snooze on the reminder
+
+**Context:** The notification offered Complete, 10 minutes and 1
+hour. The owner wants what Todoist's reminder offers: Reschedule
+right there, mostly to put a repeating chore (trash day) off until
+it comes round again, and a snooze to a picked time (a pill at 7 am,
+taken at 5 pm when home) that does not move the series.
+
+**Decision:** Three buttons: Complete, Snooze and Reschedule. Snooze
+opens a sheet (10 minutes, 1 hour, until a picked time) and moves
+only that alarm on the phone, as the old buttons did. Reschedule
+opens a sheet: "Next time it repeats" for a repeating item, then
+tomorrow, a week later, next Monday, or a picked date. A day goes
+through `PUT /api/items/{id}/due`, which moves one occurrence and
+keeps the rule. The next occurrence goes through a new
+`POST /api/items/{id}/skip`, which moves the item on by one
+occurrence exactly as completing would, without recording a
+completion; like Complete, it names the occurrence, so a repeat of
+the request is refused rather than skipping two. Both are queued on
+the phone with an idempotency key. The delivery log gets a
+"rescheduled" answer.
+
+**Alternatives considered:** Working out the next occurrence on the
+phone: there is no recurrence engine in Kotlin (2026-12-14 plan), and
+the server is the one that moves the series. Completing the
+occurrence for "next time": it would count as done in the history.
+
+**Consequences:** "Next time it repeats" shows no date on the sheet,
+since the phone does not know it until the sync. Offline, a
+rescheduled item keeps its old date in the lists until the change
+reaches the server.
