@@ -32,6 +32,11 @@ public enum DeliveryKind
     /// phone had confirmed it a while after it was due, so the
     /// server sent a backup push to wake the phone.</summary>
     Pushed,
+
+    /// <summary>Moved to another day, or on to the next occurrence,
+    /// from the notification. The item's new due date reaches the
+    /// server as an ordinary write.</summary>
+    Rescheduled,
 }
 
 /// <summary>

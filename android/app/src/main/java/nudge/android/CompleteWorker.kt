@@ -12,9 +12,9 @@ import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
 /**
- * Sends the completions made on the phone, oldest first, as soon as
- * there is a network, then syncs. One that fails for now waits for
- * the next try; one the server refuses for good is dropped, and the
+ * Sends the completions, then the reschedules, made on the phone,
+ * oldest first, as soon as there is a network, then syncs. One that
+ * fails for now waits for the next try; one the server refuses for good is dropped, and the
  * sync then shows what the server has.
  */
 class CompleteWorker(
@@ -38,6 +38,22 @@ class CompleteWorker(
                 Alarms.sent(queue, pending.key)
             } catch (e: SyncFailure) {
                 settings.lastError = "Completion not sent yet: ${e.message}"
+                return Result.retry()
+            }
+        }
+
+        val reschedules = Alarms.reschedules(applicationContext, signIn.serverUrl)
+        for (pending in reschedules.load()) {
+            try {
+                val outcome = client.reschedule(pending)
+                reschedules.remove(pending.key)
+                // Refused for good (e.g. no later occurrence): the
+                // reminder shows in Missed rather than vanishing.
+                if (outcome == CompleteOutcome.Refused) {
+                    Alarms.rescheduleRefused(applicationContext, pending.itemId)
+                }
+            } catch (e: SyncFailure) {
+                settings.lastError = "Reschedule not sent yet: ${e.message}"
                 return Result.retry()
             }
         }

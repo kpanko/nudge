@@ -52,7 +52,18 @@ data class Firing(
     /** Whether its notification was reported shown; reset when it
      * comes back after a snooze or a swipe. */
     val shown: Boolean = false,
-)
+    /** Moved to another day from the notification: answered, so not
+     * missed, though not completed. */
+    val rescheduled: Boolean = false,
+    /** The end of the latest snooze picked for it, kept when it
+     * fires or is swiped: it stays live for [Firings.SHOW_FOR_MS]
+     * after this, not only after its fire time. */
+    val snoozeEndMs: Long? = null,
+) {
+    /** When it counts as having come due, for how long it is shown:
+     * its fire time, or the end of a later snooze. */
+    val dueMs: Long get() = maxOf(fireAtMs, snoozeEndMs ?: 0)
+}
 
 @Serializable
 data class FiringBook(
@@ -81,14 +92,18 @@ object Firings {
      * now if they came due in the last day; older ones are done.
      * Firings of items being completed on this phone are done, and
      * stay so until the copy no longer has them, so a completion sent
-     * before a failed sync cannot fire again. Firings no longer in
-     * the copy are dropped.
+     * before a failed sync cannot fire again. Firings of items being
+     * rescheduled on this phone are put down the same way; once the
+     * reschedule has gone, one still in the copy and still to come
+     * (a reminder at a fixed time) is set again. Firings no longer
+     * in the copy are dropped.
      */
     fun plan(
         copy: LocalCopy?,
         book: FiringBook,
         completing: Set<String>,
         nowMs: Long,
+        rescheduling: Set<String> = emptySet(),
     ): FiringPlan {
         val known = book.firings.associateBy { it.key }
         var nextCode = book.nextCode
@@ -103,7 +118,18 @@ object Firings {
                     time.itemId in completing ->
                         known.copy(state = FiringState.Done, completed = true)
 
-                    old.fireAtMs <= nowMs - SHOW_FOR_MS ->
+                    time.itemId in rescheduling ->
+                        known.copy(state = FiringState.Done, rescheduled = true)
+
+                    old.rescheduled && old.fireAtMs > nowMs -> known.copy(
+                        state = FiringState.Pending,
+                        rescheduled = false,
+                        alarmAtMs = old.fireAtMs,
+                        snoozedUntilMs = null,
+                        shown = false,
+                    )
+
+                    old.dueMs <= nowMs - SHOW_FOR_MS ->
                         known.copy(state = FiringState.Done)
 
                     else -> known
@@ -113,7 +139,9 @@ object Firings {
 
             val fireAt = Instant.parse(time.fireAt).toEpochMilli()
             val state = if (
-                time.itemId !in completing && fireAt > nowMs - SHOW_FOR_MS
+                time.itemId !in completing
+                && time.itemId !in rescheduling
+                && fireAt > nowMs - SHOW_FOR_MS
             ) {
                 FiringState.Pending
             } else {
@@ -129,6 +157,7 @@ object Firings {
                 code = nextCode++,
                 completed = time.itemId in completing,
                 fireAt = time.fireAt,
+                rescheduled = time.itemId in rescheduling,
             )
         }
 
@@ -157,6 +186,36 @@ object Firings {
         )
 }
 
+/** The firings of an item whose reschedule the server refused:
+ * those that came due are no longer taken as answered, so Missed
+ * lists them; the rest are set again by the next plan. */
+fun rescheduleRefused(
+    book: FiringBook,
+    itemId: String,
+    nowMs: Long,
+): FiringBook =
+    book.copy(
+        firings = book.firings.map {
+            if (it.itemId == itemId && it.fireAtMs <= nowMs) {
+                it.copy(rescheduled = false)
+            } else {
+                it
+            }
+        },
+    )
+
+/** Every firing of the item done, as moved to another day. */
+fun rescheduleItem(book: FiringBook, itemId: String): FiringBook =
+    book.copy(
+        firings = book.firings.map {
+            if (it.itemId == itemId) {
+                it.copy(state = FiringState.Done, rescheduled = true)
+            } else {
+                it
+            }
+        },
+    )
+
 /** A reminder that came due and has no answer yet. */
 data class MissedReminder(
     val item: ItemView,
@@ -180,7 +239,7 @@ fun missedReminders(
 ): List<MissedReminder> {
     val items = copy.items.associateBy { it.id }
     return book.firings
-        .filter { it.fireAtMs <= nowMs && !it.completed }
+        .filter { it.fireAtMs <= nowMs && !it.completed && !it.rescheduled }
         .filter { (it.snoozedUntilMs ?: 0) <= nowMs }
         .filter { it.itemId !in hidden }
         .mapNotNull { firing ->

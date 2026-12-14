@@ -396,6 +396,73 @@ public sealed class ItemEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Skip_MovesToTheNextOccurrence_KeepingRuleAndTime()
+    {
+        var id = Id(await _api.CreateWeeklyAsync());
+
+        var reply = await _api.SendAsync(
+            "POST",
+            $"/api/items/{id}/skip",
+            """{"occurrence":"2026-11-20"}""");
+
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
+        var data = reply.Json["data"]!;
+        Assert.Equal("2026-11-27", data["due"]!["date"]!.GetValue<string>());
+        Assert.Equal("14:30:00", data["due"]!["time"]!.GetValue<string>());
+        Assert.Equal(
+            "2026-11-27",
+            data["repeat"]!["occurrence"]!.GetValue<string>());
+        Assert.Equal(
+            "FREQ=WEEKLY;BYDAY=FR",
+            data["repeat"]!["rule"]!.GetValue<string>());
+        Assert.Null(data["completedAt"]);
+        Assert.Equal(0, _api.Count("Completions"));
+
+        await _api.WriteAsync("POST", $"/api/changes/{reply.ChangeId}/undo");
+
+        var undone = await _api.GetAsync($"/api/items/{id}");
+        Assert.Equal("2026-11-20", undone["due"]!["date"]!.GetValue<string>());
+    }
+
+    // Sent twice without an idempotency key, it skips one occurrence.
+    [Fact]
+    public async Task Skip_NamingAPastOccurrence_IsRefused()
+    {
+        var id = Id(await _api.CreateWeeklyAsync());
+        await _api.WriteAsync(
+            "POST",
+            $"/api/items/{id}/skip",
+            """{"occurrence":"2026-11-20"}""");
+        var before = _api.Everything();
+
+        var reply = await _api.SendAsync(
+            "POST",
+            $"/api/items/{id}/skip",
+            """{"occurrence":"2026-11-20"}""");
+
+        Assert.Equal(HttpStatusCode.Conflict, reply.Status);
+        Assert.Contains("skipped", reply.Body);
+        Assert.Equal(before, _api.Everything());
+    }
+
+    [Fact]
+    public async Task Skip_AnItemThatDoesNotRepeat_IsRefused()
+    {
+        var id = Id(
+            await _api.CreateItemAsync(
+                """{"title":"Post a card","due":{"date":"2026-11-20"}}"""));
+        var before = _api.Everything();
+
+        var reply = await _api.SendAsync(
+            "POST",
+            $"/api/items/{id}/skip",
+            "{}");
+
+        Assert.Equal(HttpStatusCode.Conflict, reply.Status);
+        Assert.Equal(before, _api.Everything());
+    }
+
+    [Fact]
     public async Task Deleted_IsNotFound_AndUndoBringsItBack()
     {
         var id = Id(await _api.CreateWeeklyAsync());

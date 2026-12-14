@@ -66,6 +66,7 @@ public static class DeliveryLog
         var answer = ordered.LastOrDefault(
             delivery => delivery.Kind is DeliveryKind.Completed
                 or DeliveryKind.Snoozed
+                or DeliveryKind.Rescheduled
                 or DeliveryKind.Swiped);
         return new FiringOnPhone(
             shown?.At,

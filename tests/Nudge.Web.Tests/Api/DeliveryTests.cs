@@ -127,6 +127,18 @@ public sealed class DeliveryTests : IDisposable
     }
 
     [Fact]
+    public async Task Post_TakesARescheduleFromTheNotification()
+    {
+        var (item, reminder) = await ItemAsync();
+
+        var reply = await PostAsync(
+            Entry(item, reminder, "rescheduled", FireAt));
+
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
+        Assert.Contains("Rescheduled", _api.Rows("Deliveries")[0]);
+    }
+
+    [Fact]
     public async Task Post_RefusesASnoozeWithoutUntil()
     {
         var (item, reminder) = await ItemAsync();
@@ -193,6 +205,20 @@ public sealed class DeliveryTests : IDisposable
         _api.Clock.Now = FireAt.AddMinutes(12);
         Assert.Single(await QueryAsync(q => q.MissedAsync()));
         Assert.Equal(1, (await QueryAsync(q => q.CountsAsync())).Missed);
+    }
+
+    // A reminder at a fixed time stays put when the item moves.
+    [Fact]
+    public async Task Missed_LeavesOutARescheduledReminder()
+    {
+        var (item, reminder) = await ItemAsync();
+        _api.Clock.Now = FireAt.AddMinutes(5);
+
+        await PostAsync(
+            Entry(item, reminder, "rescheduled", FireAt.AddMinutes(1)));
+
+        Assert.Empty(await QueryAsync(q => q.MissedAsync()));
+        Assert.Equal(0, (await QueryAsync(q => q.CountsAsync())).Missed);
     }
 
     [Fact]

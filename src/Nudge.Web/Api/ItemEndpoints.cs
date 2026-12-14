@@ -125,6 +125,14 @@ internal static class ItemEndpoints
             StatusCodes.Status200OK,
             CompleteAsync,
             emptyBody: () => new CompleteRequest());
+        api.MapWrite<CompleteRequest, ItemView>(
+            "POST",
+            One + "/skip",
+            "SkipOccurrence",
+            "Skip to the next occurrence",
+            StatusCodes.Status200OK,
+            SkipAsync,
+            emptyBody: () => new CompleteRequest());
         api.MapWrite<NoBody, ItemView>(
             "DELETE",
             One,
@@ -417,7 +425,49 @@ internal static class ItemEndpoints
         Write<CompleteRequest> write)
     {
         var item = await FindAsync(write);
-        var named = write.Body.Occurrence;
+        CheckOccurrence(item, write.Body.Occurrence, "completed");
+        if (await CompletedEarlierTodayAsync(write, item))
+        {
+            return WriteOutcome.Ok(() => ItemView.Of(item));
+        }
+
+        Domain.Call(() => item.Complete(write.Now, write.Zone), "item");
+        return WriteOutcome.Ok(() => ItemView.Of(item));
+    }
+
+    /// <summary>
+    /// Moves a repeating item on to its next occurrence without
+    /// completing it, as when the occurrence is put off until the
+    /// rule comes round again. The client names the occurrence it
+    /// means, as for completing, so the same request sent twice
+    /// skips one occurrence, not two.
+    /// </summary>
+    internal static async Task<WriteOutcome<ItemView>> SkipAsync(
+        Write<CompleteRequest> write)
+    {
+        var item = await FindAsync(write);
+        if (item.Recurrence is null)
+        {
+            throw ApiProblem.Conflict(
+                "The item does not repeat, so it has no next"
+                + " occurrence. Reschedule it instead.");
+        }
+
+        CheckOccurrence(item, write.Body.Occurrence, "skipped");
+        Domain.Call(() => item.Skip(write.Now, write.Zone), "item");
+        return WriteOutcome.Ok(() => ItemView.Of(item));
+    }
+
+    /// <summary>
+    /// Refuses a request that does not name the current occurrence of
+    /// a repeating item, or that names one for an item that does not
+    /// repeat.
+    /// </summary>
+    private static void CheckOccurrence(
+        Item item,
+        DateOnly? named,
+        string verb)
+    {
         if (item.Recurrence is not null
             && item.OccurrenceDate is { } current)
         {
@@ -426,7 +476,7 @@ internal static class ItemEndpoints
                 throw ApiProblem.Invalid(
                     "occurrence",
                     "The item repeats. Give the occurrence being"
-                    + $" completed: {Text(current)} is the current one.");
+                    + $" {verb}: {Text(current)} is the current one.");
             }
 
             if (named != current)
@@ -434,7 +484,7 @@ internal static class ItemEndpoints
                 throw ApiProblem.Conflict(
                     $"The occurrence of {Text(named.Value)} is not the"
                     + $" current one, which is {Text(current)}. It may"
-                    + " have been completed already.",
+                    + $" have been {verb} already.",
                     new Dictionary<string, object?>
                     {
                         ["currentOccurrence"] = Text(current),
@@ -447,14 +497,6 @@ internal static class ItemEndpoints
                 "The item does not repeat, so it has no occurrence to"
                 + " name. Read it again before completing it.");
         }
-
-        if (await CompletedEarlierTodayAsync(write, item))
-        {
-            return WriteOutcome.Ok(() => ItemView.Of(item));
-        }
-
-        Domain.Call(() => item.Complete(write.Now, write.Zone), "item");
-        return WriteOutcome.Ok(() => ItemView.Of(item));
     }
 
     /// <summary>

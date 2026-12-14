@@ -130,6 +130,57 @@ class NudgeClient(
         }
 
     /**
+     * PUT /api/items/{id}/due, or POST /api/items/{id}/skip for the
+     * next occurrence, with an idempotency key: moves the item,
+     * keeping a repeating item's rule. Answers as [complete] does.
+     */
+    suspend fun reschedule(pending: PendingReschedule): CompleteOutcome =
+        withContext(Dispatchers.IO) {
+            val skip = pending.skip
+            val url = base().newBuilder()
+                .addPathSegments("api/items")
+                .addPathSegment(pending.itemId)
+                .addPathSegment(if (skip != null) "skip" else "due")
+                .build()
+            val body = buildJsonObject {
+                if (skip != null) {
+                    put("occurrence", JsonPrimitive(skip))
+                } else {
+                    put("date", JsonPrimitive(pending.date))
+                    if (pending.time != null) {
+                        put("time", JsonPrimitive(pending.time))
+                    }
+                }
+            }.toString()
+            val json = body.toRequestBody("application/json".toMediaType())
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer ${checkedToken()}")
+                .header("Idempotency-Key", pending.key)
+                .method(if (skip != null) "POST" else "PUT", json)
+                .build()
+            try {
+                http.newCall(request).execute().use { response ->
+                    when (response.code) {
+                        in 200..299 -> CompleteOutcome.Done
+                        401, 408, 429 -> throw SyncFailure(
+                            "The server answered ${response.code}.",
+                        )
+
+                        in 400..499 -> CompleteOutcome.Refused
+                        else -> throw SyncFailure(
+                            "The server answered ${response.code}.",
+                        )
+                    }
+                }
+            } catch (e: IOException) {
+                throw SyncFailure(
+                    "No connection to the server (${e.message}).",
+                )
+            }
+        }
+
+    /**
      * POST /api/deliveries: entries of the delivery log. One the
      * server refuses for good is taken as sent, so the queue moves
      * on; one that may pass later throws [SyncFailure].

@@ -282,7 +282,7 @@ public sealed class UiQueries(
 
     /// <summary>
     /// The reminders of <paramref name="fired"/> that the phone does
-    /// not have snoozed, earliest first, each with what the delivery
+    /// not have snoozed or rescheduled, earliest first, each with what the delivery
     /// log says about it.
     /// </summary>
     private async Task<IReadOnlyList<MissedReminder>> NotSnoozedAsync(
@@ -307,6 +307,7 @@ public sealed class UiQueries(
                         new FiringKey(r.Reminder.Id, r.FiredAt)),
                 })
             .Where(r => r.Phone?.SnoozedPast(now) != true)
+            .Where(r => r.Phone?.Answer != DeliveryKind.Rescheduled)
             .OrderBy(r => r.FiredAt)
             .ToList();
     }
