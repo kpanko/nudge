@@ -3823,3 +3823,30 @@ occurrence for "next time": it would count as done in the history.
 since the phone does not know it until the sync. Offline, a
 rescheduled item keeps its old date in the lists until the change
 reaches the server.
+
+## 2026-12-14 The phone's Health page
+
+**Context:** M5 needs a way to see, on the phone, why a reminder
+might not arrive. Alarm firing on the owner's phone is still
+unverified, and the owner prefers light checks to long manual tests.
+
+**Decision:** A Health page in the app, from a button beside
+Settings. It lists notifications (and whether the Reminders channel
+is off), exact alarms, battery optimization, restricted background
+use, the last sync and its error, push, the reminder alarms set and
+when one last went off, what is waiting to be sent, and the version.
+Each problem has a Fix button to the system screen. A Test button
+sets an alarm one minute ahead through the same `setAlarmClock` path
+as reminders, and the page reports how late it went off. The app
+asks for `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, so Fix can lift
+battery optimization in one tap; Play policy limits that permission,
+but the app is sideloaded.
+
+**Alternatives considered:** Reporting health to the server for the
+web app: more moving parts for one phone; the delivery log already
+tells the server what it needs. A page on the server only: cannot
+see the phone's permissions.
+
+**Consequences:** No server change. The rows are worked out from a
+plain snapshot, so they are tested off a phone; the Fix screens and
+the test alarm are only checked on a real phone.

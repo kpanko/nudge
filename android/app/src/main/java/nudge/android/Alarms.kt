@@ -43,7 +43,7 @@ object Alarms {
     /** A swiped notification comes back this much later. */
     const val RENOTIFY_MS = 10L * 60 * 1000
 
-    private const val CHANNEL_ID = "reminders"
+    internal const val CHANNEL_ID = "reminders"
 
     private val lock = Any()
     private val _completed = MutableStateFlow(0L)
@@ -178,6 +178,7 @@ object Alarms {
             snoozedUntilMs = null,
         )
         store.save(book.replace(showing))
+        Settings(context).lastFiredAt = System.currentTimeMillis()
         show(context, showing, Syncer.store(context).load())
         reportShown(
             context,
@@ -530,7 +531,7 @@ object Alarms {
         notifications.notify(firing.code, notification)
     }
 
-    private fun ensureChannel(notifications: NotificationManager) {
+    internal fun ensureChannel(notifications: NotificationManager) {
         if (notifications.getNotificationChannel(CHANNEL_ID) != null) {
             return
         }

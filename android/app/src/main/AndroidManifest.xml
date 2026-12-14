@@ -14,6 +14,11 @@
       android:maxSdkVersion="32" />
   <uses-permission
       android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- The Health page asks for battery optimization to be lifted.
+       Sideloaded, so the Play policy on this permission does not
+       apply. -->
+  <uses-permission
+      android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
   <application
       android:name=".NudgeApp"

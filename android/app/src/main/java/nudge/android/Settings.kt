@@ -53,6 +53,26 @@ class Settings(context: Context) {
         get() = prefs.getString(KEY_PUSH_REGISTERED, "") ?: ""
         set(value) = prefs.edit().putString(KEY_PUSH_REGISTERED, value).apply()
 
+    /** When a push last arrived, and an alarm last went off, in
+     * epoch milliseconds; 0 if never. For the Health page. */
+    var lastPushAt: Long
+        get() = prefs.getLong(KEY_LAST_PUSH, 0)
+        set(value) = prefs.edit().putLong(KEY_LAST_PUSH, value).apply()
+
+    var lastFiredAt: Long
+        get() = prefs.getLong(KEY_LAST_FIRED, 0)
+        set(value) = prefs.edit().putLong(KEY_LAST_FIRED, value).apply()
+
+    /** The Health page's test alarm: when it was set for, and when
+     * it went off; 0 if not. */
+    var testAlarmFor: Long
+        get() = prefs.getLong(KEY_TEST_FOR, 0)
+        set(value) = prefs.edit().putLong(KEY_TEST_FOR, value).apply()
+
+    var testAlarmFiredAt: Long
+        get() = prefs.getLong(KEY_TEST_FIRED, 0)
+        set(value) = prefs.edit().putLong(KEY_TEST_FIRED, value).apply()
+
     val isSetUp: Boolean
         get() = serverUrl.isNotBlank() && token.isNotBlank()
 
@@ -66,5 +86,9 @@ class Settings(context: Context) {
         private const val KEY_SIGN_IN_SERVER = "sign_in_server"
         private const val KEY_PUSH_CONFIG = "push_config"
         private const val KEY_PUSH_REGISTERED = "push_registered"
+        private const val KEY_LAST_PUSH = "last_push_at"
+        private const val KEY_LAST_FIRED = "last_fired_at"
+        private const val KEY_TEST_FOR = "test_alarm_for"
+        private const val KEY_TEST_FIRED = "test_alarm_fired_at"
     }
 }

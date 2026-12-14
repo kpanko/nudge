@@ -183,6 +183,7 @@ class PushWorker(
 class NudgeMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val context = applicationContext
+        Settings(context).lastPushAt = System.currentTimeMillis()
         // The coroutine timeout ends a wait for another sync; the
         // deadline cuts the server's call short, which a coroutine
         // timeout cannot, counting the time spent waiting.

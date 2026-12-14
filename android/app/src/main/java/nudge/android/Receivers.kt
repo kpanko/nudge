@@ -9,6 +9,11 @@ import java.io.IOException
  * exported: only this app's own pending intents reach it. */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Health.ACTION_TEST_ALARM) {
+            Health.testAlarmWentOff(context)
+            return
+        }
+
         val key = intent.getStringExtra(Alarms.EXTRA_KEY) ?: return
         try {
             when (val action = intent.action) {
