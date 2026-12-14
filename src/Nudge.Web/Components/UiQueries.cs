@@ -474,18 +474,22 @@ public sealed class UiQueries(
     {
         return item => item.CompletedAt == null
             && item.State != ItemState.Someday
-            && (item.DeferUntil == null || item.DeferUntil <= today)
+            && (item.DeferUntil == null
+                || item.DeferUntil <= today
+                || item.DueDate > today)
             && item.DueDate != null
             && item.DueDate <= last;
     }
 
     /// <summary>
     /// The Today view on <paramref name="today"/>: items not completed
-    /// or deleted, in any list but Someday/maybe, not deferred past
-    /// today, with a due date before today (Overdue), on it (Today),
-    /// or on one of the seven days after it (Next seven days). Each
-    /// group by date, then due time (a time before none), then
-    /// priority (high first), then title.
+    /// or deleted, in any list but Someday/maybe, with a due date
+    /// before today (Overdue), on it (Today), or on one of the seven
+    /// days after it (Next seven days). Overdue and Today leave out
+    /// items deferred past today; Next seven days keeps them, for
+    /// planning the week, and the view draws them as not yet
+    /// actionable. Each group by date, then due time (a time before
+    /// none), then priority (high first), then title.
     /// </summary>
     public static Agenda AgendaOf(
         IEnumerable<Item> items,
@@ -494,7 +498,8 @@ public sealed class UiQueries(
         var shown = items
             .Where(item => !item.IsCompleted && !item.IsDeleted)
             .Where(item => item.State != ItemState.Someday)
-            .Where(item => !(item.DeferUntil > today))
+            .Where(item => !(item.DeferUntil > today)
+                || item.DueDate > today)
             .Where(item => item.DueDate <= today.AddDays(7))
             .OrderBy(item => item.DueDate)
             .ThenBy(item => item.DueTime is null)

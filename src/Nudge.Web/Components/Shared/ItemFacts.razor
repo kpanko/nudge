@@ -2,11 +2,13 @@
 
 @* What is set on an item, in a few words. *@
 <span class="facts">
+    @if (DeferFirst && Queries.IsDeferred(Item) && Item.DeferUntil is { } from)
+    {
+        <span class="fact deferred">from @Plain.Absolute(from, Queries.Today())</span>
+    }
     @if (Item.DueDate is { } due)
     {
-        <span class="@DueClass(due)">
-            due @Plain.DayTime(due, Item.DueTime, Queries.Today())
-        </span>
+        <span class="@DueClass(due)">@DueText(due)</span>
     }
     @if (Item.Duration is { } minutes)
     {
@@ -22,7 +24,7 @@
     {
         <span class="fact list">@Words.List(Item.State)</span>
     }
-    @if (Queries.IsDeferred(Item) && Item.DeferUntil is { } until)
+    @if (!DeferFirst && Queries.IsDeferred(Item) && Item.DeferUntil is { } until)
     {
         <span class="fact">
             deferred until @Plain.Day(until, Queries.Today())
@@ -75,6 +77,19 @@
     /// view that shows items of more than one list.</summary>
     [Parameter]
     public bool ShowList { get; set; }
+
+    /// <summary>Whether a defer date past today leads, as "from
+    /// Fri 18 Dec": for a row shown before it can be done, where the
+    /// end of the line may be cut off.</summary>
+    [Parameter]
+    public bool DeferFirst { get; set; }
+
+    /// <summary>On one line in the markup, with no space around it,
+    /// so that it is spaced like the facts beside it.</summary>
+    private string DueText(DateOnly due)
+    {
+        return $"due {Plain.DayTime(due, Item.DueTime, Queries.Today())}";
+    }
 
     private string DueClass(DateOnly due)
     {

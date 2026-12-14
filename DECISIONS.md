@@ -3731,3 +3731,26 @@ expiry: the phone would have to sign in again from time to time.
 
 **Consequences:** Only one phone can be signed in with Google at a
 time. A second device needs a token made by hand.
+
+## 2026-12-14 Today's week ahead shows deferred items, dimmed
+
+**Context:** A task due Friday that cannot be done before Friday was
+listed in Today's "Next seven days" as if it could be done now. The
+owner wants it out of what is actionable but still visible when
+planning the week. Nudge already had a defer date (`DeferUntil`),
+which left such an item out of the Today view entirely.
+
+**Decision:** No new field: the defer date is the start date. Today's
+Overdue and Today groups and the Today count still leave out items
+deferred past today. Its Next seven days group keeps them, by due
+date, drawn dimmed with a dashed mark in place of the complete button
+and "from <day>" first in the facts. Next actions and the other lists
+are unchanged.
+
+**Alternatives considered:** A separate start date beside the defer
+date: two fields that mean the same in GTD. Hiding deferred items
+from the week too (as before): the owner loses them when planning.
+
+**Consequences:** No schema, API or sync change, so the phone app and
+planning-agent are unaffected. Only the row loses its button: the
+item's own page still offers everything, for a task done early.

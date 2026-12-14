@@ -2,20 +2,29 @@
    complete it, its title as a link to its page (which a plain click
    opens in the list's item dialog instead; see ItemDialog), a line
    of its notes when it has any, what is set on it on one line, and, where the list has one, a quick date control. The
-   same markup as ItemRow, whose forms post the page instead. *@
-<li class="item">
-    <form class="inline" @onsubmit="CompleteAsync">
-        <button type="submit"
-                class="complete check"
-                aria-label="@($"Complete '{Item.Title}'")"
-                title="Complete"
-                disabled="@(!Ready)">
-        </button>
-        @if (_error is not null)
-        {
-            <p class="error" role="alert">@_error</p>
-        }
-    </form>
+   same markup as ItemRow, whose forms post the page instead. A row
+   marked Deferred is drawn dimmed, with an empty mark in place of
+   the complete button: shown for planning, not to be done yet. *@
+<li class="@(Deferred ? "item deferred" : "item")">
+    @if (Deferred)
+    {
+        <span class="not-yet" aria-hidden="true"></span>
+    }
+    else
+    {
+        <form class="inline" @onsubmit="CompleteAsync">
+            <button type="submit"
+                    class="complete check"
+                    aria-label="@($"Complete '{Item.Title}'")"
+                    title="Complete"
+                    disabled="@(!Ready)">
+            </button>
+            @if (_error is not null)
+            {
+                <p class="error" role="alert">@_error</p>
+            }
+        </form>
+    }
     <a href="@($"/items/{Item.Id}")"
        data-open-item="@Item.Id">@(TitleContent ?? PlainTitle)</a>
     @if (NotesPreview.Of(Item.Notes) is { } preview)
@@ -24,6 +33,7 @@
     }
     <ItemFacts Item="Item"
                Linked="false"
+               DeferFirst="Deferred"
                ShowList="ShowList"
                ShowProject="ShowProject" />
     @if (SetDue is not null)
@@ -49,6 +59,11 @@
 
     [Parameter]
     public bool Ready { get; set; }
+
+    /// <summary>Whether the item is deferred past today, so shown
+    /// without a complete button.</summary>
+    [Parameter]
+    public bool Deferred { get; set; }
 
     /// <summary>The completion: the key, and the occurrence shown,
     /// for a repeating item, so that a click on a row not yet

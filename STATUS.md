@@ -33,6 +33,10 @@ history.
   again after a database restore; a new phone sign-in revokes the
   earlier `phone-*` tokens. Waiting for CI, CodeRabbit and the
   owner's go-ahead to merge.
+- Deferred items in Today's "Next seven days" (PR on branch
+  `claude/project-thread-redz6k`): shown dimmed, "from <day>", no
+  complete button; still left out of Overdue, Today and the count.
+  Waiting for CI, CodeRabbit and the owner's go-ahead to merge.
 - PR #81: a hand-run "Backup restore drill" workflow. Can only run
   once merged; then run it once and check the newest change's time.
 

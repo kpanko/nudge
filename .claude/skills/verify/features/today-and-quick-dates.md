@@ -4,7 +4,9 @@
 
 - The Today view: open items due before today (Overdue), today
   (Today) and on the seven days after (Next seven days)
-- What it leaves out: Someday, items done, items deferred past today
+- What it leaves out: Someday, items done, and from Overdue and
+  Today, items deferred past today. Next seven days keeps those,
+  dimmed, with no complete button and "from <day>" first in the facts
 - The Today link's count: overdue and due today
 - Quick dates on every row: Today, Tomorrow, This weekend, Next week,
   Pick a date, and Clear on an item that does not repeat
@@ -45,18 +47,20 @@ T=$NV_SEED_TODAY
 nv_sql today-groups "SELECT CASE WHEN DueDate < ? THEN 'overdue'
         WHEN DueDate = ? THEN 'today' ELSE 'week' END, count(*)
     FROM Items WHERE DeletedAt IS NULL AND CompletedAt IS NULL
-        AND State <> 'Someday' AND (DeferUntil IS NULL OR DeferUntil <= ?)
+        AND State <> 'Someday'
+        AND (DeferUntil IS NULL OR DeferUntil <= ? OR DueDate > ?)
         AND DueDate IS NOT NULL AND DueDate <= ?
         AND upper(Id) IN (SELECT upper(value) FROM json_each(?))
-    GROUP BY 1 ORDER BY 1" "$T" "$T" "$T" "$(_nv_day 7)" \
+    GROUP BY 1 ORDER BY 1" "$T" "$T" "$T" "$T" "$(_nv_day 7)" \
     "$(nv_seed_ids_json)"
 nv_expect "today: seed has overdue, today and week rows" \
-    "overdue|2 today|3 week|8" "$(printf '%s' "$NV_ROWS" | tr '\n' ' ')"
+    "overdue|2 today|3 week|9" "$(printf '%s' "$NV_ROWS" | tr '\n' ' ')"
 nv_sql today-deferred "SELECT count(*) FROM Items
     WHERE DueDate <= ? AND DeferUntil > ? AND CompletedAt IS NULL
         AND upper(Id) IN (SELECT upper(value) FROM json_each(?))" \
     "$(_nv_day 7)" "$T" "$(nv_seed_ids_json)"
-nv_expect "today: one dated item is deferred out of the view" 1 "$NV_ROWS"
+nv_expect "today: one dated item is deferred, shown dimmed in the week" \
+    1 "$NV_ROWS"
 ```
 
 ### Quick dates: the write each choice sends

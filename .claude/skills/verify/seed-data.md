@@ -44,7 +44,7 @@ tiles under it.
 | `NV_SEED_LIGHTHOUSE` | Visit the lighthouse museum | Someday | | |
 | `NV_SEED_BIRDBOX` | Build a bird box | Someday | | |
 | `NV_SEED_BEDS` | Plan the spring vegetable beds | Next | home, deferred to T+10 | |
-| `NV_SEED_PASSPORT` | Renew the passport | Next | computer, deferred to T+3, due T+5 | left out: deferred |
+| `NV_SEED_PASSPORT` | Renew the passport | Next | computer, deferred to T+3, due T+5 | Week, dimmed: deferred |
 | `NV_SEED_BOOKS` | Return the library books | Next | errands, **done** | |
 | `NV_SEED_GUTTERS` | Clear the leaves from the gutters | Next | home, **done** | |
 | `NV_SEED_DATE` | Choose a date for the reunion | Next | computer, reunion, **done** | |
