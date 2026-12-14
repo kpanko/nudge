@@ -7,7 +7,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import java.util.UUID
@@ -115,9 +114,6 @@ data class Choice<T>(val label: String, val value: T)
 object ReminderChoices {
     private val dayFormat: DateTimeFormatter
         get() = DateTimeFormatter.ofPattern("EEE MMM d", Locale.getDefault())
-    private val timeFormat: DateTimeFormatter
-        get() = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-            .withLocale(Locale.getDefault())
 
     /** The instant a snooze "until [time]" ends: today at that
      * time, or tomorrow if it has passed. */
@@ -151,13 +147,4 @@ object ReminderChoices {
     }
 
     fun dayLabel(date: LocalDate): String = date.format(dayFormat)
-
-    fun timeLabel(at: ZonedDateTime, now: ZonedDateTime): String {
-        val time = at.format(timeFormat)
-        return if (at.toLocalDate() == now.toLocalDate()) {
-            time
-        } else {
-            "${at.format(dayFormat)} $time"
-        }
-    }
 }

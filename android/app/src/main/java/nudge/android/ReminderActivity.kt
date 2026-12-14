@@ -70,15 +70,12 @@ class ReminderActivity : ComponentActivity() {
 
     @Composable
     private fun SnoozeSheet(key: String, title: String) {
-        val now = ZonedDateTime.now()
-        val short = now.plusNanos(Alarms.SNOOZE_SHORT_MS * 1_000_000)
-        val long = now.plusNanos(Alarms.SNOOZE_LONG_MS * 1_000_000)
         Sheet("Snooze", title) {
             // Counted from the tap, not from when the sheet opened.
-            Option("10 minutes (${ReminderChoices.timeLabel(short, now)})") {
+            Option("10 minutes") {
                 snooze(key, fromNow(Alarms.SNOOZE_SHORT_MS))
             }
-            Option("1 hour (${ReminderChoices.timeLabel(long, now)})") {
+            Option("1 hour") {
                 snooze(key, fromNow(Alarms.SNOOZE_LONG_MS))
             }
             Option("Until a time…") { pickTime(key) }

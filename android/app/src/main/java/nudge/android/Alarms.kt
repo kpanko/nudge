@@ -227,7 +227,7 @@ object Alarms {
             }
 
             val now = System.currentTimeMillis()
-            val expired = firing.fireAtMs <= now - Firings.SHOW_FOR_MS
+            val expired = firing.dueMs <= now - Firings.SHOW_FOR_MS
             when {
                 action == ACTION_COMPLETE -> {
                     // Queued first: if that fails, the notification
