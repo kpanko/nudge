@@ -4,6 +4,7 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.os.Bundle
 import android.text.format.DateFormat
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -73,11 +74,12 @@ class ReminderActivity : ComponentActivity() {
         val short = now.plusNanos(Alarms.SNOOZE_SHORT_MS * 1_000_000)
         val long = now.plusNanos(Alarms.SNOOZE_LONG_MS * 1_000_000)
         Sheet("Snooze", title) {
+            // Counted from the tap, not from when the sheet opened.
             Option("10 minutes (${ReminderChoices.timeLabel(short, now)})") {
-                snooze(key, short)
+                snooze(key, fromNow(Alarms.SNOOZE_SHORT_MS))
             }
             Option("1 hour (${ReminderChoices.timeLabel(long, now)})") {
-                snooze(key, long)
+                snooze(key, fromNow(Alarms.SNOOZE_LONG_MS))
             }
             Option("Until a time…") { pickTime(key) }
         }
@@ -145,14 +147,25 @@ class ReminderActivity : ComponentActivity() {
         }
     }
 
+    private fun fromNow(ms: Long): ZonedDateTime =
+        ZonedDateTime.now().plusNanos(ms * 1_000_000)
+
     private fun snooze(key: String, until: ZonedDateTime) {
-        Alarms.snooze(this, key, until.toInstant().toEpochMilli())
+        if (!Alarms.snooze(this, key, until.toInstant().toEpochMilli())) {
+            failed("Could not snooze: the reminder is no longer showing.")
+        }
         finish()
     }
 
     private fun reschedule(key: String, to: RescheduleTo) {
-        Alarms.reschedule(this, key, to)
+        if (!Alarms.reschedule(this, key, to)) {
+            failed("Could not reschedule. The reminder is still there to try again.")
+        }
         finish()
+    }
+
+    private fun failed(text: String) {
+        Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
     }
 
     private fun pickTime(key: String) {

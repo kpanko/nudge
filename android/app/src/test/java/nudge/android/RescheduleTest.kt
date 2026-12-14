@@ -1,5 +1,6 @@
 package nudge.android
 
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -110,6 +111,98 @@ class RescheduleTest {
             later.toInstant().toEpochMilli(),
         )
         assertEquals(listOf("b"), missed.map { it.item.id })
+    }
+
+    @Test
+    fun snoozeUntil_InTheHourTheClocksGoBack_TakesTheTimeStillAhead() {
+        // 01:15 EST, after the clocks went back from 02:00 EDT.
+        val late = ZonedDateTime.of(2026, 11, 1, 1, 15, 0, 0, zone)
+            .withLaterOffsetAtOverlap()
+
+        val until = ReminderChoices.snoozeUntil(LocalTime.of(1, 30), late)
+
+        assertEquals(late.plusMinutes(15).toInstant(), until.toInstant())
+    }
+
+    @Test
+    fun snoozeUntil_ATimeSkippedToday_KeepsItsTimeTomorrow() {
+        // 02:30 did not exist on 8 March 2026 in New York.
+        val morning = ZonedDateTime.of(2026, 3, 8, 4, 0, 0, 0, zone)
+
+        val until = ReminderChoices.snoozeUntil(LocalTime.of(2, 30), morning)
+
+        assertEquals(ZonedDateTime.of(2026, 3, 9, 2, 30, 0, 0, zone), until)
+    }
+
+    @Test
+    fun plan_WhileARescheduleWaits_KeepsTheItemsFiringsDown() {
+        val copy = copyWith(time("a", "r1", "2026-12-16T12:00:00Z"))
+        val ms = now.toInstant().toEpochMilli()
+        val book = rescheduleItem(
+            Firings.plan(copy, FiringBook(), emptySet(), ms).book,
+            "a",
+        )
+
+        val plan = Firings.plan(copy, book, emptySet(), ms, setOf("a"))
+
+        assertEquals(FiringState.Done, plan.book.firings.single().state)
+    }
+
+    // A reminder at a fixed time does not move with the due date, so
+    // the server still has it after the reschedule.
+    @Test
+    fun plan_AfterTheRescheduleWent_SetsAFiringStillToComeAgain() {
+        val copy = copyWith(time("a", "r1", "2026-12-16T12:00:00Z"))
+        val ms = now.toInstant().toEpochMilli()
+        val book = rescheduleItem(
+            Firings.plan(copy, FiringBook(), emptySet(), ms).book,
+            "a",
+        )
+
+        val firing = Firings.plan(copy, book, emptySet(), ms).book
+            .firings.single()
+
+        assertEquals(FiringState.Pending, firing.state)
+        assertFalse(firing.rescheduled)
+        assertEquals(firing.fireAtMs, firing.alarmAtMs)
+    }
+
+    @Test
+    fun rescheduleRefused_PutsTheAnsweredReminderInMissed() {
+        val copy = copyWith(time("a", "r1", "2026-12-15T11:00:00Z"))
+        val ms = now.toInstant().toEpochMilli()
+        val book = rescheduleItem(
+            Firings.plan(copy, FiringBook(), emptySet(), ms).book,
+            "a",
+        )
+        assertTrue(missedReminders(copy, book, emptySet(), ms).isEmpty())
+
+        val refused = rescheduleRefused(book, "a", ms)
+        val planned = Firings.plan(copy, refused, emptySet(), ms).book
+
+        assertEquals(
+            listOf("a"),
+            missedReminders(copy, planned, emptySet(), ms).map { it.item.id },
+        )
+    }
+
+    @Test
+    fun plan_KeepsASnoozeThatEndsMoreThanADayAfterTheFireTime() {
+        val copy = copyWith(time("a", "r1", "2026-12-14T14:00:00Z"))
+        val fired = Instant.parse("2026-12-14T14:00:00Z").toEpochMilli()
+        val until = Instant.parse("2026-12-15T15:00:00Z").toEpochMilli()
+        val book = Firings.plan(copy, FiringBook(), emptySet(), fired).book
+        val snoozed = book.copy(
+            firings = book.firings.map {
+                it.copy(alarmAtMs = until, snoozedUntilMs = until, snoozeEndMs = until)
+            },
+        )
+        val afterADay = Instant.parse("2026-12-15T14:30:00Z").toEpochMilli()
+
+        val firing = Firings.plan(copy, snoozed, emptySet(), afterADay).book
+            .firings.single()
+
+        assertEquals(FiringState.Pending, firing.state)
     }
 
     private fun time(item: String, reminder: String, at: String) =

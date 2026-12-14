@@ -138,6 +138,7 @@ object Alarms {
             before,
             completes(context).itemIds(),
             now,
+            reschedules(context).itemIds(),
         )
         store.save(plan.book)
         for (firing in plan.dropped) {
@@ -307,6 +308,7 @@ object Alarms {
             state = FiringState.Pending,
             alarmAtMs = untilMs,
             snoozedUntilMs = if (swiped) null else untilMs,
+            snoozeEndMs = if (swiped) firing.snoozeEndMs else untilMs,
             shown = false,
         )
         store.save(book.replace(again))
@@ -390,7 +392,7 @@ object Alarms {
 
                 RescheduleTo.NextOccurrence -> PendingReschedule(
                     firing.itemId,
-                    skip = item?.repeat?.occurrence ?: return false,
+                    skip = firing.occurrence ?: return false,
                 )
             }
             try {
@@ -416,6 +418,19 @@ object Alarms {
         CompleteWorker.sendSoon(context)
         return true
     }
+
+    /**
+     * The server refused the reschedule of [itemId] for good: its
+     * reminders that came due go back to being unanswered, so the
+     * Missed tab lists them.
+     */
+    fun rescheduleRefused(context: Context, itemId: String) =
+        synchronized(lock) {
+            val store = firings(context)
+            store.save(
+                rescheduleRefused(store.load(), itemId, System.currentTimeMillis()),
+            )
+        }
 
     fun canScheduleExact(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S
@@ -492,7 +507,7 @@ object Alarms {
             store.save(store.load().replace(shown))
         }
 
-        val left = firing.fireAtMs + Firings.SHOW_FOR_MS -
+        val left = firing.dueMs + Firings.SHOW_FOR_MS -
             System.currentTimeMillis()
         val zone = copy?.let { zoneOf(it.timeZone) } ?: ZoneId.systemDefault()
         val text = item?.due?.let { Words.due(it, LocalDate.now(zone)) }

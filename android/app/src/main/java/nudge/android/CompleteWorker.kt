@@ -45,8 +45,13 @@ class CompleteWorker(
         val reschedules = Alarms.reschedules(applicationContext, signIn.serverUrl)
         for (pending in reschedules.load()) {
             try {
-                client.reschedule(pending)
+                val outcome = client.reschedule(pending)
                 reschedules.remove(pending.key)
+                // Refused for good (e.g. no later occurrence): the
+                // reminder shows in Missed rather than vanishing.
+                if (outcome == CompleteOutcome.Refused) {
+                    Alarms.rescheduleRefused(applicationContext, pending.itemId)
+                }
             } catch (e: SyncFailure) {
                 settings.lastError = "Reschedule not sent yet: ${e.message}"
                 return Result.retry()

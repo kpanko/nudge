@@ -122,8 +122,17 @@ object ReminderChoices {
     /** The instant a snooze "until [time]" ends: today at that
      * time, or tomorrow if it has passed. */
     fun snoozeUntil(time: LocalTime, now: ZonedDateTime): ZonedDateTime {
-        val today = now.toLocalDate().atTime(time).atZone(now.zone)
-        return if (today.isAfter(now)) today else today.plusDays(1)
+        val day = now.toLocalDate()
+        for (date in listOf(day, day.plusDays(1))) {
+            // In the hour the clocks go back, the time comes twice:
+            // the first one still ahead counts.
+            val early = date.atTime(time).atZone(now.zone)
+                .withEarlierOffsetAtOverlap()
+            val late = early.withLaterOffsetAtOverlap()
+            listOf(early, late).firstOrNull { it.isAfter(now) }
+                ?.let { return it }
+        }
+        return day.plusDays(2).atTime(time).atZone(now.zone)
     }
 
     /** Tomorrow; the same weekday a week after the item's due date
