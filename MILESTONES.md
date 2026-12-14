@@ -215,7 +215,8 @@ and sent with an idempotency key when the signal returns.
 
 **Tasks, after the first release (order agreed 2026-12-14):**
 - [x] Delivery log and the server's Missed reminders from it (PR #79)
-- [ ] Push for re-sync and backup delivery (Firebase Cloud Messaging)
+- [x] Push for re-sync and backup delivery (Firebase Cloud Messaging)
+      (PR #82; arriving on the phone unverified)
 - [ ] Health page
 - [ ] Local database on the phone (Room) in place of the JSON files
 - [ ] Server sends each repeating item's next date in the sync, in
