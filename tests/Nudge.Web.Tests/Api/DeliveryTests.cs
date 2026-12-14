@@ -207,6 +207,20 @@ public sealed class DeliveryTests : IDisposable
         Assert.Equal(1, (await QueryAsync(q => q.CountsAsync())).Missed);
     }
 
+    // A reminder at a fixed time stays put when the item moves.
+    [Fact]
+    public async Task Missed_LeavesOutARescheduledReminder()
+    {
+        var (item, reminder) = await ItemAsync();
+        _api.Clock.Now = FireAt.AddMinutes(5);
+
+        await PostAsync(
+            Entry(item, reminder, "rescheduled", FireAt.AddMinutes(1)));
+
+        Assert.Empty(await QueryAsync(q => q.MissedAsync()));
+        Assert.Equal(0, (await QueryAsync(q => q.CountsAsync())).Missed);
+    }
+
     [Fact]
     public async Task Missed_SwipedAfterASnooze_IsBack()
     {
