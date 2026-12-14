@@ -142,6 +142,7 @@ public sealed class AgendaTests : IAsyncLifetime
             ],
             Titles(agenda.NextSevenDays));
         Assert.Equal(0, agenda.Count);
+        Assert.Equal(Day, agenda.Day);
     }
 
     [Fact]

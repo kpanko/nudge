@@ -22,7 +22,7 @@
                 <LiveRow @key="item.Id"
                          Item="item"
                          Ready="Ready"
-                         Deferred="@(item.DeferUntil > _today)"
+                         Deferred="@(item.DeferUntil > _agenda.Day)"
                          ShowList="true"
                          DateMenuId="@item.Id.ToString("N")"
                          Complete="(key, day) => CompleteAsync(item, key, day)"
@@ -43,11 +43,9 @@
 
 @code {
     private Agenda _agenda = new([], [], []);
-    private DateOnly _today;
 
     protected override async Task LoadAsync(UiQueries queries)
     {
-        _today = queries.Today();
         _agenda = await queries.AgendaAsync();
     }
 

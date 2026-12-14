@@ -81,6 +81,10 @@ public sealed record Agenda(
     public int Count => Overdue.Count + Today.Count;
 
     public bool IsEmpty => Count == 0 && NextSevenDays.Count == 0;
+
+    /// <summary>The owner's today it was made for, so that a view
+    /// tells deferred rows apart by the same day.</summary>
+    public DateOnly Day { get; init; }
 }
 
 /// <summary>The counts the navigation shows beside its views.
@@ -511,7 +515,10 @@ public sealed class UiQueries(
         return new Agenda(
             shown.Where(item => item.DueDate < today).ToList(),
             shown.Where(item => item.DueDate == today).ToList(),
-            shown.Where(item => item.DueDate > today).ToList());
+            shown.Where(item => item.DueDate > today).ToList())
+        {
+            Day = today,
+        };
     }
 
     /// <summary>What the search page finds for a query (see
