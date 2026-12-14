@@ -101,6 +101,10 @@ public sealed class NudgeDbContext(
     /// reminder. Not part of the change log.</summary>
     public DbSet<Delivery> Deliveries => Set<Delivery>();
 
+    /// <summary>Phones that take pushes. Not part of the change
+    /// log.</summary>
+    public DbSet<PushDevice> PushDevices => Set<PushDevice>();
+
     /// <summary>
     /// Who is making the changes saved through this context: for
     /// example "web", or the name of an API token. It is recorded
@@ -321,6 +325,7 @@ public sealed class NudgeDbContext(
         modelBuilder.ApplyConfiguration(new ApiTokenConfiguration());
         modelBuilder.ApplyConfiguration(new TodoistLinkConfiguration());
         modelBuilder.ApplyConfiguration(new DeliveryConfiguration());
+        modelBuilder.ApplyConfiguration(new PushDeviceConfiguration());
     }
 
     /// <summary>

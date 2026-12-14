@@ -46,6 +46,16 @@
         android:name=".AlarmReceiver"
         android:exported="false" />
 
+    <!-- The server's pushes (Push.kt). Firebase delivers them to
+         this service through its own receiver. -->
+    <service
+        android:name=".NudgeMessagingService"
+        android:exported="false">
+      <intent-filter>
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
+
     <!-- Sets the alarms again after a reboot or an update.
          QUICKBOOT_POWERON is what some manufacturers send after a
          fast reboot. Exported so no boot broadcast is missed; another

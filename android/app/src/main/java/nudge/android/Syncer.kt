@@ -3,10 +3,12 @@ package nudge.android
 import android.content.Context
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.OkHttpClient
 
 /**
  * One sync: asks the server for what changed since the copy's
@@ -26,13 +28,37 @@ object Syncer {
     fun store(context: Context): CopyStore =
         CopyStore(File(context.filesDir, "copy.json"))
 
-    /** True if the copy is now up to date. */
-    suspend fun run(context: Context): Boolean = lock.withLock {
+    /** True if the copy is now up to date. With [deadlineMs] (epoch
+     * milliseconds), a sync that would end after it is not tried or
+     * is cut short, waiting for another sync counting too. */
+    suspend fun run(
+        context: Context,
+        deadlineMs: Long? = null,
+    ): Boolean = lock.withLock {
         try {
-            runLocked(context)
+            runLocked(context, deadlineMs)
         } finally {
             _finished.value += 1
         }
+    }
+
+    /** Margin left after a cut-short call, for what follows it. */
+    const val DEADLINE_MARGIN_MS = 1_000L
+
+    /**
+     * A client whose calls end by [deadlineMs], connect to last byte,
+     * or null if too little time is left. OkHttp's call timeout
+     * cancels the call, which a coroutine timeout cannot.
+     */
+    fun httpUntil(deadlineMs: Long, nowMs: Long): OkHttpClient? {
+        val left = deadlineMs - nowMs - DEADLINE_MARGIN_MS
+        if (left < DEADLINE_MARGIN_MS) {
+            return null
+        }
+
+        return NudgeClient.defaultHttp.newBuilder()
+            .callTimeout(left, TimeUnit.MILLISECONDS)
+            .build()
     }
 
     /**
@@ -66,10 +92,14 @@ object Syncer {
             store(context).clear()
             settings.lastSyncAt = 0
             Alarms.refresh(context)
+            PushWorker.setUpAgain(context)
         }
     }
 
-    private suspend fun runLocked(context: Context): Boolean {
+    private suspend fun runLocked(
+        context: Context,
+        deadlineMs: Long?,
+    ): Boolean {
         val settings = Settings(context)
         if (!settings.isSetUp) {
             settings.lastError = "Set the server and API token first."
@@ -79,7 +109,14 @@ object Syncer {
         val store = store(context)
         return try {
             val copy = store.load()
-            val answer = NudgeClient(settings.serverUrl, settings.token)
+            // Worked out just before the call, after everything else.
+            val http = if (deadlineMs == null) {
+                NudgeClient.defaultHttp
+            } else {
+                httpUntil(deadlineMs, System.currentTimeMillis())
+                    ?: return false
+            }
+            val answer = NudgeClient(settings.serverUrl, settings.token, http)
                 .sync(copy?.cursor, copy?.cursorCheck)
             store.save(copy?.apply(answer) ?: LocalCopy.of(answer))
             settings.lastSyncAt = System.currentTimeMillis()

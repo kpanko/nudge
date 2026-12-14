@@ -36,6 +36,45 @@ whether the phone showed it, and `/deliveries` lists the last 7
 days. The Missed tab lists reminders that came due with no answer,
 leaving out snoozed ones until they come back.
 
+## Pushes
+
+When the server has Firebase set up, it pushes to the phone
+through Firebase Cloud Messaging (DECISIONS.md, 2026-12-14 "Push
+through FCM, settings from the server"):
+
+- **sync**, a few seconds after any change on the server (web UI,
+  API, MCP, import, undo), so a reminder added on the web reaches
+  the phone at once instead of at the next 15-minute sync;
+- **remind**, once per firing, when a reminder came due 5 minutes
+  ago and no phone has logged it as fired, shown or answered. The
+  delivery log shows it as "the server sent a backup push".
+
+Either way the phone syncs, sets its alarms again and shows what is
+due. The app gets the Firebase settings from `GET /api/push/config`
+and starts Firebase in code, so there is no `google-services.json`
+in the repository; it leaves its push token at
+`POST /api/push/devices`. Without push on the server, the app syncs
+every 15 minutes as before.
+
+Setting it up, once: make a Firebase project, add an Android app
+with package `nudge.android`, download its `google-services.json`,
+and under Project settings, Service accounts, generate a private
+key. Then give both files to the server as secrets. Each secret
+holds the file's JSON or, easier to pass through a shell, base64 of
+it. In PowerShell, in the folder with the two files:
+
+```
+$a = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\service-account.json"))
+$g = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\google-services.json"))
+flyctl secrets set -a nudge-gtd Push__ServiceAccount=$a Push__GoogleServices=$g
+```
+
+In bash: `flyctl secrets set -a nudge-gtd
+Push__ServiceAccount="$(base64 -w0 service-account.json)"
+Push__GoogleServices="$(base64 -w0 google-services.json)"`.
+
+The server logs "Push: on" when it starts, or why push is off.
+
 ## Installing and updating
 
 Each signed build from main replaces `nudge.apk` and `latest.json`

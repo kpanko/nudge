@@ -6,6 +6,7 @@ using Nudge.Web.Auth;
 using Nudge.Web.Components;
 using Nudge.Web.Data;
 using Nudge.Web.Mcp;
+using Nudge.Web.Push;
 
 // "token create|list|revoke": manage API tokens without starting the
 // web server.
@@ -47,11 +48,23 @@ builder.Services.AddNudgeAuthentication();
 builder.Services.AddNudgeApi();
 builder.Services.AddNudgeOpenApi();
 builder.Services.AddNudgeMcp();
+
+// Pushes to the phone, when the deployment has Firebase's settings.
+builder.Services.AddNudgePush(builder.Configuration);
 builder.Services.AddNudgeWebUi(
     builder.Configuration,
     OwnerSignIn.From(builder.Configuration));
 var app = builder.Build();
 app.Logger.LogInformation("Owner time zone: {Zone}", ownerTimeZone);
+var push = app.Services.GetRequiredService<PushStatus>();
+if (push.Problem is { } pushProblem)
+{
+    app.Logger.LogError("Push is off: {Problem}", pushProblem);
+}
+else
+{
+    app.Logger.LogInformation("Push: {State}", push.On ? "on" : "off");
+}
 
 // Bring the schema up to date before serving anything. If a
 // migration fails the app stops here, where the failure shows,

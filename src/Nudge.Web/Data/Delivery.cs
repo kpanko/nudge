@@ -27,6 +27,11 @@ public enum DeliveryKind
     /// <summary>Swiped away, which is not an answer: it shows
     /// again.</summary>
     Swiped,
+
+    /// <summary>Written by the server, never sent by a phone: no
+    /// phone had confirmed it a while after it was due, so the
+    /// server sent a backup push to wake the phone.</summary>
+    Pushed,
 }
 
 /// <summary>
