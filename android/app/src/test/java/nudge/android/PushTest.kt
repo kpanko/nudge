@@ -96,4 +96,24 @@ class PushTest {
             Push.registrationKey(signIn.copy(serverUrl = "https://other.example"), "push-token-1"),
         )
     }
+
+    @Test
+    fun httpUntil_LeavesAMarginBeforeTheDeadline() {
+        val http = Syncer.httpUntil(deadlineMs = 15_000, nowMs = 0)!!
+
+        assertEquals(14_000, http.callTimeoutMillis)
+    }
+
+    @Test
+    fun httpUntil_AfterWaitingForAnotherSync_HasOnlyWhatIsLeft() {
+        val http = Syncer.httpUntil(deadlineMs = 15_000, nowMs = 10_000)!!
+
+        assertEquals(4_000, http.callTimeoutMillis)
+    }
+
+    @Test
+    fun httpUntil_TooLate_IsNull() {
+        assertNull(Syncer.httpUntil(deadlineMs = 15_000, nowMs = 13_500))
+        assertNull(Syncer.httpUntil(deadlineMs = 15_000, nowMs = 20_000))
+    }
 }

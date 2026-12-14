@@ -3,6 +3,7 @@ package nudge.android
 import android.content.Context
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -27,17 +28,43 @@ object Syncer {
     fun store(context: Context): CopyStore =
         CopyStore(File(context.filesDir, "copy.json"))
 
-    /** True if the copy is now up to date. [http] may bound how
-     * long the server can take. */
+    /** True if the copy is now up to date. With [deadlineMs] (epoch
+     * milliseconds), a sync that would end after it is not tried or
+     * is cut short, waiting for another sync counting too. */
     suspend fun run(
         context: Context,
-        http: OkHttpClient = NudgeClient.defaultHttp,
+        deadlineMs: Long? = null,
     ): Boolean = lock.withLock {
         try {
+            val http = if (deadlineMs == null) {
+                NudgeClient.defaultHttp
+            } else {
+                httpUntil(deadlineMs, System.currentTimeMillis())
+                    ?: return@withLock false
+            }
             runLocked(context, http)
         } finally {
             _finished.value += 1
         }
+    }
+
+    /** Margin left after a cut-short call, for what follows it. */
+    const val DEADLINE_MARGIN_MS = 1_000L
+
+    /**
+     * A client whose calls end by [deadlineMs], connect to last byte,
+     * or null if too little time is left. OkHttp's call timeout
+     * cancels the call, which a coroutine timeout cannot.
+     */
+    fun httpUntil(deadlineMs: Long, nowMs: Long): OkHttpClient? {
+        val left = deadlineMs - nowMs - DEADLINE_MARGIN_MS
+        if (left < DEADLINE_MARGIN_MS) {
+            return null
+        }
+
+        return NudgeClient.defaultHttp.newBuilder()
+            .callTimeout(left, TimeUnit.MILLISECONDS)
+            .build()
     }
 
     /**
