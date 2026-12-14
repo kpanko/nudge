@@ -35,6 +35,10 @@ history.
   workflow, run by hand from the Actions tab). First drill run
   2026-12-14: integrity ok, the restored copy matched the live
   file's size and its newest change was the live one.
+- PR #83: deferred items in Today's "Next seven days" are shown
+  dimmed, "from <day>", no complete button; still left out of
+  Overdue, Today and the count. Waiting for CodeRabbit and the
+  owner's go-ahead to merge.
 
 ## Next up (M5, order agreed 2026-12-14)
 1. Push (Firebase Cloud Messaging) for "sync now" and backup

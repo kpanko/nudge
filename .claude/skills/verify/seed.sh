@@ -232,7 +232,8 @@ _nv_seed_data() {
 
     # Deferred: hidden from the action lists until their day. The
     # passport is due within the week but deferred past today, so the
-    # Today view leaves it out.
+    # Today view shows it dimmed in Next seven days, with no complete
+    # button.
     _nv_seed_item NV_SEED_BEDS deferred-beds \
         "\"title\":\"Plan the spring vegetable beds\",
          \"list\":\"nextAction\",\"deferUntil\":\"$(_nv_day 10)\",

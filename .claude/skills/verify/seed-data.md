@@ -44,13 +44,13 @@ tiles under it.
 | `NV_SEED_LIGHTHOUSE` | Visit the lighthouse museum | Someday | | |
 | `NV_SEED_BIRDBOX` | Build a bird box | Someday | | |
 | `NV_SEED_BEDS` | Plan the spring vegetable beds | Next | home, deferred to T+10 | |
-| `NV_SEED_PASSPORT` | Renew the passport | Next | computer, deferred to T+3, due T+5 | left out: deferred |
+| `NV_SEED_PASSPORT` | Renew the passport | Next | computer, deferred to T+3, due T+5 | Week, dimmed: deferred |
 | `NV_SEED_BOOKS` | Return the library books | Next | errands, **done** | |
 | `NV_SEED_GUTTERS` | Clear the leaves from the gutters | Next | home, **done** | |
 | `NV_SEED_DATE` | Choose a date for the reunion | Next | computer, reunion, **done** | |
 
-So the Today view has 2 overdue rows, 3 for today and 8 in the next
-seven days, and its count is 5. Open items: Inbox 4, Next 16, Waiting
+So the Today view has 2 overdue rows, 3 for today and 9 in the next
+seven days (one of them deferred, so dimmed), and its count is 5. Open items: Inbox 4, Next 16, Waiting
 3, Someday 3. Completion history has 4 rows (three items done for
 good, one occurrence of the plants). The change log has 42 changes,
 all from the run's token.

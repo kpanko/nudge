@@ -108,6 +108,43 @@ public sealed class AgendaTests : IAsyncLifetime
         Assert.Empty(agenda.NextSevenDays);
     }
 
+    // A task that can't be done before its day still belongs in the
+    // week ahead, for planning; Overdue and Today stay actionable.
+    [Fact]
+    public void NextSevenDays_KeepsDeferred_ButNotTheCount()
+    {
+        var onDueDay = Due("Deferred to its due day", Day.AddDays(5));
+        onDueDay.DeferUntil = Day.AddDays(5);
+        var pastDueDay = Due("Deferred past its due day", Day.AddDays(2));
+        pastDueDay.DeferUntil = Day.AddDays(9);
+        var beyond = Due("Deferred, due in nine days", Day.AddDays(9));
+        beyond.DeferUntil = Day.AddDays(3);
+        var today = Due("Deferred, due today", Day);
+        today.DeferUntil = Day.AddDays(1);
+        var items = new[]
+        {
+            onDueDay,
+            pastDueDay,
+            beyond,
+            today,
+            Due("Not deferred", Day.AddDays(1)),
+        };
+
+        var agenda = UiQueries.AgendaOf(items, Day);
+
+        Assert.Empty(agenda.Overdue);
+        Assert.Empty(agenda.Today);
+        Assert.Equal(
+            [
+                "Not deferred",
+                "Deferred past its due day",
+                "Deferred to its due day",
+            ],
+            Titles(agenda.NextSevenDays));
+        Assert.Equal(0, agenda.Count);
+        Assert.Equal(Day, agenda.Day);
+    }
+
     [Fact]
     public void Orders_ByDate_Time_Priority_ThenTitle()
     {
@@ -162,7 +199,7 @@ public sealed class AgendaTests : IAsyncLifetime
             NudgeWebFactory.TimeZone);
         var at = new DateTimeOffset(2026, 11, 13, 12, 0, 0, TimeSpan.Zero);
         int?[] offsets = [null, -9, -1, 0, 1, 6, 7, 8, 30];
-        int?[] defers = [null, -1, 0, 1];
+        int?[] defers = [null, -1, 0, 1, 7];
         var n = 0;
         using (var scope = _host.Services.CreateScope())
         {
@@ -187,7 +224,9 @@ public sealed class AgendaTests : IAsyncLifetime
                             item.DeferUntil = Day.AddDays(put);
                         }
 
-                        switch (n++ % 5)
+                        // Six, not five: prime to the defer dates'
+                        // count, so each defer date meets every fate.
+                        switch (n++ % 6)
                         {
                             case 3:
                                 item.Complete(at, zone);
@@ -297,6 +336,39 @@ public sealed class AgendaTests : IAsyncLifetime
         var facts = page.Texts("li.item .facts");
         Assert.Contains(facts, f => f.Contains("Waiting for"));
         Assert.DoesNotContain(facts, f => f.Contains("Next action"));
+    }
+
+    // A deferred item in the week ahead is drawn dimmed, with no
+    // complete button, its facts led by the day it can be done.
+    [Fact]
+    public async Task Page_DimsDeferred_WithoutCompleteButton()
+    {
+        await ItemAsync(
+            "Collect the points",
+            ""","list":"nextAction","due":{"date":"2026-11-18"},"""
+                + "\"deferUntil\":\"2026-11-18\"");
+        await ItemAsync(
+            "Water the plants",
+            ""","list":"nextAction","due":{"date":"2026-11-16"}""");
+
+        var page = await UiPage.OpenAsync(_host, "/today");
+
+        var rows = page.Document.QuerySelectorAll("li.item");
+        Assert.Equal(2, rows.Length);
+        var plain = rows.Single(r => r.TextContent.Contains("Water"));
+        var deferred = rows.Single(r => r.TextContent.Contains("points"));
+        Assert.False(plain.ClassList.Contains("deferred"));
+        Assert.NotNull(plain.QuerySelector("button.complete"));
+        Assert.True(deferred.ClassList.Contains("deferred"));
+        Assert.Null(deferred.QuerySelector("button.complete"));
+        Assert.NotNull(deferred.QuerySelector(".not-yet"));
+        Assert.Equal(
+            "from Wed 18 Nov",
+            deferred.QuerySelector(".facts > .fact")!.TextContent.Trim());
+        Assert.DoesNotContain(
+            "deferred until",
+            deferred.QuerySelector(".facts")!.TextContent);
+        Assert.Empty(page.Texts("nav.views a .count"));
     }
 
     [Fact]

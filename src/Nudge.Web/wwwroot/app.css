@@ -758,6 +758,40 @@ button.check:disabled {
     cursor: default;
 }
 
+/* A row shown for planning but deferred past today: the same grid
+   as a row with a complete button, an empty dashed mark in its
+   place, and a quieter title. */
+.items > .item.deferred {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+        "check title when more"
+        "check preview when more"
+        "check facts when more";
+}
+
+.item > .not-yet {
+    grid-area: check;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-height);
+    min-height: var(--control-height);
+}
+
+.item > .not-yet::before {
+    content: "";
+    box-sizing: border-box;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 2px dashed var(--line);
+    border-radius: 50%;
+}
+
+.item.deferred > a {
+    color: var(--muted);
+    font-weight: 400;
+}
+
 /* The row's small buttons: the quick date and organize. */
 .when-button,
 .organize-toggle {
