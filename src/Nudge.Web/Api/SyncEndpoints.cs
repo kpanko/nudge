@@ -33,12 +33,19 @@ internal static class SyncEndpoints
                 + " each reminder fires, worked out in the owner's time"
                 + " zone (timeZone) as the server does. A cursor ahead of the server's (the database"
                 + " was restored) gives a full answer. Something may"
-                + " be sent twice, never missed.")
+                + " be sent twice, never missed. Send cursorCheck"
+                + " back as check: if the change the cursor names is"
+                + " no longer the same one (the database was restored"
+                + " and has moved on), the answer is full.")
             .Takes(
                 new QueryParameter(
                     "after",
                     typeof(long),
-                    "The cursor of the previous answer."));
+                    "The cursor of the previous answer."),
+                new QueryParameter(
+                    "check",
+                    typeof(long),
+                    "The cursorCheck of the previous answer."));
     }
 
     private static async Task<IResult> SyncAsync(
@@ -50,6 +57,7 @@ internal static class SyncEndpoints
         {
             var query = new Query(http);
             var after = query.Long("after");
+            var check = query.Long("check");
             var aborted = http.RequestAborted;
 
             // The cursor is read before the rows, so a change saved
@@ -57,7 +65,13 @@ internal static class SyncEndpoints
             // never.
             var cursor = await db.Changes
                 .MaxAsync(change => (long?)change.Id, aborted) ?? 0;
-            if (after is not { } since || since > cursor)
+            // A restored database numbers its new changes from where
+            // the backup ended, so a cursor from before the restore
+            // can name a change that is now another one. The check
+            // (when that change was made) tells them apart.
+            if (after is not { } since
+                || since > cursor
+                || !await SameChangeAsync(db, since, check, aborted))
             {
                 return TypedResults.Ok(
                     await FullAsync(db, zone, cursor, aborted));
@@ -77,6 +91,42 @@ internal static class SyncEndpoints
         }
     }
 
+    /// <summary>The check that goes with a cursor: when the change
+    /// it names was made, in ticks; null for cursor 0.</summary>
+    private static async Task<long?> CheckOfAsync(
+        NudgeDbContext db,
+        long cursor,
+        CancellationToken aborted)
+    {
+        if (cursor == 0)
+        {
+            return null;
+        }
+
+        var at = await db.Changes
+            .Where(change => change.Id == cursor)
+            .Select(change => (DateTimeOffset?)change.At)
+            .FirstOrDefaultAsync(aborted);
+        return at?.UtcTicks;
+    }
+
+    /// <summary>False if the change numbered <paramref name="since"/>
+    /// is not the one the check was given for. With no check (an
+    /// older app) or cursor 0 there is nothing to compare.</summary>
+    private static async Task<bool> SameChangeAsync(
+        NudgeDbContext db,
+        long since,
+        long? check,
+        CancellationToken aborted)
+    {
+        if (check is null || since == 0)
+        {
+            return true;
+        }
+
+        return await CheckOfAsync(db, since, aborted) == check;
+    }
+
     private static async Task<SyncView> FullAsync(
         NudgeDbContext db,
         OwnerTimeZone zone,
@@ -92,6 +142,7 @@ internal static class SyncEndpoints
         var contexts = await db.Contexts.ToListAsync(aborted);
         return new SyncView(
             cursor,
+            await CheckOfAsync(db, cursor, aborted),
             true,
             zone.Zone.Id,
             items.Select(ItemView.Of).ToList(),
@@ -127,6 +178,7 @@ internal static class SyncEndpoints
             .ToListAsync(aborted);
         return new SyncView(
             cursor,
+            await CheckOfAsync(db, cursor, aborted),
             false,
             zone.Zone.Id,
             items.Select(ItemView.Of).ToList(),
@@ -283,6 +335,9 @@ internal static class SyncEndpoints
 /// <summary>One answer of the sync endpoint.</summary>
 /// <param name="Cursor">The number of the last change this answer
 /// covers; send it as after next time.</param>
+/// <param name="CursorCheck">When the change the cursor names was
+/// made, in ticks; send it as check next time. Null for cursor 0.
+/// </param>
 /// <param name="Full">True if this is everything, to replace the
 /// copy; false if it is only what changed.</param>
 /// <param name="TimeZone">The owner's time zone, an IANA id such as
@@ -296,6 +351,7 @@ internal static class SyncEndpoints
 /// open; always empty on a full answer.</param>
 public sealed record SyncView(
     long Cursor,
+    long? CursorCheck,
     bool Full,
     string TimeZone,
     IReadOnlyList<ItemView> Items,

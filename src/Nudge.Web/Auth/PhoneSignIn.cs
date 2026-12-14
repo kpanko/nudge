@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
 using Nudge.Web.Data;
 
 namespace Nudge.Web.Auth;
@@ -153,6 +154,19 @@ public static partial class PhoneSignIn
                 System.Globalization.CultureInfo.InvariantCulture)
             + "-"
             + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(3));
+        // One phone, one sign-in: the tokens earlier sign-ins made
+        // are revoked with the same save that makes the new one.
+        // Tokens made by hand, under other names, are left alone.
+        var earlier = await db.ApiTokens
+            .Where(
+                row => row.Name.StartsWith(TokenNamePrefix)
+                    && row.RevokedAt == null)
+            .ToListAsync(cancellationToken);
+        foreach (var row in earlier)
+        {
+            row.Revoke(now);
+        }
+
         var (token, _) = await ApiTokens.CreateAsync(
             db,
             name,

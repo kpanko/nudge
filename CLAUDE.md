@@ -26,6 +26,9 @@ Run `/end-session` to save state. Skip it only if nothing changed.
 - When a significant design decision is made, add it to DECISIONS.md.
 - When you hit a blocker, add it to STATUS.md under Blockers.
 - Do not modify VISION.md without explicitly discussing it with the user.
+- Keep STATUS.md to one page of current state; lasting how-to notes
+  go in `docs/DEV-NOTES.md`. DECISIONS.md is long: search it for
+  the topic rather than reading it whole.
 
 ## GitHub Integration (optional)
 
