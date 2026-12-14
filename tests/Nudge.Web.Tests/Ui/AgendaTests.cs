@@ -224,7 +224,9 @@ public sealed class AgendaTests : IAsyncLifetime
                             item.DeferUntil = Day.AddDays(put);
                         }
 
-                        switch (n++ % 5)
+                        // Six, not five: prime to the defer dates'
+                        // count, so each defer date meets every fate.
+                        switch (n++ % 6)
                         {
                             case 3:
                                 item.Complete(at, zone);
