@@ -116,6 +116,40 @@ public sealed class PhoneSignInTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
     }
 
+    private Task<HttpResponseMessage> SyncWithAsync(string token)
+    {
+        return _host.SendAsync(
+            HttpMethod.Get,
+            "/api/sync",
+            withCookies: false,
+            authorization: $"Bearer {token}");
+    }
+
+    private async Task<string> PhoneTokenAsync()
+    {
+        var reply = await ExchangeAsync(await CodeAsync());
+        Assert.Equal(HttpStatusCode.OK, reply.StatusCode);
+        var body = JsonNode.Parse(await reply.Content.ReadAsStringAsync())!;
+        return body["token"]!.GetValue<string>();
+    }
+
+    [Fact]
+    public async Task SigningInAgain_RevokesTheEarlierPhoneToken()
+    {
+        await _host.SignInAsync();
+        var byHand = await _host.CreateTokenAsync("invented-agent");
+        var first = await PhoneTokenAsync();
+        _host.Factory.Clock!.Now = Now + TimeSpan.FromMinutes(1);
+
+        var second = await PhoneTokenAsync();
+
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await SyncWithAsync(first)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SyncWithAsync(second)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SyncWithAsync(byHand)).StatusCode);
+    }
+
     [Fact]
     public async Task ThePage_ShowsWhoIsSigningIn_AndIsNotKept()
     {

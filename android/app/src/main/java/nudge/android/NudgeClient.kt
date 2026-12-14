@@ -38,10 +38,18 @@ class NudgeClient(
     private val http: OkHttpClient = defaultHttp,
 ) {
     /** GET /api/sync, everything if [after] is null. */
-    suspend fun sync(after: Long?): SyncView = withContext(Dispatchers.IO) {
+    suspend fun sync(
+        after: Long?,
+        check: Long? = null,
+    ): SyncView = withContext(Dispatchers.IO) {
         val url = base().newBuilder()
             .addPathSegments("api/sync")
             .apply { if (after != null) addQueryParameter("after", "$after") }
+            .apply {
+                if (after != null && check != null) {
+                    addQueryParameter("check", "$check")
+                }
+            }
             .build()
         val request = Request.Builder()
             .url(url)

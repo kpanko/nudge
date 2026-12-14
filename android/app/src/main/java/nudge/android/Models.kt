@@ -18,6 +18,8 @@ val NudgeJson = Json {
 @Serializable
 data class SyncView(
     val cursor: Long,
+    /** Sent back as check, so a restored server answers in full. */
+    val cursorCheck: Long? = null,
     val full: Boolean,
     val timeZone: String,
     val items: List<ItemView>,

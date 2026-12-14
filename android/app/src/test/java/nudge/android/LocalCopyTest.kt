@@ -14,6 +14,7 @@ class LocalCopyTest {
         val copy = LocalCopy.of(Fixtures.full())
 
         assertEquals(12L, copy.cursor)
+        assertEquals(638700000000000000L, copy.cursorCheck)
         assertEquals("America/New_York", copy.timeZone)
         assertEquals(listOf(plants, compost), copy.items.map { it.id })
         assertEquals("14:30:00", copy.items[0].due?.time)
@@ -27,9 +28,12 @@ class LocalCopyTest {
         val copy = LocalCopy.of(Fixtures.full())
         val renamed = copy.items[1].copy(title = "Buy more compost")
 
-        val next = copy.apply(Fixtures.delta(13, items = listOf(renamed)))
+        val next = copy.apply(
+            Fixtures.delta(13, cursorCheck = 7, items = listOf(renamed)),
+        )
 
         assertEquals(13L, next.cursor)
+        assertEquals(7L, next.cursorCheck)
         assertEquals(
             setOf("Water the plants", "Buy more compost"),
             next.items.map { it.title }.toSet(),

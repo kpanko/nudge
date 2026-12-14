@@ -3609,3 +3609,44 @@ an App Link from a redirect may stay in the browser.
 until revoked. A restart of the server drops codes waiting to be
 used, which only means signing in again.
 
+
+## 2026-12-14 Sync cursors carry a check against restores
+
+**Context:** A database restored from the Litestream backup loses
+the changes made after the backup's last copy, and its next changes
+take their numbers again. A phone whose cursor came from the lost
+changes would then get a delta that skips the new changes up to its
+cursor and keeps rows the lost changes wrote. A cursor ahead of the
+server's was already answered in full, but only until new changes
+pass it (architecture review, 2026-12-13).
+
+**Decision:** Every sync answer carries `cursorCheck`: when the
+change its cursor names was made, in ticks (null for cursor 0). The
+app keeps it with the cursor and sends it back as `check`. If the
+change numbered `after` was made at another time, the answer is
+full. An app that sends no check is answered as before.
+
+**Alternatives considered:** A database id kept in a table of its
+own: needs a migration, and a restore brings the same id back, so
+it would not tell a restored database apart. A cursor made of text:
+breaks the apps already installed.
+
+**Consequences:** No schema change. Two changes made in the same
+100 ns would share a check; a restore cannot produce that.
+
+## 2026-12-14 A phone sign-in revokes the earlier phone tokens
+
+**Context:** Each Google sign-in of the app made a new API token
+named `phone-...`, and the earlier ones stayed active for good.
+
+**Decision:** `/phone/token` revokes every active token whose name
+begins with `phone-` in the same save that makes the new one.
+Tokens made with the token command line, under other names, are
+untouched.
+
+**Alternatives considered:** The app sending its old token to be
+revoked: misses a token left by an app that was uninstalled. Token
+expiry: the phone would have to sign in again from time to time.
+
+**Consequences:** Only one phone can be signed in with Google at a
+time. A second device needs a token made by hand.

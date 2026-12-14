@@ -5,6 +5,7 @@ object Fixtures {
     const val FULL = """
     {
       "cursor": 12,
+      "cursorCheck": 638700000000000000,
       "full": true,
       "timeZone": "America/New_York",
       "items": [
@@ -88,6 +89,7 @@ object Fixtures {
 
     fun delta(
         cursor: Long,
+        cursorCheck: Long? = null,
         items: List<ItemView> = emptyList(),
         reminderTimes: List<ReminderTime> = emptyList(),
         itemsGone: List<String> = emptyList(),
@@ -95,6 +97,7 @@ object Fixtures {
         projectsGone: List<String> = emptyList(),
     ) = SyncView(
         cursor = cursor,
+        cursorCheck = cursorCheck,
         full = false,
         timeZone = "America/New_York",
         items = items,
