@@ -71,12 +71,12 @@ sent when no page is open (DECISIONS.md, 2026-12-08).
 ### Offline and sync
 
 The phone keeps its own copy of the data and applies changes
-locally, repeating items included, so it has the recurrence rules
-in Kotlin as well. The server stays the authority: offline changes
-are queued and replayed with idempotency keys, and what the server
-answers replaces the phone's own result. One set of recurrence
-test cases, kept as data, is run by both the C# and the Kotlin
-engine.
+locally. Recurrence lives only on the server: with each repeating
+item it sends the item's next dates, so the phone can show and
+complete a repeat offline without its own copy of the rules. The
+server stays the authority: offline changes are queued and replayed
+with idempotency keys, and what the server answers replaces the
+phone's own result.
 
 ### Recurrence
 
