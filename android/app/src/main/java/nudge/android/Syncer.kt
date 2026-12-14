@@ -80,7 +80,7 @@ object Syncer {
         return try {
             val copy = store.load()
             val answer = NudgeClient(settings.serverUrl, settings.token)
-                .sync(copy?.cursor)
+                .sync(copy?.cursor, copy?.cursorCheck)
             store.save(copy?.apply(answer) ?: LocalCopy.of(answer))
             settings.lastSyncAt = System.currentTimeMillis()
             settings.lastError = ""

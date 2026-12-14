@@ -330,7 +330,53 @@ public sealed class SyncTests : IDisposable
         Assert.Equal(["Buy compost"], Titles(sync));
     }
 
+    [Fact]
+    public async Task Check_OfTheSameChange_GivesADelta()
+    {
+        await ItemAsync("Buy compost");
+        var first = await SyncAsync();
+        var cursor = Cursor(first);
+        var check = first["cursorCheck"]!.GetValue<long>();
+        await ItemAsync("Rake the leaves");
+
+        var sync = await _api.GetAsync(
+            $"/api/sync?after={cursor}&check={check}");
+
+        Assert.False(sync["full"]!.GetValue<bool>());
+        Assert.Equal(["Rake the leaves"], Titles(sync));
+        Assert.NotNull(sync["cursorCheck"]);
+    }
+
+    [Fact]
+    public async Task Check_OfAnotherChange_GivesAFullAnswer()
+    {
+        // As after a restore: the cursor's number now names a change
+        // made at another time.
+        await ItemAsync("Buy compost");
+        var first = await SyncAsync();
+        var cursor = Cursor(first);
+        var check = first["cursorCheck"]!.GetValue<long>();
+        await ItemAsync("Rake the leaves");
+
+        var sync = await _api.GetAsync(
+            $"/api/sync?after={cursor}&check={check + 1}");
+
+        Assert.True(sync["full"]!.GetValue<bool>());
+        Assert.Equal(
+            ["Buy compost", "Rake the leaves"],
+            Titles(sync).Order().ToList());
+    }
+
+    [Fact]
+    public async Task CursorZero_HasNoCheck()
+    {
+        var sync = await SyncAsync();
+
+        Assert.Null(sync["cursorCheck"]);
+    }
+
     [Theory]
+    [InlineData("?after=1&check=soon")]
     [InlineData("?after=soon")]
     [InlineData("?after=-1")]
     [InlineData("?since=1")]

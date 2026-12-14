@@ -33,6 +33,19 @@ class NudgeClientTest {
     }
 
     @Test
+    fun sync_SendsTheCheckWithTheCursor() = runTest {
+        server.enqueue(MockResponse().setBody(Fixtures.FULL))
+
+        val answer = client().sync(41, 638700000000000000)
+
+        assertEquals(
+            "/api/sync?after=41&check=638700000000000000",
+            server.takeRequest().path,
+        )
+        assertEquals(638700000000000000L, answer.cursorCheck)
+    }
+
+    @Test
     fun sync_WithoutACursor_AsksForEverything() = runTest {
         server.enqueue(MockResponse().setBody(Fixtures.FULL))
 

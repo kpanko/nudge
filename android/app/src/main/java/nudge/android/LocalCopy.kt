@@ -13,6 +13,8 @@ import kotlinx.serialization.SerializationException
 @Serializable
 data class LocalCopy(
     val cursor: Long,
+    /** Goes with [cursor] as check; null from an older server. */
+    val cursorCheck: Long? = null,
     val timeZone: String,
     val items: List<ItemView>,
     val reminderTimes: List<ReminderTime>,
@@ -33,6 +35,7 @@ data class LocalCopy(
         val itemsOut = sentItems + answer.itemsGone
         return LocalCopy(
             cursor = answer.cursor,
+            cursorCheck = answer.cursorCheck,
             timeZone = answer.timeZone,
             items = replace(items, answer.items, itemsOut) { it.id },
             reminderTimes = reminderTimes.filter { it.itemId !in itemsOut }
@@ -53,6 +56,7 @@ data class LocalCopy(
     companion object {
         fun of(answer: SyncView): LocalCopy = LocalCopy(
             cursor = answer.cursor,
+            cursorCheck = answer.cursorCheck,
             timeZone = answer.timeZone,
             items = answer.items,
             reminderTimes = answer.reminderTimes,
