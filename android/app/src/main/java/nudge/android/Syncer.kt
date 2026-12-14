@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.OkHttpClient
 
 /**
  * One sync: asks the server for what changed since the copy's
@@ -26,10 +27,14 @@ object Syncer {
     fun store(context: Context): CopyStore =
         CopyStore(File(context.filesDir, "copy.json"))
 
-    /** True if the copy is now up to date. */
-    suspend fun run(context: Context): Boolean = lock.withLock {
+    /** True if the copy is now up to date. [http] may bound how
+     * long the server can take. */
+    suspend fun run(
+        context: Context,
+        http: OkHttpClient = NudgeClient.defaultHttp,
+    ): Boolean = lock.withLock {
         try {
-            runLocked(context)
+            runLocked(context, http)
         } finally {
             _finished.value += 1
         }
@@ -70,7 +75,10 @@ object Syncer {
         }
     }
 
-    private suspend fun runLocked(context: Context): Boolean {
+    private suspend fun runLocked(
+        context: Context,
+        http: OkHttpClient,
+    ): Boolean {
         val settings = Settings(context)
         if (!settings.isSetUp) {
             settings.lastError = "Set the server and API token first."
@@ -80,7 +88,7 @@ object Syncer {
         val store = store(context)
         return try {
             val copy = store.load()
-            val answer = NudgeClient(settings.serverUrl, settings.token)
+            val answer = NudgeClient(settings.serverUrl, settings.token, http)
                 .sync(copy?.cursor, copy?.cursorCheck)
             store.save(copy?.apply(answer) ?: LocalCopy.of(answer))
             settings.lastSyncAt = System.currentTimeMillis()

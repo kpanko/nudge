@@ -105,13 +105,20 @@ public sealed record ServiceAccount(
         var key = PushSettings.Required(root["private_key"], "private_key");
         try
         {
+            // A public key imports too, and fails only when signing.
             using var rsa = System.Security.Cryptography.RSA.Create();
             rsa.ImportFromPem(key);
+            rsa.SignData(
+                [0],
+                System.Security.Cryptography.HashAlgorithmName.SHA256,
+                System.Security.Cryptography.RSASignaturePadding.Pkcs1);
         }
-        catch (ArgumentException)
+        catch (Exception e) when (e is ArgumentException
+            or System.Security.Cryptography.CryptographicException)
         {
             throw new FormatException(
-                "The service account's private_key is not an RSA key.");
+                "The service account's private_key is not an RSA"
+                + " private key.");
         }
 
         return new ServiceAccount(

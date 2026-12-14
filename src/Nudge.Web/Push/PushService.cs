@@ -18,16 +18,38 @@ public sealed class PushService(
 
     protected override async Task ExecuteAsync(CancellationToken stopping)
     {
+        // Where to start: the change log as it stands, so nothing
+        // from before the start is pushed. Tried until it works.
         long seen;
-        try
+        var wait = TimeSpan.FromSeconds(5);
+        while (true)
         {
-            seen = await RunAsync(
-                (work, ct) => work.LastChangeAsync(ct),
-                stopping);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
+            try
+            {
+                seen = await RunAsync(
+                    (work, ct) => work.LastChangeAsync(ct),
+                    stopping);
+                break;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                log.LogWarning(e, "Push: the change log could not be read.");
+                try
+                {
+                    await Task.Delay(wait, stopping);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+
+                wait = TimeSpan.FromSeconds(
+                    Math.Min(wait.TotalSeconds * 2, 300));
+            }
         }
 
         var nextBackup = DateTimeOffset.MinValue;

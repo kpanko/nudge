@@ -158,6 +158,44 @@ public sealed class PushTests : IDisposable
     }
 
     [Fact]
+    public void Settings_WithAPublicKey_AreOff()
+    {
+        using var rsa = RSA.Create(2048);
+
+        Assert.Null(
+            Settings(
+                AccountJson(rsa.ExportSubjectPublicKeyInfoPem()),
+                ServicesJson(),
+                out var problem));
+        Assert.Contains("private_key", problem);
+    }
+
+    [Fact]
+    public void Settings_WithABrokenKey_AreOff()
+    {
+        var broken = "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----";
+
+        Assert.Null(Settings(AccountJson(broken), ServicesJson(), out var problem));
+        Assert.Contains("private_key", problem);
+    }
+
+    [Fact]
+    public async Task Sync_KeepsATokenRegisteredWhileSending()
+    {
+        await RegisterAsync("push-token-1");
+        await _api.CreateItemAsync("""{"title":"Buy stamps"}""");
+        var sender = new FakeSender
+        {
+            Outcome = PushOutcome.Gone,
+            During = () => RegisterAsync("push-token-2").GetAwaiter().GetResult(),
+        };
+
+        await WorkAsync(sender, work => work.SyncIfChangedAsync(0, default));
+
+        Assert.Contains("push-token-2", Assert.Single(_api.Rows("PushDevices")), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Settings_WithoutTheApp_AreOff()
     {
         Assert.Null(
@@ -470,12 +508,16 @@ public sealed class PushTests : IDisposable
 
         public List<(string Token, string Kind)> Sent { get; } = [];
 
+        /// <summary>Runs while a push is on its way.</summary>
+        public Action? During { get; init; }
+
         public Task<PushOutcome> SendAsync(
             string token,
             IReadOnlyDictionary<string, string> data,
             CancellationToken cancellationToken)
         {
             Sent.Add((token, data["kind"]));
+            During?.Invoke();
             return Task.FromResult(Outcome);
         }
     }

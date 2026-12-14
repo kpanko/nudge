@@ -140,7 +140,9 @@ public sealed class PushWork(
         IReadOnlyDictionary<string, string> data,
         CancellationToken cancellationToken)
     {
-        var devices = await db.PushDevices.ToListAsync(cancellationToken);
+        var devices = await db.PushDevices
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
         var gone = new List<PushDevice>();
         foreach (var device in devices)
         {
@@ -159,10 +161,15 @@ public sealed class PushWork(
             log.LogInformation(
                 "Push: forgetting {Count} phones Firebase no longer knows.",
                 gone.Count);
-            db.Source = $"push:{ServerDevice}";
-            db.Description = "Forget push tokens";
-            db.PushDevices.RemoveRange(gone);
-            await db.SaveChangesAsync(cancellationToken);
+            // Only while it still holds the token Firebase refused:
+            // the phone may have left a new one meanwhile.
+            foreach (var device in gone)
+            {
+                var (name, token) = (device.Device, device.Token);
+                await db.PushDevices
+                    .Where(d => d.Device == name && d.Token == token)
+                    .ExecuteDeleteAsync(cancellationToken);
+            }
         }
     }
 

@@ -183,8 +183,11 @@ class PushWorker(
 class NudgeMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val context = applicationContext
+        // The timeout ends a wait for another sync; the call
+        // timeout ends a slow server, whose blocking call a
+        // coroutine timeout cannot stop.
         val synced = runBlocking {
-            withTimeoutOrNull(SYNC_WITHIN_MS) { Syncer.run(context) }
+            withTimeoutOrNull(SYNC_WITHIN_MS) { Syncer.run(context, http) }
         }
         if (synced != true) {
             SyncWorker.syncSoon(context)
@@ -203,5 +206,10 @@ class NudgeMessagingService : FirebaseMessagingService() {
     companion object {
         /** Android gives a high-priority push about 20 seconds. */
         const val SYNC_WITHIN_MS = 15_000L
+
+        /** Gives up on the server in time for the fallback. */
+        private val http = NudgeClient.defaultHttp.newBuilder()
+            .callTimeout(SYNC_WITHIN_MS - 3_000, TimeUnit.MILLISECONDS)
+            .build()
     }
 }
