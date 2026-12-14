@@ -3664,3 +3664,29 @@ side only takes the owner's cookie.
 "not confirmed by the phone"; step 5's backup push will use the
 same test. Missed still keeps a reminder until the item is
 completed or rescheduled, as before.
+
+## 2026-12-14 Push first, next dates from the server, Room before edits
+
+**Context:** An architecture review of the rest of M5 raised three
+points; the owner agreed with all of them.
+
+**Decision:** Push ("sync now" after every change, and the backup
+push) moves up to right after the delivery log, so a reminder set on
+the web reaches the phone within seconds rather than at the next
+15-minute sync. The phone does not get a recurrence engine of its
+own: each sync sends a repeating item's next date, which the phone
+uses to advance an item completed offline until the server answers.
+The phone's JSON files give way to a Room database before offline
+editing starts.
+
+**Alternatives considered:** The order of 2026-12-13 ("The rest of
+M5, in order"): reminders made on the web could wait up to 15
+minutes, and the Kotlin engine would be a second copy of the
+hardest code to keep right.
+
+**Consequences:** VISION.md's "recurrence rules in Kotlin as well"
+and the shared test cases run by both engines no longer describe
+the plan; VISION.md is unchanged until the owner says otherwise.
+The shared cases stay, run by the C# engine. An item completed
+offline more than once before a sync advances only as far as the
+dates the last sync sent.
