@@ -90,13 +90,14 @@ object Alarms {
         DeliveryWorker.sendSoon(context)
     }
 
-    /** Shown, or blocked when notifications are off for the app. */
-    private fun shownKind(context: Context): DeliveryKind =
-        if (notificationsEnabled(context)) {
-            DeliveryKind.Shown
-        } else {
-            DeliveryKind.Blocked
-        }
+    /** Shown, or blocked when notifications are off for the app or
+     * for its reminders channel. */
+    private fun shownKind(context: Context): DeliveryKind {
+        val channel = notifications(context).getNotificationChannel(CHANNEL_ID)
+        val blocked = !notificationsEnabled(context)
+            || channel?.importance == NotificationManager.IMPORTANCE_NONE
+        return if (blocked) DeliveryKind.Blocked else DeliveryKind.Shown
+    }
 
     /**
      * Forgets a completion the server has. Under the same lock as
@@ -126,13 +127,6 @@ object Alarms {
             now,
         )
         store.save(plan.book)
-        val known = before.firings.map { it.key }.toSet()
-        report(
-            context,
-            plan.book.firings
-                .filter { it.key !in known && it.state == FiringState.Pending }
-                .map { DeliveryEntry.of(it, DeliveryKind.Scheduled, now) },
-        )
         for (firing in plan.dropped) {
             alarmManager(context).cancel(fireIntent(context, firing))
             notifications(context).cancel(firing.code)
@@ -277,7 +271,23 @@ object Alarms {
 
     private fun setOrFire(context: Context, firing: Firing, copy: LocalCopy?) {
         if (firing.alarmAtMs > System.currentTimeMillis()) {
-            set(context, firing)
+            // Reported once, when an alarm is first really set; with
+            // exact alarms not allowed, at the first refresh after
+            // they are.
+            if (set(context, firing) && !firing.scheduled) {
+                val store = firings(context)
+                store.save(store.load().replace(firing.copy(scheduled = true)))
+                report(
+                    context,
+                    listOf(
+                        DeliveryEntry.of(
+                            firing,
+                            DeliveryKind.Scheduled,
+                            System.currentTimeMillis(),
+                        ),
+                    ),
+                )
+            }
             return
         }
 
@@ -300,21 +310,25 @@ object Alarms {
         )
     }
 
-    private fun set(context: Context, firing: Firing) {
+    /** Sets the firing's alarm; false if exact alarms are not
+     * allowed. */
+    private fun set(context: Context, firing: Firing): Boolean {
         val manager = alarmManager(context)
         if (!canScheduleExact(context)) {
-            return
+            return false
         }
 
-        try {
+        return try {
             val info = AlarmManager.AlarmClockInfo(
                 firing.alarmAtMs,
                 openApp(context, firing.code),
             )
             manager.setAlarmClock(info, fireIntent(context, firing))
+            true
         } catch (e: SecurityException) {
             // Exact alarms were taken away between the check and
             // here; the status line says so.
+            false
         }
     }
 

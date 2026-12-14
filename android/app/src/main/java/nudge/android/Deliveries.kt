@@ -47,7 +47,8 @@ data class DeliveryEntry(
             id = UUID.randomUUID().toString(),
             itemId = firing.itemId,
             reminderId = firing.reminderId,
-            fireAt = Instant.ofEpochMilli(firing.fireAtMs).toString(),
+            fireAt = firing.fireAt
+                ?: Instant.ofEpochMilli(firing.fireAtMs).toString(),
             kind = kind.wire,
             at = Instant.ofEpochMilli(atMs).toString(),
             until = untilMs?.let { Instant.ofEpochMilli(it).toString() },

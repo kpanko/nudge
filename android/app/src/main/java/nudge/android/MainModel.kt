@@ -161,8 +161,14 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         firings = shownFirings(),
     )
 
+    /** A file the phone cannot read shows no Missed rows rather
+     * than stopping the screen. */
     private fun shownFirings(): FiringBook =
-        Alarms.firings(getApplication()).load()
+        try {
+            Alarms.firings(getApplication()).load()
+        } catch (e: IOException) {
+            FiringBook()
+        }
 
     /**
      * The copy to show. A file the phone cannot read shows nothing

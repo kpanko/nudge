@@ -60,34 +60,56 @@ internal static class DeliveryEndpoints
                 await ReadAsync(http, aborted),
                 device,
                 now);
-
-            var ids = entries.Select(entry => entry.Id).ToList();
-            var known = await db.Deliveries
-                .Where(delivery => ids.Contains(delivery.Id))
-                .Select(delivery => delivery.Id)
-                .ToListAsync(aborted);
-            var fresh = entries
-                .Where(entry => !known.Contains(entry.Id))
-                .DistinctBy(entry => entry.Id)
-                .ToList();
-            db.Deliveries.AddRange(fresh);
-
-            var cutoff = now - DeliveryLog.KeepFor;
-            db.Deliveries.RemoveRange(
-                await db.Deliveries
-                    .Where(delivery => delivery.FireAt < cutoff)
-                    .ToListAsync(aborted));
-
             db.Source = $"api:{device}";
             db.Description = "Record deliveries";
-            await db.SaveChangesAsync(aborted);
-            return TypedResults.Ok(
-                new DeliveriesRecorded(entries.Count, fresh.Count));
+
+            // The same batch sent twice at once: the second save
+            // meets the first's rows, and is tried again without
+            // them.
+            try
+            {
+                return TypedResults.Ok(
+                    await StoreAsync(db, entries, now, aborted));
+            }
+            catch (DbUpdateException)
+            {
+                db.ChangeTracker.Clear();
+                return TypedResults.Ok(
+                    await StoreAsync(db, entries, now, aborted));
+            }
         }
         catch (ApiProblem problem)
         {
             return problem.ToResult(http);
         }
+    }
+
+    /// <summary>Stores the entries not stored yet and not past
+    /// keeping, and drops the stored ones past keeping.</summary>
+    private static async Task<DeliveriesRecorded> StoreAsync(
+        NudgeDbContext db,
+        IReadOnlyList<Delivery> entries,
+        DateTimeOffset now,
+        CancellationToken aborted)
+    {
+        var cutoff = now - DeliveryLog.KeepFor;
+        var ids = entries.Select(entry => entry.Id).ToList();
+        var known = await db.Deliveries
+            .Where(delivery => ids.Contains(delivery.Id))
+            .Select(delivery => delivery.Id)
+            .ToListAsync(aborted);
+        var fresh = entries
+            .Where(entry => !known.Contains(entry.Id))
+            .Where(entry => entry.FireAt >= cutoff)
+            .DistinctBy(entry => entry.Id)
+            .ToList();
+        db.Deliveries.AddRange(fresh);
+        db.Deliveries.RemoveRange(
+            await db.Deliveries
+                .Where(delivery => delivery.FireAt < cutoff)
+                .ToListAsync(aborted));
+        await db.SaveChangesAsync(aborted);
+        return new DeliveriesRecorded(entries.Count, fresh.Count);
     }
 
     private static async Task<JsonNode?> ReadAsync(
@@ -199,14 +221,19 @@ internal static class DeliveryEndpoints
                 "Not an instant, such as 2026-12-13T09:00:00Z.");
     }
 
+    /// <summary>Each kind by its name in lower case, the only
+    /// spelling taken.</summary>
+    private static readonly IReadOnlyDictionary<string, DeliveryKind>
+        Kinds = Enum.GetValues<DeliveryKind>()
+            .ToDictionary(
+                kind => kind.ToString().ToLowerInvariant(),
+                kind => kind,
+                StringComparer.Ordinal);
+
     private static DeliveryKind Kind(JsonObject entry, string field)
     {
-        return Enum.TryParse<DeliveryKind>(
-                Text(entry, "kind"),
-                ignoreCase: true,
-                out var kind)
-            && Enum.IsDefined(kind)
-            && !int.TryParse(Text(entry, "kind"), out _)
+        return Text(entry, "kind") is { } name
+            && Kinds.TryGetValue(name, out var kind)
             ? kind
             : throw ApiProblem.Invalid(
                 $"{field}.kind",

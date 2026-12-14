@@ -51,9 +51,12 @@ public sealed record ReminderAlerts(
 /// everything the phone reported on it, oldest first.</summary>
 /// <param name="Title">The item's title, or null if the server does
 /// not have the item.</param>
+/// <param name="Deleted">Whether the item is deleted, so has no
+/// page.</param>
 public sealed record LoggedFiring(
     Guid ItemId,
     string? Title,
+    bool Deleted,
     DateTimeOffset FireAt,
     IReadOnlyList<Delivery> Entries);
 
@@ -359,10 +362,9 @@ public sealed class UiQueries(
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(item => itemIds.Contains(item.Id))
-            .Select(item => new { item.Id, item.Title })
             .ToDictionaryAsync(
                 item => item.Id,
-                item => item.Title,
+                item => (item.Title, item.IsDeleted),
                 cancellationToken);
         return entries
             .Where(e => e.FireAt <= now)
@@ -370,7 +372,10 @@ public sealed class UiQueries(
             .Select(
                 group => new LoggedFiring(
                     group.First().ItemId,
-                    titles.GetValueOrDefault(group.First().ItemId),
+                    titles.TryGetValue(group.First().ItemId, out var t)
+                        ? t.Title
+                        : null,
+                    t.IsDeleted,
                     group.Key.FireAt,
                     group.OrderBy(e => e.At).ToList()))
             .OrderByDescending(firing => firing.FireAt)

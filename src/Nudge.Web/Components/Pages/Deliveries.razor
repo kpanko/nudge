@@ -33,7 +33,11 @@ else
                 <tr role="row">
                     <td role="cell">@When(firing.FireAt)</td>
                     <td role="cell">
-                        @if (firing.Title is { } title)
+                        @if (firing.Title is { } deleted && firing.Deleted)
+                        {
+                            @deleted <span class="fact">deleted</span>
+                        }
+                        else if (firing.Title is { } title)
                         {
                             <a href="@($"/items/{firing.ItemId}")">@title</a>
                         }

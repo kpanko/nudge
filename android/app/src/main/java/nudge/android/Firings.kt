@@ -44,6 +44,11 @@ data class Firing(
     /** Snoozed until then; cleared when it fires again or is
      * swiped. */
     val snoozedUntilMs: Long? = null,
+    /** The fire time as the server wrote it, which the delivery log
+     * names the firing by. */
+    val fireAt: String? = null,
+    /** Whether its alarm was set and reported as such. */
+    val scheduled: Boolean = false,
 )
 
 @Serializable
@@ -89,14 +94,16 @@ object Firings {
             val key = keyOf(time)
             val old = known[key]
             if (old != null) {
+                // Older books lack the fire time as the server wrote it.
+                val known = old.copy(fireAt = time.fireAt)
                 kept += when {
                     time.itemId in completing ->
-                        old.copy(state = FiringState.Done, completed = true)
+                        known.copy(state = FiringState.Done, completed = true)
 
                     old.fireAtMs <= nowMs - SHOW_FOR_MS ->
-                        old.copy(state = FiringState.Done)
+                        known.copy(state = FiringState.Done)
 
-                    else -> old
+                    else -> known
                 }
                 continue
             }
@@ -118,6 +125,7 @@ object Firings {
                 alarmAtMs = maxOf(fireAt, nowMs),
                 code = nextCode++,
                 completed = time.itemId in completing,
+                fireAt = time.fireAt,
             )
         }
 
@@ -147,7 +155,13 @@ object Firings {
 }
 
 /** A reminder that came due and has no answer yet. */
-data class MissedReminder(val item: ItemView, val fireAtMs: Long)
+data class MissedReminder(
+    val item: ItemView,
+    val fireAtMs: Long,
+    /** The firing's key, unique even when two reminders of one item
+     * come due at the same time. */
+    val key: String,
+)
 
 /**
  * Missed reminders, as the server's page lists them: reminders that
@@ -167,7 +181,9 @@ fun missedReminders(
         .filter { (it.snoozedUntilMs ?: 0) <= nowMs }
         .filter { it.itemId !in hidden }
         .mapNotNull { firing ->
-            items[firing.itemId]?.let { MissedReminder(it, firing.fireAtMs) }
+            items[firing.itemId]?.let {
+                MissedReminder(it, firing.fireAtMs, firing.key)
+            }
         }
         .sortedBy { it.fireAtMs }
 }

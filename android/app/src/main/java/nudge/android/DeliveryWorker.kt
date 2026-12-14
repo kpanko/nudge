@@ -9,6 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -29,19 +30,22 @@ class DeliveryWorker(
         val signIn = Syncer.signIn(applicationContext)
         val queue = Alarms.deliveries(applicationContext, signIn.serverUrl)
         val client = NudgeClient(signIn.serverUrl, signIn.token)
-        while (true) {
-            val batch = queue.load().take(DeliveryQueue.BATCH)
-            if (batch.isEmpty()) {
-                return Result.success()
-            }
+        // A batch sent but not taken off the queue is sent again,
+        // which the server stores once.
+        try {
+            while (true) {
+                val batch = queue.load().take(DeliveryQueue.BATCH)
+                if (batch.isEmpty()) {
+                    return Result.success()
+                }
 
-            try {
                 client.deliveries(batch)
-            } catch (e: SyncFailure) {
-                return Result.retry()
+                queue.remove(batch.map { it.id }.toSet())
             }
-
-            queue.remove(batch.map { it.id }.toSet())
+        } catch (e: SyncFailure) {
+            return Result.retry()
+        } catch (e: IOException) {
+            return Result.retry()
         }
     }
 

@@ -252,7 +252,7 @@ private fun MissedView(
 
     val projects = copy.projects.associate { it.id to it.name }
     LazyColumn(Modifier.fillMaxSize()) {
-        items(missed, key = { "${it.item.id}@${it.fireAtMs}" }) { row ->
+        items(missed, key = { it.key }) { row ->
             ItemRow(
                 row.item,
                 projects[row.item.projectId],

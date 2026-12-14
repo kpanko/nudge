@@ -113,6 +113,8 @@ public sealed class DeliveryTests : IDisposable
     [Theory]
     [InlineData("opened")]
     [InlineData("3")]
+    [InlineData("fired,shown")]
+    [InlineData("Shown")]
     public async Task Post_RefusesAnUnknownKind(string kind)
     {
         var (item, reminder) = await ItemAsync();
@@ -158,10 +160,14 @@ public sealed class DeliveryTests : IDisposable
                 "fired",
                 FireAt,
                 fireAt: Api.Start.AddDays(-31)));
+        Assert.Equal(0, _api.Count("Deliveries"));
 
         await PostAsync(Entry(item, reminder, "fired", FireAt));
+        _api.Clock.Now = FireAt.AddDays(31);
+        await PostAsync(
+            Entry(item, reminder, "fired", FireAt, fireAt: FireAt.AddDays(30)));
 
-        Assert.Equal(1, _api.Count("Deliveries"));
+        Assert.Single(_api.Rows("Deliveries"));
     }
 
     [Fact]
@@ -237,5 +243,19 @@ public sealed class DeliveryTests : IDisposable
             [DeliveryKind.Fired, DeliveryKind.Shown],
             log[1].Entries.Select(e => e.Kind));
         Assert.Equal("Call the plumber", log[0].Title);
+    }
+
+    [Fact]
+    public async Task DeliveryLog_KeepsADeletedItemsTitle_AndSaysItIsDeleted()
+    {
+        var (item, reminder) = await ItemAsync();
+        _api.Clock.Now = FireAt.AddHours(1);
+        await PostAsync(Entry(item, reminder, "fired", FireAt));
+        await _api.WriteAsync("DELETE", $"/api/items/{item}");
+
+        var firing = Assert.Single(await QueryAsync(q => q.DeliveriesAsync()));
+
+        Assert.Equal("Call the plumber", firing.Title);
+        Assert.True(firing.Deleted);
     }
 }

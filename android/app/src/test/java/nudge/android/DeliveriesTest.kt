@@ -73,6 +73,47 @@ class DeliveriesTest {
     }
 
     @Test
+    fun entry_NamesTheFiringAsTheServerWroteIt() {
+        val written = "2026-11-20T12:00:00.1234567Z"
+
+        val entry = DeliveryEntry.of(
+            firing().copy(fireAt = written),
+            DeliveryKind.Fired,
+            now,
+        )
+
+        assertEquals(written, entry.fireAt)
+    }
+
+    @Test
+    fun plan_KeepsTheFireTimeAsWritten_ForNewAndKnownFirings() {
+        val written = "2026-11-20T19:00:00.5000000Z"
+        val time = ReminderTime("a", "r1", written)
+        val copy = copyWith("a").copy(reminderTimes = listOf(time))
+        val old = Firings.plan(copy, FiringBook(), emptySet(), now).book
+        val unwritten = old.copy(firings = old.firings.map { it.copy(fireAt = null) })
+
+        val planned = Firings.plan(copy, unwritten, emptySet(), now).book
+
+        assertEquals(written, old.firings.single().fireAt)
+        assertEquals(written, planned.firings.single().fireAt)
+    }
+
+    @Test
+    fun missed_TwoRemindersAtOneTime_AreTwoRows() {
+        val book = FiringBook(
+            listOf(
+                firing("a").copy(key = "r1@t", reminderId = "r1"),
+                firing("a").copy(key = "r2@t", reminderId = "r2"),
+            ),
+        )
+
+        val missed = missedReminders(copyWith("a"), book, emptySet(), now)
+
+        assertEquals(listOf("r1@t", "r2@t"), missed.map { it.key })
+    }
+
+    @Test
     fun queue_KeepsEachServersEntries_AndDropsTheOldestPastTheLimit() {
         val file = File(dir, "deliveries.json")
         val mine = DeliveryQueue(file, "https://mine.example")
