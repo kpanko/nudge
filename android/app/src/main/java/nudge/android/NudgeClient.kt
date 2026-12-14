@@ -178,6 +178,64 @@ class NudgeClient(
         }
 
     /**
+     * GET /api/push/config: the values to start Firebase with, or
+     * null if the server does not send pushes (404).
+     */
+    suspend fun pushConfig(): PushConfig? = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(base().newBuilder().addPathSegments("api/push/config").build())
+            .header("Authorization", "Bearer ${checkedToken()}")
+            .header("Accept", "application/json")
+            .build()
+        try {
+            http.newCall(request).execute().use { response ->
+                when {
+                    response.code == 404 -> null
+                    !response.isSuccessful -> throw SyncFailure(
+                        "The server answered ${response.code}.",
+                    )
+
+                    else -> NudgeJson.decodeFromString(
+                        PushConfig.serializer(),
+                        response.body?.string()
+                            ?: throw SyncFailure("The server sent nothing."),
+                    )
+                }
+            }
+        } catch (e: IOException) {
+            throw SyncFailure("No connection to the server (${e.message}).")
+        } catch (e: SerializationException) {
+            throw SyncFailure("The server's answer could not be read.")
+        }
+    }
+
+    /** POST /api/push/devices: leaves this phone's push token. */
+    suspend fun registerPush(pushToken: String): Unit =
+        withContext(Dispatchers.IO) {
+            val body = buildJsonObject {
+                put("token", JsonPrimitive(pushToken))
+            }.toString()
+            val request = Request.Builder()
+                .url(base().newBuilder().addPathSegments("api/push/devices").build())
+                .header("Authorization", "Bearer ${checkedToken()}")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
+            try {
+                http.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw SyncFailure(
+                            "The server answered ${response.code}.",
+                        )
+                    }
+                }
+            } catch (e: IOException) {
+                throw SyncFailure(
+                    "No connection to the server (${e.message}).",
+                )
+            }
+        }
+
+    /**
      * Trades the one-time code from the server's sign-in page, and
      * the verifier behind its challenge, for an API token of this
      * phone's own (POST /phone/token). Needs no token.

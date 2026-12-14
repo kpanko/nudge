@@ -66,6 +66,7 @@ object Syncer {
             store(context).clear()
             settings.lastSyncAt = 0
             Alarms.refresh(context)
+            PushWorker.setUpAgain(context)
         }
     }
 

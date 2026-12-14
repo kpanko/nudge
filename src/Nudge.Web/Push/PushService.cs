@@ -1,0 +1,121 @@
+namespace Nudge.Web.Push;
+
+/// <summary>
+/// Runs <see cref="PushWork"/> in the background while push is set
+/// up: looks for new changes every <see cref="SyncEvery"/> and for
+/// unconfirmed reminders every <see cref="BackupEvery"/>. Looking
+/// at the change log, rather than being told of each save, catches
+/// every way a change is made: the web UI, the API, MCP, an import
+/// and an undo. Fly keeps the machine running, so the loop does
+/// too.
+/// </summary>
+public sealed class PushService(
+    IServiceScopeFactory scopes,
+    ILogger<PushService> log) : BackgroundService
+{
+    public static readonly TimeSpan SyncEvery = TimeSpan.FromSeconds(3);
+    public static readonly TimeSpan BackupEvery = TimeSpan.FromMinutes(1);
+
+    protected override async Task ExecuteAsync(CancellationToken stopping)
+    {
+        long seen;
+        try
+        {
+            seen = await RunAsync(
+                (work, ct) => work.LastChangeAsync(ct),
+                stopping);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        var nextBackup = DateTimeOffset.MinValue;
+        using var timer = new PeriodicTimer(SyncEvery);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stopping))
+            {
+                try
+                {
+                    var last = seen;
+                    seen = await RunAsync(
+                        (work, ct) => work.SyncIfChangedAsync(last, ct),
+                        stopping);
+                    if (DateTimeOffset.UtcNow >= nextBackup)
+                    {
+                        nextBackup = DateTimeOffset.UtcNow + BackupEvery;
+                        await RunAsync(
+                            (work, ct) => work.BackupAsync(ct),
+                            stopping);
+                    }
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    // Tried again at the next tick.
+                    log.LogWarning(e, "Push: a round failed.");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Shutting down.
+        }
+    }
+
+    private async Task<T> RunAsync<T>(
+        Func<PushWork, CancellationToken, Task<T>> step,
+        CancellationToken stopping)
+    {
+        using var scope = scopes.CreateScope();
+        return await step(
+            scope.ServiceProvider.GetRequiredService<PushWork>(),
+            stopping);
+    }
+}
+
+/// <summary>Where push is put together.</summary>
+public static class PushSetup
+{
+    /// <summary>
+    /// Registers push if <see cref="PushSettings"/> are given:
+    /// the sender, the work and the background service. Without
+    /// them nothing runs and GET /api/push/config answers 404.
+    /// </summary>
+    public static IServiceCollection AddNudgePush(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var settings = PushSettings.From(configuration, out var problem);
+        services.AddSingleton(new PushStatus(settings is not null, problem));
+        if (settings is null)
+        {
+            return services;
+        }
+
+        services.AddSingleton(settings);
+        // One sender for the app's life, so its access token is
+        // kept between pushes; connections are renewed now and then
+        // so a change of Google's addresses is picked up.
+        services.AddSingleton<IPushSender>(
+            provider => new FcmSender(
+                new HttpClient(
+                    new SocketsHttpHandler
+                    {
+                        PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+                    })
+                {
+                    Timeout = TimeSpan.FromSeconds(20),
+                },
+                settings,
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ILogger<FcmSender>>()));
+        services.AddScoped<PushWork>();
+        services.AddHostedService<PushService>();
+        return services;
+    }
+}
+
+/// <summary>Whether push is on, and if it is meant to be but is
+/// not, why.</summary>
+public sealed record PushStatus(bool On, string? Problem);

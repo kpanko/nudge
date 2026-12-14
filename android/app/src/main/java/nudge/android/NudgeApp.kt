@@ -6,7 +6,10 @@ import java.io.IOException
 class NudgeApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Before anything else: a push may be what started the app.
+        Push.start(this)
         SyncWorker.schedule(this)
+        PushWorker.setUpOnce(this)
         try {
             Alarms.refresh(this)
             if (Alarms.completes(this).load().isNotEmpty()) {

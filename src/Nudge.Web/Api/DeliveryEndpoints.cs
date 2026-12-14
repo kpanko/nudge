@@ -221,10 +221,12 @@ internal static class DeliveryEndpoints
                 "Not an instant, such as 2026-12-13T09:00:00Z.");
     }
 
-    /// <summary>Each kind by its name in lower case, the only
-    /// spelling taken.</summary>
+    /// <summary>Each kind a phone may send, by its name in lower
+    /// case, the only spelling taken. Pushed is the server's own.
+    /// </summary>
     private static readonly IReadOnlyDictionary<string, DeliveryKind>
         Kinds = Enum.GetValues<DeliveryKind>()
+            .Where(kind => kind != DeliveryKind.Pushed)
             .ToDictionary(
                 kind => kind.ToString().ToLowerInvariant(),
                 kind => kind,

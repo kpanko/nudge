@@ -39,6 +39,7 @@ public static class ApiRoutes
         ChangeEndpoints.Map(api);
         SyncEndpoints.Map(api);
         DeliveryEndpoints.Map(api);
+        PushEndpoints.Map(api);
         return api;
     }
 }
