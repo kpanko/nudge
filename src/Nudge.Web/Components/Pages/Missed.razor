@@ -6,11 +6,12 @@
 <h1>Missed reminders</h1>
 <p class="hint">
     Reminders whose time has passed on items that are still open.
-    For now this is every such reminder: until the phone app records
-    which reminders were seen, one stays here until the item is
-    completed or rescheduled, or the reminder is removed. One that
-    came due in the last day also shows at the top of every page
-    until it is dismissed or snoozed there (in this browser only).
+    One stays here until the item is completed or rescheduled, or the
+    reminder is removed; while the phone has it snoozed, it is left
+    out. One that came due in the last day also shows at the top of
+    every page until it is dismissed or snoozed there (in this browser
+    only). The <a href="/deliveries">delivery log</a> shows what the
+    phone did with each reminder.
 </p>
 
 @if (_missed.Count == 0)
@@ -29,6 +30,7 @@ else
                         Queries.Zone,
                         Queries.Today())
                 </span>
+                <span class="fact">@OnPhone(missed.Phone)</span>
             </ItemRow>
         }
     </ul>
@@ -36,6 +38,14 @@ else
 
 @code {
     private IReadOnlyList<MissedReminder> _missed = [];
+
+    private string OnPhone(Nudge.Web.Data.FiringOnPhone? phone)
+    {
+        return phone?.ShownAt is { } shown
+            ? "shown on the phone "
+                + Plain.Instant(shown, Queries.Zone, Queries.Today())
+            : "not confirmed by the phone";
+    }
 
     protected override async Task OnInitializedAsync()
     {

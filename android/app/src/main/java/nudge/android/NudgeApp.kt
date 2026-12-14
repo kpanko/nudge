@@ -12,6 +12,9 @@ class NudgeApp : Application() {
             if (Alarms.completes(this).load().isNotEmpty()) {
                 CompleteWorker.sendSoon(this)
             }
+            if (Alarms.deliveries(this).load().isNotEmpty()) {
+                DeliveryWorker.sendSoon(this)
+            }
         } catch (e: IOException) {
             // The app still opens; the status line says why.
             Settings(this).lastError =

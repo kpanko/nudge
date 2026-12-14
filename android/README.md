@@ -23,6 +23,19 @@ when the app opens, from the Sync button, and every 15 minutes in
 the background while there is a network (WorkManager). Changing the
 server or the token starts the copy over.
 
+## Delivery log and Missed reminders
+
+For every reminder the phone records when it set the alarm, when the
+alarm went off, when the notification showed (or could not, with
+notifications off), and how it was answered: completed, snoozed
+until when, or swiped. Entries wait in `deliveries.json` and go to
+`POST /api/deliveries` as soon as there is a network (DECISIONS.md,
+2026-12-13 "The delivery log is bookkeeping, outside the change
+log"). The web app's Missed reminders page says for each reminder
+whether the phone showed it, and `/deliveries` lists the last 7
+days. The Missed tab lists reminders that came due with no answer,
+leaving out snoozed ones until they come back.
+
 ## Installing and updating
 
 Each signed build from main replaces `nudge.apk` and `latest.json`

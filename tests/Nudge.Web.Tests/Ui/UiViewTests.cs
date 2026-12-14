@@ -222,7 +222,7 @@ public sealed class UiViewTests : IAsyncLifetime
             ["Fired this morning", "Fixed time passed"],
             page.Texts("li.item > a"));
         Assert.Contains(
-            "until the phone app records",
+            "while the phone has it snoozed",
             page.Html,
             StringComparison.Ordinal);
     }
