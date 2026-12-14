@@ -48,6 +48,7 @@ public sealed class WriteGuaranteeTests : IDisposable
             .OfType<RouteEndpoint>()
             .Where(EndpointSides.IsApiSide)
             .Where(endpoint => !EndpointSides.IsMcp(endpoint))
+            .Where(endpoint => !IsBookkeeping(endpoint))
             .SelectMany(
                 endpoint => (endpoint.Metadata
                         .GetMetadata<HttpMethodMetadata>()
@@ -58,6 +59,38 @@ public sealed class WriteGuaranteeTests : IDisposable
                             endpoint.Metadata.GetMetadata<WriteEndpoint>()
                                 is not null)))
             .ToList();
+    }
+
+    /// <summary>
+    /// The API endpoints that store bookkeeping rather than the
+    /// owner's data, outside the change log, and so are not writes
+    /// in the sense of these tests. Listed by name, so that a new
+    /// one cannot leave the guarantees by carrying the mark alone.
+    /// </summary>
+    private static readonly string[] Bookkeeping = ["POST /api/deliveries"];
+
+    private static bool IsBookkeeping(RouteEndpoint endpoint)
+    {
+        return endpoint.Metadata.GetMetadata<BookkeepingEndpoint>()
+            is not null;
+    }
+
+    [Fact]
+    public void BookkeepingEndpoints_AreOnlyTheListedOnes()
+    {
+        var marked = _api.Services
+            .GetRequiredService<EndpointDataSource>()
+            .Endpoints
+            .OfType<RouteEndpoint>()
+            .Where(IsBookkeeping)
+            .SelectMany(
+                endpoint => endpoint.Metadata
+                    .GetMetadata<HttpMethodMetadata>()!
+                    .HttpMethods
+                    .Select(m => $"{m} {endpoint.RoutePattern.RawText}"))
+            .Order(StringComparer.Ordinal);
+
+        Assert.Equal(Bookkeeping, marked);
     }
 
     [Fact]

@@ -324,7 +324,7 @@ internal sealed class Api : IDisposable
             WHERE type = 'table'
               AND name NOT IN
                 ('Changes', 'ChangeEntries', 'IdempotencyRecords',
-                 'ApiTokens')
+                 'ApiTokens', 'Deliveries')
               AND name NOT LIKE '\_\_EF%' ESCAPE '\'
               AND name NOT LIKE 'sqlite\_%' ESCAPE '\'
             ORDER BY name
@@ -388,7 +388,8 @@ internal sealed class Api : IDisposable
     }
 
     /// <summary>Everything the database holds, change log,
-    /// idempotency records and tokens included.</summary>
+    /// idempotency records, tokens and delivery log included.
+    /// </summary>
     public string Everything()
     {
         return Dump()
@@ -396,6 +397,7 @@ internal sealed class Api : IDisposable
             + $" ChangeEntries={Count("ChangeEntries")}"
             + $" IdempotencyRecords={Count("IdempotencyRecords")}"
             + $" ApiTokens={string.Join(";", Rows("ApiTokens"))}"
+            + $" Deliveries={string.Join(";", Rows("Deliveries"))}"
             + $" sequence={Sequence()}";
     }
 

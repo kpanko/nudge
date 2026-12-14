@@ -213,12 +213,14 @@ and sent with an idempotency key when the signal returns.
 - [x] APK built by GitHub Actions, signed with one key so updates
       install over each other (PR #73; needs the signing secrets)
 
-**Tasks, after the first release:**
-- [ ] Recurrence engine in Kotlin, passing the same test cases
-- [ ] Quick add, schedule and other edits offline, in a change queue
-- [ ] Delivery log and the server's Missed reminders from it
-- [ ] Push for re-sync and backup delivery
+**Tasks, after the first release (order agreed 2026-12-14):**
+- [x] Delivery log and the server's Missed reminders from it (PR #79)
+- [ ] Push for re-sync and backup delivery (Firebase Cloud Messaging)
 - [ ] Health page
+- [ ] Local database on the phone (Room) in place of the JSON files
+- [ ] Server sends each repeating item's next date in the sync, in
+      place of a recurrence engine in Kotlin
+- [ ] Quick add, schedule and other edits offline, in a change queue
 
 ---
 

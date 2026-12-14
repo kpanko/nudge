@@ -1,0 +1,89 @@
+@page "/deliveries"
+@inject UiQueries Queries
+
+<PageTitle>Delivery log - Nudge</PageTitle>
+
+<h1>Delivery log</h1>
+<p class="hint">
+    What the phone did with each reminder that came due in the last
+    @UiQueries.DeliveryDays days, latest first: when it set the alarm,
+    when the alarm went off, when the notification showed, and how it
+    was answered. The phone sends these when it has a signal. A
+    reminder with no line here has not been reported by the phone.
+</p>
+
+@if (_firings.Count == 0)
+{
+    <p class="empty">The phone has reported nothing yet.</p>
+}
+else
+{
+    @* Roles spelled out as on the Changes page. *@
+    <table class="changes" role="table">
+        <thead role="rowgroup">
+            <tr role="row">
+                <th role="columnheader">Due</th>
+                <th role="columnheader">Item</th>
+                <th role="columnheader">On the phone</th>
+            </tr>
+        </thead>
+        <tbody role="rowgroup">
+            @foreach (var firing in _firings)
+            {
+                <tr role="row">
+                    <td role="cell">@When(firing.FireAt)</td>
+                    <td role="cell">
+                        @if (firing.Title is { } deleted && firing.Deleted)
+                        {
+                            @deleted <span class="fact">deleted</span>
+                        }
+                        else if (firing.Title is { } title)
+                        {
+                            <a href="@($"/items/{firing.ItemId}")">@title</a>
+                        }
+                        else
+                        {
+                            <span class="fact">an item this server does not have</span>
+                        }
+                    </td>
+                    <td role="cell">
+                        @foreach (var entry in firing.Entries)
+                        {
+                            <span class="fact">@Entry(entry)</span>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<LoggedFiring> _firings = [];
+
+    private string When(DateTimeOffset at)
+    {
+        return Plain.Instant(at, Queries.Zone, Queries.Today());
+    }
+
+    private string Entry(Nudge.Web.Data.Delivery entry)
+    {
+        var what = entry.Kind switch
+        {
+            Nudge.Web.Data.DeliveryKind.Scheduled => "alarm set",
+            Nudge.Web.Data.DeliveryKind.Fired => "alarm went off",
+            Nudge.Web.Data.DeliveryKind.Shown => "shown",
+            Nudge.Web.Data.DeliveryKind.Blocked => "not shown: notifications are off",
+            Nudge.Web.Data.DeliveryKind.Completed => "completed",
+            Nudge.Web.Data.DeliveryKind.Snoozed =>
+                $"snoozed until {When(entry.Until ?? entry.At)}",
+            _ => "swiped away",
+        };
+        return $"{what} {When(entry.At)}";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _firings = await Queries.DeliveriesAsync();
+    }
+}

@@ -60,6 +60,45 @@ object Alarms {
         server,
     )
 
+    /** The delivery log entries waiting for [server], by default
+     * the one now set up. */
+    fun deliveries(
+        context: Context,
+        server: String = Settings(context).serverUrl,
+    ) = DeliveryQueue(
+        File(context.filesDir, "deliveries.json"),
+        server,
+    )
+
+    /**
+     * Adds to the delivery log and sends it when there is a signal.
+     * A log that cannot be saved is given up on: the alarms matter
+     * more, and the server then shows those reminders as not
+     * confirmed.
+     */
+    private fun report(context: Context, entries: List<DeliveryEntry>) {
+        if (entries.isEmpty()) {
+            return
+        }
+
+        try {
+            deliveries(context).add(entries)
+        } catch (e: IOException) {
+            return
+        }
+
+        DeliveryWorker.sendSoon(context)
+    }
+
+    /** Shown, or blocked when notifications are off for the app or
+     * for its reminders channel. */
+    private fun shownKind(context: Context): DeliveryKind {
+        val channel = notifications(context).getNotificationChannel(CHANNEL_ID)
+        val blocked = !notificationsEnabled(context)
+            || channel?.importance == NotificationManager.IMPORTANCE_NONE
+        return if (blocked) DeliveryKind.Blocked else DeliveryKind.Shown
+    }
+
     /**
      * Forgets a completion the server has. Under the same lock as
      * Complete, so one is never taken off the queue before its
@@ -79,11 +118,13 @@ object Alarms {
     fun refresh(context: Context) = synchronized(lock) {
         val store = firings(context)
         val copy = Syncer.store(context).load()
+        val before = store.load()
+        val now = System.currentTimeMillis()
         val plan = Firings.plan(
             copy,
-            store.load(),
+            before,
             completes(context).itemIds(),
-            System.currentTimeMillis(),
+            now,
         )
         store.save(plan.book)
         for (firing in plan.dropped) {
@@ -94,7 +135,12 @@ object Alarms {
         for (firing in plan.book.firings) {
             when (firing.state) {
                 FiringState.Pending -> setOrFire(context, firing, copy)
-                FiringState.Showing -> show(context, firing, copy)
+                FiringState.Showing -> {
+                    show(context, firing, copy)
+                    if (!firing.shown && shownKind(context) == DeliveryKind.Shown) {
+                        reportShown(context, firing)
+                    }
+                }
                 FiringState.Done -> {
                     // Ones that just ran out of time may still show.
                     alarmManager(context).cancel(fireIntent(context, firing))
@@ -113,9 +159,47 @@ object Alarms {
             return
         }
 
-        val showing = firing.copy(state = FiringState.Showing)
+        val showing = firing.copy(
+            state = FiringState.Showing,
+            snoozedUntilMs = null,
+        )
         store.save(book.replace(showing))
         show(context, showing, Syncer.store(context).load())
+        reportShown(
+            context,
+            showing,
+            DeliveryEntry.of(firing, DeliveryKind.Fired, System.currentTimeMillis()),
+        )
+    }
+
+    /**
+     * Reports a notification that just went up, as shown or blocked.
+     * A firing reported shown remembers it; one that was blocked is
+     * reported shown at the first refresh that shows it after
+     * notifications are back.
+     */
+    private fun reportShown(
+        context: Context,
+        firing: Firing,
+        before: DeliveryEntry? = null,
+    ) {
+        val kind = shownKind(context)
+        if (kind == DeliveryKind.Shown) {
+            // Read again: showing it may have saved the occurrence.
+            val store = firings(context)
+            val book = store.load()
+            book.firings.find { it.key == firing.key }?.let {
+                store.save(book.replace(it.copy(shown = true)))
+            }
+        }
+
+        report(
+            context,
+            listOfNotNull(
+                before,
+                DeliveryEntry.of(firing, kind, System.currentTimeMillis()),
+            ),
+        )
     }
 
     /** A notification action, or a swipe. */
@@ -144,6 +228,10 @@ object Alarms {
 
                     // Every firing of the item, before it is sent.
                     store.save(Firings.completeItem(book, firing.itemId))
+                    report(
+                        context,
+                        listOf(DeliveryEntry.of(firing, DeliveryKind.Completed, now)),
+                    )
                     for (done in book.firings) {
                         if (done.itemId == firing.itemId) {
                             alarmManager(context).cancel(fireIntent(context, done))
@@ -156,6 +244,10 @@ object Alarms {
                 action == ACTION_SWIPED && expired -> {
                     // Gone at the end of its day; it does not return.
                     store.save(book.replace(firing.copy(state = FiringState.Done)))
+                    report(
+                        context,
+                        listOf(DeliveryEntry.of(firing, DeliveryKind.Swiped, now)),
+                    )
                 }
 
                 action == ACTION_SNOOZE_SHORT
@@ -167,12 +259,30 @@ object Alarms {
                         ACTION_SNOOZE_LONG -> SNOOZE_LONG_MS
                         else -> RENOTIFY_MS
                     }
+                    val swiped = action == ACTION_SWIPED
                     val again = firing.copy(
                         state = FiringState.Pending,
                         alarmAtMs = now + wait,
+                        snoozedUntilMs = if (swiped) null else now + wait,
+                        shown = false,
                     )
                     store.save(book.replace(again))
                     set(context, again)
+                    report(
+                        context,
+                        listOf(
+                            if (swiped) {
+                                DeliveryEntry.of(firing, DeliveryKind.Swiped, now)
+                            } else {
+                                DeliveryEntry.of(
+                                    firing,
+                                    DeliveryKind.Snoozed,
+                                    now,
+                                    untilMs = now + wait,
+                                )
+                            },
+                        ),
+                    )
                 }
 
                 else -> return
@@ -194,31 +304,58 @@ object Alarms {
 
     private fun setOrFire(context: Context, firing: Firing, copy: LocalCopy?) {
         if (firing.alarmAtMs > System.currentTimeMillis()) {
-            set(context, firing)
+            // Reported once, when an alarm is first really set; with
+            // exact alarms not allowed, at the first refresh after
+            // they are.
+            if (set(context, firing) && !firing.scheduled) {
+                val store = firings(context)
+                val book = store.load()
+                book.firings.find { it.key == firing.key }?.let {
+                    store.save(book.replace(it.copy(scheduled = true)))
+                }
+                report(
+                    context,
+                    listOf(
+                        DeliveryEntry.of(
+                            firing,
+                            DeliveryKind.Scheduled,
+                            System.currentTimeMillis(),
+                        ),
+                    ),
+                )
+            }
             return
         }
 
-        val showing = firing.copy(state = FiringState.Showing)
+        val showing = firing.copy(
+            state = FiringState.Showing,
+            snoozedUntilMs = null,
+        )
         val store = firings(context)
         store.save(store.load().replace(showing))
         show(context, showing, copy)
+        reportShown(context, showing)
     }
 
-    private fun set(context: Context, firing: Firing) {
+    /** Sets the firing's alarm; false if exact alarms are not
+     * allowed. */
+    private fun set(context: Context, firing: Firing): Boolean {
         val manager = alarmManager(context)
         if (!canScheduleExact(context)) {
-            return
+            return false
         }
 
-        try {
+        return try {
             val info = AlarmManager.AlarmClockInfo(
                 firing.alarmAtMs,
                 openApp(context, firing.code),
             )
             manager.setAlarmClock(info, fireIntent(context, firing))
+            true
         } catch (e: SecurityException) {
             // Exact alarms were taken away between the check and
             // here; the status line says so.
+            false
         }
     }
 

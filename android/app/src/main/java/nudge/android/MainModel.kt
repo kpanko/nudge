@@ -23,6 +23,8 @@ data class MainState(
     val notifications: Boolean,
     /** A newer build to install, if one is published. */
     val update: LatestBuild? = null,
+    /** Where each reminder stands on this phone. */
+    val firings: FiringBook = FiringBook(),
 )
 
 class MainModel(app: Application) : AndroidViewModel(app) {
@@ -156,7 +158,17 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         exactAlarms = Alarms.canScheduleExact(getApplication()),
         notifications = Alarms.notificationsEnabled(getApplication()),
         update = update,
+        firings = shownFirings(),
     )
+
+    /** A file the phone cannot read shows no Missed rows rather
+     * than stopping the screen. */
+    private fun shownFirings(): FiringBook =
+        try {
+            Alarms.firings(getApplication()).load()
+        } catch (e: IOException) {
+            FiringBook()
+        }
 
     /**
      * The copy to show. A file the phone cannot read shows nothing
