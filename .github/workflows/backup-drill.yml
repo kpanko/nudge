@@ -1,0 +1,50 @@
+# Restores the newest Litestream backup of the live database into a
+# scratch file and checks it, without touching the live database.
+# Prints only table names, row counts and times: never row content,
+# since this repository and its logs are public.
+name: Backup restore drill
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency: backup-drill
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      APP: nudge-gtd
+      SCRATCH: /tmp/nudge-drill.db
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6 (node24)
+
+      # The machine has the bucket's settings; the restore goes to
+      # a scratch path, never over /data/nudge.db.
+      - name: Restore into a scratch file on the machine
+        run: >-
+          flyctl ssh console -a "$APP" -C
+          "sh -c 'rm -f $SCRATCH && litestream restore
+          -config /etc/litestream.yml -o $SCRATCH /data/nudge.db
+          && ls -l $SCRATCH /data/nudge.db'"
+
+      - name: Copy the scratch file here
+        run: flyctl ssh sftp get -a "$APP" "$SCRATCH" restored.db
+
+      - name: Remove the scratch file on the machine
+        if: always()
+        run: >-
+          flyctl ssh console -a "$APP" -C
+          "sh -c 'rm -f $SCRATCH ${SCRATCH}-shm ${SCRATCH}-wal'"
+
+      - name: Check the restored database
+        run: python3 scripts/backup-drill-check.py restored.db
+
+      - name: Delete the copy
+        if: always()
+        run: rm -f restored.db
