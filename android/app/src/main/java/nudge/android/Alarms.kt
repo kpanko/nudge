@@ -135,7 +135,12 @@ object Alarms {
         for (firing in plan.book.firings) {
             when (firing.state) {
                 FiringState.Pending -> setOrFire(context, firing, copy)
-                FiringState.Showing -> show(context, firing, copy)
+                FiringState.Showing -> {
+                    show(context, firing, copy)
+                    if (!firing.shown && shownKind(context) == DeliveryKind.Shown) {
+                        reportShown(context, firing)
+                    }
+                }
                 FiringState.Done -> {
                     // Ones that just ran out of time may still show.
                     alarmManager(context).cancel(fireIntent(context, firing))
@@ -160,12 +165,39 @@ object Alarms {
         )
         store.save(book.replace(showing))
         show(context, showing, Syncer.store(context).load())
-        val now = System.currentTimeMillis()
+        reportShown(
+            context,
+            showing,
+            DeliveryEntry.of(firing, DeliveryKind.Fired, System.currentTimeMillis()),
+        )
+    }
+
+    /**
+     * Reports a notification that just went up, as shown or blocked.
+     * A firing reported shown remembers it; one that was blocked is
+     * reported shown at the first refresh that shows it after
+     * notifications are back.
+     */
+    private fun reportShown(
+        context: Context,
+        firing: Firing,
+        before: DeliveryEntry? = null,
+    ) {
+        val kind = shownKind(context)
+        if (kind == DeliveryKind.Shown) {
+            // Read again: showing it may have saved the occurrence.
+            val store = firings(context)
+            val book = store.load()
+            book.firings.find { it.key == firing.key }?.let {
+                store.save(book.replace(it.copy(shown = true)))
+            }
+        }
+
         report(
             context,
-            listOf(
-                DeliveryEntry.of(firing, DeliveryKind.Fired, now),
-                DeliveryEntry.of(firing, shownKind(context), now),
+            listOfNotNull(
+                before,
+                DeliveryEntry.of(firing, kind, System.currentTimeMillis()),
             ),
         )
     }
@@ -232,6 +264,7 @@ object Alarms {
                         state = FiringState.Pending,
                         alarmAtMs = now + wait,
                         snoozedUntilMs = if (swiped) null else now + wait,
+                        shown = false,
                     )
                     store.save(book.replace(again))
                     set(context, again)
@@ -276,7 +309,10 @@ object Alarms {
             // they are.
             if (set(context, firing) && !firing.scheduled) {
                 val store = firings(context)
-                store.save(store.load().replace(firing.copy(scheduled = true)))
+                val book = store.load()
+                book.firings.find { it.key == firing.key }?.let {
+                    store.save(book.replace(it.copy(scheduled = true)))
+                }
                 report(
                     context,
                     listOf(
@@ -298,16 +334,7 @@ object Alarms {
         val store = firings(context)
         store.save(store.load().replace(showing))
         show(context, showing, copy)
-        report(
-            context,
-            listOf(
-                DeliveryEntry.of(
-                    firing,
-                    shownKind(context),
-                    System.currentTimeMillis(),
-                ),
-            ),
-        )
+        reportShown(context, showing)
     }
 
     /** Sets the firing's alarm; false if exact alarms are not

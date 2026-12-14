@@ -49,6 +49,9 @@ data class Firing(
     val fireAt: String? = null,
     /** Whether its alarm was set and reported as such. */
     val scheduled: Boolean = false,
+    /** Whether its notification was reported shown; reset when it
+     * comes back after a snooze or a swipe. */
+    val shown: Boolean = false,
 )
 
 @Serializable
