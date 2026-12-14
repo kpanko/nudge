@@ -48,7 +48,7 @@ history.
 5. Offline edits (quick add, schedule, editor) in one change queue.
 6. One-week soak with no missed reminder, then cancel Todoist.
 
-## Open questions and risks
+## Blockers / open questions
 - Play Protect flags app updates as harmful (sideloaded, own key);
   the owner installs anyway. Android developer verification for
   sideloaded apps may need a verified developer account (reported
