@@ -29,16 +29,16 @@ history.
   confirmed.
 
 ## In progress
-- PR #80: sync answers carry a check so a phone fetches everything
-  again after a database restore; a new phone sign-in revokes the
-  earlier `phone-*` tokens. Waiting for CI, CodeRabbit and the
+- Nothing from the architecture review. Done 2026-12-14: PR #80
+  (sync check against restores; a new phone sign-in revokes the
+  earlier `phone-*` tokens) and PR #81 (the "Backup restore drill"
+  workflow, run by hand from the Actions tab). First drill run
+  2026-12-14: integrity ok, the restored copy matched the live
+  file's size and its newest change was the live one.
+- PR #83: deferred items in Today's "Next seven days" are shown
+  dimmed, "from <day>", no complete button; still left out of
+  Overdue, Today and the count. Waiting for CodeRabbit and the
   owner's go-ahead to merge.
-- Deferred items in Today's "Next seven days" (PR on branch
-  `claude/project-thread-redz6k`): shown dimmed, "from <day>", no
-  complete button; still left out of Overdue, Today and the count.
-  Waiting for CI, CodeRabbit and the owner's go-ahead to merge.
-- PR #81: a hand-run "Backup restore drill" workflow. Can only run
-  once merged; then run it once and check the newest change's time.
 
 ## Next up (M5, order agreed 2026-12-14)
 1. Push (Firebase Cloud Messaging) for "sync now" and backup
