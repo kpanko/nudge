@@ -3732,6 +3732,43 @@ expiry: the phone would have to sign in again from time to time.
 **Consequences:** Only one phone can be signed in with Google at a
 time. A second device needs a token made by hand.
 
+## 2026-12-14 Push through FCM, settings from the server
+
+**Context:** Step 2 of the rest of M5: pushes so changes reach the
+phone at once, and a backup push for a reminder the phone has not
+confirmed. The repository is public, and a google-services.json in
+it would publish the Firebase project's keys. The owner agreed the
+same day that VISION.md should say the server sends next dates;
+it now does.
+
+**Decision:** Firebase Cloud Messaging, HTTP v1 API, called by the
+server with a JWT signed by the service account's key (no Google
+SDK). Both Firebase files are Fly secrets (`Push__ServiceAccount`,
+`Push__GoogleServices`, JSON or base64); the phone fetches the
+app's values from `GET /api/push/config` and starts Firebase in
+code, with no Google services Gradle plugin. A background service
+looks at the change log every 3 seconds and sends a data push
+"sync" to every phone after any change, whatever made it; once a
+minute it sends "remind" for each firing on an open item that came
+due between 5 minutes and a day ago with nothing from a phone but
+"scheduled", once per firing, recorded in the delivery log as
+"pushed" by the server. Push tokens live in a PushDevices table, one
+per API token, outside the change log like the delivery log; POST
+/api/push/devices is bookkeeping. On either push the phone syncs,
+which sets the alarms again and shows what is due.
+
+**Alternatives considered:** The google-services plugin with the
+file kept in an Actions secret: one more secret for the owner to
+paste, and a new build for any change. A save hook in
+NudgeDbContext in place of watching the change log: an undo and
+the importer save in other ways, and a hook would push from inside
+a request.
+
+**Consequences:** Without the two secrets push is off and nothing
+changes. The first round after push comes on may send one "remind"
+for firings of the last day that no phone logged. A push that
+fails is not retried for the same firing; Missed still lists it.
+
 ## 2026-12-14 Today's week ahead shows deferred items, dimmed
 
 **Context:** A task due Friday that cannot be done before Friday was

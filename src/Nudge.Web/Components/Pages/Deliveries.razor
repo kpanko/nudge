@@ -77,6 +77,8 @@ else
             Nudge.Web.Data.DeliveryKind.Completed => "completed",
             Nudge.Web.Data.DeliveryKind.Snoozed =>
                 $"snoozed until {When(entry.Until ?? entry.At)}",
+            Nudge.Web.Data.DeliveryKind.Pushed =>
+                "not confirmed: the server sent a backup push",
             _ => "swiped away",
         };
         return $"{what} {When(entry.At)}";

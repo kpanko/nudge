@@ -72,6 +72,12 @@ internal static class ChangeRecorder
                 continue;
             }
 
+            // Where to send pushes, not the owner's data.
+            if (tracked.Entity is PushDevice)
+            {
+                continue;
+            }
+
             var entry = tracked.State switch
             {
                 EntityState.Added => Added(tracked),

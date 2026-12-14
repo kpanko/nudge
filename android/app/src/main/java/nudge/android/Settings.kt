@@ -41,6 +41,18 @@ class Settings(context: Context) {
         get() = prefs.getString(KEY_SIGN_IN_SERVER, "") ?: ""
         set(value) = prefs.edit().putString(KEY_SIGN_IN_SERVER, value).apply()
 
+    /** The server's push settings as JSON (see [Push]); empty if
+     * it sends none or has not been asked. */
+    var pushConfig: String
+        get() = prefs.getString(KEY_PUSH_CONFIG, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PUSH_CONFIG, value).apply()
+
+    /** [Push.registrationKey] of the push token last left with the
+     * server; empty if none. */
+    var pushRegistered: String
+        get() = prefs.getString(KEY_PUSH_REGISTERED, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PUSH_REGISTERED, value).apply()
+
     val isSetUp: Boolean
         get() = serverUrl.isNotBlank() && token.isNotBlank()
 
@@ -52,5 +64,7 @@ class Settings(context: Context) {
         private const val KEY_LAST_ERROR = "last_error"
         private const val KEY_SIGN_IN_VERIFIER = "sign_in_verifier"
         private const val KEY_SIGN_IN_SERVER = "sign_in_server"
+        private const val KEY_PUSH_CONFIG = "push_config"
+        private const val KEY_PUSH_REGISTERED = "push_registered"
     }
 }

@@ -67,7 +67,11 @@ public sealed class WriteGuaranteeTests : IDisposable
     /// in the sense of these tests. Listed by name, so that a new
     /// one cannot leave the guarantees by carrying the mark alone.
     /// </summary>
-    private static readonly string[] Bookkeeping = ["POST /api/deliveries"];
+    private static readonly string[] Bookkeeping =
+    [
+        "POST /api/deliveries",
+        "POST /api/push/devices",
+    ];
 
     private static bool IsBookkeeping(RouteEndpoint endpoint)
     {

@@ -115,6 +115,7 @@ public sealed class DeliveryTests : IDisposable
     [InlineData("3")]
     [InlineData("fired,shown")]
     [InlineData("Shown")]
+    [InlineData("pushed")]
     public async Task Post_RefusesAnUnknownKind(string kind)
     {
         var (item, reminder) = await ItemAsync();
