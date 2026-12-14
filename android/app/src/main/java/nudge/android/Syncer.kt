@@ -36,13 +36,7 @@ object Syncer {
         deadlineMs: Long? = null,
     ): Boolean = lock.withLock {
         try {
-            val http = if (deadlineMs == null) {
-                NudgeClient.defaultHttp
-            } else {
-                httpUntil(deadlineMs, System.currentTimeMillis())
-                    ?: return@withLock false
-            }
-            runLocked(context, http)
+            runLocked(context, deadlineMs)
         } finally {
             _finished.value += 1
         }
@@ -104,7 +98,7 @@ object Syncer {
 
     private suspend fun runLocked(
         context: Context,
-        http: OkHttpClient,
+        deadlineMs: Long?,
     ): Boolean {
         val settings = Settings(context)
         if (!settings.isSetUp) {
@@ -115,6 +109,13 @@ object Syncer {
         val store = store(context)
         return try {
             val copy = store.load()
+            // Worked out just before the call, after everything else.
+            val http = if (deadlineMs == null) {
+                NudgeClient.defaultHttp
+            } else {
+                httpUntil(deadlineMs, System.currentTimeMillis())
+                    ?: return false
+            }
             val answer = NudgeClient(settings.serverUrl, settings.token, http)
                 .sync(copy?.cursor, copy?.cursorCheck)
             store.save(copy?.apply(answer) ?: LocalCopy.of(answer))
