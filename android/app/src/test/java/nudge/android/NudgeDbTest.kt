@@ -236,11 +236,23 @@ class NudgeDbTest {
         Thread.sleep(2)
         completes.add(PendingComplete("a", "2026-12-22"))
 
+        // Even with the clock gone back in between.
+        db.queues().addComplete(
+            CompleteRow(
+                key = "k2",
+                itemId = "b",
+                occurrence = null,
+                server = server,
+                queuedAt = 1,
+            ),
+        )
+
         val order = CompleteWorker.inOrder(completes.load(), reschedules.load())
 
         assertTrue(order[0] is PendingReschedule)
+        assertEquals("b", (order[2] as PendingComplete).itemId)
         assertTrue(order[1] is PendingComplete)
-        assertTrue(completes.load().single().queuedAt > 0)
+        assertTrue(completes.load().all { it.queuedAt > 1 })
     }
 
     @Test

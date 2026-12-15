@@ -103,6 +103,31 @@ class PendingTest {
     }
 
     @Test
+    fun sent_ForAnOccurrenceTheCopyHasPassed_IsIgnored() {
+        // The sync after the send already shows the item moved on.
+        val synced = copy.copy(
+            items = listOf(
+                weekly.copy(
+                    due = DueView("2026-12-22", "07:00:00"),
+                    repeat = weekly.repeat?.copy(occurrence = "2026-12-22"),
+                ),
+                oneOff,
+            ),
+            next = emptyList(),
+        )
+
+        val pending = Pending.of(
+            synced,
+            listOf(PendingComplete("a", "2026-12-15", sentAt = 5)),
+            listOf(PendingReschedule("a", skip = "2026-12-15", sentAt = 5)),
+        )
+
+        assertSame(synced, pending.copy)
+        assertTrue(pending.completing.isEmpty())
+        assertTrue(pending.rescheduling.isEmpty())
+    }
+
+    @Test
     fun oneOffItem_OrAStaleNextDate_IsLeftOutAsBefore() {
         val stale = copy.copy(next = listOf(next.copy(occurrence = "2026-12-08")))
 

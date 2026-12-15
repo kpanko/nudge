@@ -69,7 +69,8 @@ data class CompleteRow(
      * item moved on (see [Pending]) until its copy says so. */
     @ColumnInfo(defaultValue = "NULL") val sentAt: Long? = null,
     /** When it was made, to send completions and reschedules in the
-     * order they were made (0 before version 2). */
+     * order they were made (0 before version 2): the clock, kept
+     * rising across both queues by [QueueDao.nextQueuedAt]. */
     @ColumnInfo(defaultValue = "0") val queuedAt: Long = 0,
 )
 
@@ -186,6 +187,19 @@ abstract class QueueDao {
     )
     abstract fun forgetCompletesSentBefore(server: String, before: Long)
 
+    @Query(
+        "SELECT MAX(queuedAt) FROM (" +
+            "SELECT queuedAt FROM pending_completes UNION ALL " +
+            "SELECT queuedAt FROM pending_reschedules)",
+    )
+    abstract fun lastQueuedAt(): Long?
+
+    /** [now], or just after the last row of either queue if the
+     * clock says otherwise, so the order rows were made in holds even
+     * if the clock goes back. */
+    fun nextQueuedAt(now: Long): Long =
+        maxOf(now, (lastQueuedAt() ?: 0) + 1)
+
     /** Adds [row] unless its server already has one for the same
      * occurrence of the item. */
     @Transaction
@@ -194,7 +208,7 @@ abstract class QueueDao {
             it.itemId == row.itemId && it.occurrence == row.occurrence
         }
         if (!same) {
-            putComplete(row)
+            putComplete(row.copy(queuedAt = nextQueuedAt(row.queuedAt)))
         }
     }
 
@@ -246,7 +260,7 @@ abstract class QueueDao {
         } else {
             removeDayReschedulesOf(row.server, row.itemId)
         }
-        putReschedule(row)
+        putReschedule(row.copy(queuedAt = nextQueuedAt(row.queuedAt)))
     }
 
     @Query("SELECT * FROM pending_deliveries WHERE server = :server ORDER BY seq")

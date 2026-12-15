@@ -26,8 +26,21 @@ data class Pending(
             reschedules: List<PendingReschedule>,
         ): Pending {
             val next = copy.next.associateBy { it.itemId }
-            val completesOf = completes.groupBy { it.itemId }
-            val reschedulesOf = reschedules.groupBy { it.itemId }
+            val occurrenceOf = copy.items.associate {
+                it.id to it.repeat?.occurrence
+            }
+            // A sent one for an occurrence the copy has already moved
+            // past is in the copy: laid over it again, it would take
+            // the next occurrence for done.
+            fun passed(itemId: String, occurrence: String?) =
+                occurrence != null &&
+                    occurrenceOf[itemId].let { it != null && it != occurrence }
+            val completesOf = completes
+                .filterNot { it.sentAt != null && passed(it.itemId, it.occurrence) }
+                .groupBy { it.itemId }
+            val reschedulesOf = reschedules
+                .filterNot { it.sentAt != null && passed(it.itemId, it.skip) }
+                .groupBy { it.itemId }
             val moved = mutableMapOf<String, NextView>()
             for (item in copy.items) {
                 val step = next[item.id] ?: continue
