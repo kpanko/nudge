@@ -142,9 +142,7 @@ class PushWorker(
                 TimeUnit.SECONDS,
             )
             // Unless onNewToken saved a newer one meanwhile.
-            if (settings.pushToken == known) {
-                settings.pushToken = token
-            }
+            settings.replacePushToken(known, token)
             val key = Push.registrationKey(signIn, token)
             if (settings.pushRegistered != key) {
                 client.registerPush(token)

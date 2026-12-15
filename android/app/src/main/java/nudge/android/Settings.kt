@@ -62,8 +62,21 @@ class Settings(context: Context) {
     /** The newest push token Firebase handed out; empty if none
      * yet. The Health page checks [pushRegistered] against it. */
     var pushToken: String
-        get() = prefs.getString(KEY_PUSH_TOKEN, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_PUSH_TOKEN, value).apply()
+        get() = synchronized(PUSH_TOKEN_LOCK) {
+            prefs.getString(KEY_PUSH_TOKEN, "") ?: ""
+        }
+        set(value) = synchronized(PUSH_TOKEN_LOCK) {
+            prefs.edit().putString(KEY_PUSH_TOKEN, value).apply()
+        }
+
+    /** Saves [token] as the push token unless it changed from
+     * [known] meanwhile, as one step against [pushToken]'s setter. */
+    fun replacePushToken(known: String, token: String) =
+        synchronized(PUSH_TOKEN_LOCK) {
+            if ((prefs.getString(KEY_PUSH_TOKEN, "") ?: "") == known) {
+                prefs.edit().putString(KEY_PUSH_TOKEN, token).apply()
+            }
+        }
 
     /** When a push last arrived, and an alarm last went off, in
      * epoch milliseconds; 0 if never. For the Health page. */
@@ -101,6 +114,7 @@ class Settings(context: Context) {
         private const val KEY_LAST_PUSH = "last_push_at"
         private const val KEY_PUSH_CHECKED_FOR = "push_checked_for"
         private const val KEY_PUSH_TOKEN = "push_token"
+        private val PUSH_TOKEN_LOCK = Any()
         private const val KEY_LAST_FIRED = "last_fired_at"
         private const val KEY_TEST_FOR = "test_alarm_for"
         private const val KEY_TEST_FIRED = "test_alarm_fired_at"
