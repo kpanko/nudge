@@ -88,6 +88,14 @@ object Push {
         }
     }
 
+    /** Names one server and API token, without keeping the token. */
+    fun connectionKey(signIn: SignIn): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(
+            "${signIn.serverUrl}\n${signIn.token}".toByteArray(),
+        )
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
     /** Names a push token left with one server under one API
      * token, so it is sent again when any of the three changes. */
     fun registrationKey(signIn: SignIn, pushToken: String): String {
@@ -120,16 +128,21 @@ class PushWorker(
         return try {
             val config = client.pushConfig()
             Push.save(context, config)
+            val connection = Push.connectionKey(signIn)
+            settings.pushCheckedFor = connection
             if (config == null) {
                 return Result.success()
             }
 
             Push.start(context)
+            val known = settings.pushToken
             val token = Tasks.await(
                 FirebaseMessaging.getInstance().token,
                 30,
                 TimeUnit.SECONDS,
             )
+            // Unless onNewToken saved a newer one meanwhile.
+            settings.replacePushToken(known, token)
             val key = Push.registrationKey(signIn, token)
             if (settings.pushRegistered != key) {
                 client.registerPush(token)
@@ -183,6 +196,7 @@ class PushWorker(
 class NudgeMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val context = applicationContext
+        Settings(context).lastPushAt = System.currentTimeMillis()
         // The coroutine timeout ends a wait for another sync; the
         // deadline cuts the server's call short, which a coroutine
         // timeout cannot, counting the time spent waiting.
@@ -201,6 +215,8 @@ class NudgeMessagingService : FirebaseMessagingService() {
     }
 
     override fun onNewToken(token: String) {
+        // Health shows push unregistered until this one is sent.
+        Settings(applicationContext).pushToken = token
         PushWorker.setUpAgain(applicationContext)
     }
 

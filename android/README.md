@@ -54,6 +54,18 @@ A reminder's notification has three buttons (DECISIONS.md,
   a network; the item's alarms stay off until the sync brings its new
   times, so with no signal the lists keep the old date until then.
 
+## Health page
+
+The Health button shows whether this phone can be trusted with
+reminders (DECISIONS.md, 2026-12-14 "The phone's Health page"):
+notifications (and the Reminders channel), exact alarms, battery
+optimization, restricted background use, the last sync and its error,
+push (registered, last received), how many reminder alarms are set,
+the next one and when one last went off, what is waiting to be sent,
+and the app version. A permission or device-setting problem has a
+Fix button that opens the system screen for it. Test sets an alarm a minute ahead, the same way
+reminders are set, and the row then says how late it went off.
+
 ## Pushes
 
 When the server has Firebase set up, it pushes to the phone

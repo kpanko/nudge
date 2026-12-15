@@ -140,6 +140,7 @@ private fun MainScreen(
     onGoogle: (String) -> Unit,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showHealth by rememberSaveable { mutableStateOf(false) }
     val settingUp = !state.hasToken
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(
@@ -151,12 +152,27 @@ private fun MainScreen(
             TextButton(onClick = onSync, enabled = !state.syncing) {
                 Text(if (state.syncing) "Syncing" else "Sync")
             }
-            TextButton(onClick = { showSettings = !showSettings }) {
+            TextButton(
+                onClick = {
+                    showHealth = !showHealth
+                    showSettings = false
+                },
+            ) {
+                Text(if (showHealth) "Lists" else "Health")
+            }
+            TextButton(
+                onClick = {
+                    showSettings = !showSettings
+                    showHealth = false
+                },
+            ) {
                 Text(if (showSettings) "Lists" else "Settings")
             }
         }
         state.update?.let { UpdateBar(it, onUpdate) }
-        if (showSettings || settingUp) {
+        if (showHealth) {
+            HealthView(Modifier.weight(1f))
+        } else if (showSettings || settingUp) {
             SettingsForm(
                 state,
                 onSave = { url, token ->
