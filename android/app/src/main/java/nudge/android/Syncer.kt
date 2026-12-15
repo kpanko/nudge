@@ -1,7 +1,6 @@
 package nudge.android
 
 import android.content.Context
-import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +25,7 @@ object Syncer {
     val finished: StateFlow<Long> = _finished
 
     fun store(context: Context): CopyStore =
-        CopyStore(File(context.filesDir, "copy.json"))
+        CopyStore(NudgeDb.get(context))
 
     /** True if the copy is now up to date. With [deadlineMs] (epoch
      * milliseconds), a sync that would end after it is not tried or

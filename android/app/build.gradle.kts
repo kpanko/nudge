@@ -5,6 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+    id("com.google.devtools.ksp")
 }
 
 android {
@@ -53,10 +54,23 @@ android {
         compose = true
     }
 
+    // The database tests run Room on the JVM, where Android's own
+    // classes are stubs; they get no further than a Context that is
+    // never used.
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+// The database's schema of each version, kept in the repository so
+// a later version's migration can be checked against it.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 kotlin {
@@ -78,6 +92,8 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    implementation("androidx.room:room-runtime:2.7.2")
+    ksp("androidx.room:room-compiler:2.7.2")
     // Pushes from the server. Started in code with settings the
     // server gives (Push.kt), so there is no google-services.json
     // and no Google services plugin.
@@ -90,4 +106,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    // Runs the database tests on the JVM with a real SQLite.
+    testImplementation("androidx.sqlite:sqlite-bundled-jvm:2.5.2")
 }

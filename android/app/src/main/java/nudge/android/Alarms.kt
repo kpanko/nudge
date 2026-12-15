@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
-import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
@@ -51,7 +50,7 @@ object Alarms {
     /** Counts Complete taps, so an open screen can hide the item. */
     val completed: StateFlow<Long> = _completed
 
-    fun firings(context: Context) = FiringStore(File(context.filesDir, "firings.json"))
+    fun firings(context: Context) = FiringStore(NudgeDb.get(context))
 
     /** The completions waiting for [server], by default the one
      * now set up. */
@@ -59,7 +58,7 @@ object Alarms {
         context: Context,
         server: String = Settings(context).serverUrl,
     ) = CompleteQueue(
-        File(context.filesDir, "completes.json"),
+        NudgeDb.get(context),
         server,
     )
 
@@ -69,7 +68,7 @@ object Alarms {
         context: Context,
         server: String = Settings(context).serverUrl,
     ) = RescheduleQueue(
-        File(context.filesDir, "reschedules.json"),
+        NudgeDb.get(context),
         server,
     )
 
@@ -79,7 +78,7 @@ object Alarms {
         context: Context,
         server: String = Settings(context).serverUrl,
     ) = DeliveryQueue(
-        File(context.filesDir, "deliveries.json"),
+        NudgeDb.get(context),
         server,
     )
 

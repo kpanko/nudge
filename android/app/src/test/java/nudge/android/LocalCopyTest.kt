@@ -1,8 +1,6 @@
 package nudge.android
 
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LocalCopyTest {
@@ -110,23 +108,5 @@ class LocalCopyTest {
         assertEquals(listOf("Only this"), next.items.map { it.title })
         assertEquals(emptyList<ProjectView>(), next.projects)
         assertEquals(3L, next.cursor)
-    }
-
-    @Test
-    fun store_SavesAndLoads_AndForgetsAnUnreadableFile() {
-        val dir = Files.createTempDirectory("nudge").toFile()
-        val file = dir.resolve("copy.json")
-        val store = CopyStore(file)
-        val copy = LocalCopy.of(Fixtures.full())
-
-        assertNull(store.load())
-        store.save(copy)
-        assertEquals(copy, store.load())
-        store.save(copy.copy(cursor = 99))
-        assertEquals(99L, store.load()?.cursor)
-
-        file.writeText("{ not json")
-        assertNull(store.load())
-        dir.deleteRecursively()
     }
 }

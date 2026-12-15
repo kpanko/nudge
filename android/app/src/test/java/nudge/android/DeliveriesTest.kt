@@ -1,7 +1,5 @@
 package nudge.android
 
-import java.io.File
-import java.nio.file.Files
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -20,14 +18,12 @@ import org.junit.Test
 
 class DeliveriesTest {
     private val server = MockWebServer()
-    private val dir: File = Files.createTempDirectory("deliveries").toFile()
     private val now = Instant.parse("2026-11-20T12:00:00Z").toEpochMilli()
     private val minute = 60L * 1000
 
     @After
     fun stop() {
         server.shutdown()
-        dir.deleteRecursively()
     }
 
     private fun firing(
@@ -111,24 +107,6 @@ class DeliveriesTest {
         val missed = missedReminders(copyWith("a"), book, emptySet(), now)
 
         assertEquals(listOf("r1@t", "r2@t"), missed.map { it.key })
-    }
-
-    @Test
-    fun queue_KeepsEachServersEntries_AndDropsTheOldestPastTheLimit() {
-        val file = File(dir, "deliveries.json")
-        val mine = DeliveryQueue(file, "https://mine.example")
-        val other = DeliveryQueue(file, "https://other.example")
-        other.add(listOf(DeliveryEntry.of(firing(), DeliveryKind.Fired, now)))
-        val many = (0..DeliveryQueue.MAX).map {
-            DeliveryEntry.of(firing(), DeliveryKind.Fired, now + it)
-        }
-
-        mine.add(many)
-
-        assertEquals(DeliveryQueue.MAX, mine.load().size + other.load().size)
-        assertEquals(many.last().id, mine.load().last().id)
-        mine.remove(setOf(many.last().id))
-        assertFalse(mine.load().any { it.id == many.last().id })
     }
 
     @Test

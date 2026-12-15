@@ -16,9 +16,10 @@ tests it.
 
 `GET /api/sync` (DECISIONS.md, 2026-12-12 "Sync reads the change
 log"): the first sync asks for everything, later ones send the
-cursor of the last answer and get only what changed. The copy is one
-JSON file in the app's private storage (`copy.json`), replaced whole
-on each save so that a crash cannot leave half of it. A sync runs
+cursor of the last answer and get only what changed. The copy is kept
+in the app's Room database (`nudge.db`, see "The phone's database"),
+replaced whole in one transaction on each save so that a crash cannot
+leave half of it. A sync runs
 when the app opens, from the Sync button, and every 15 minutes in
 the background while there is a network (WorkManager). Changing the
 server or the token starts the copy over.
@@ -28,7 +29,7 @@ server or the token starts the copy over.
 For every reminder the phone records when it set the alarm, when the
 alarm went off, when the notification showed (or could not, with
 notifications off), and how it was answered: completed, snoozed
-until when, or swiped. Entries wait in `deliveries.json` and go to
+until when, or swiped. Entries wait in the database and go to
 `POST /api/deliveries` as soon as there is a network (DECISIONS.md,
 2026-12-13 "The delivery log is bookkeeping, outside the change
 log"). The web app's Missed reminders page says for each reminder
@@ -49,10 +50,27 @@ A reminder's notification has three buttons (DECISIONS.md,
   items only, `POST /api/items/{id}/skip`), tomorrow, a week later,
   next Monday, or a date picked on the calendar
   (`PUT /api/items/{id}/due`, at the item's due time). Either way the
-  repeat rule is kept. The change waits in `reschedules.json` and is
+  repeat rule is kept. The change waits in the database and is
   sent with an idempotency key, like a Complete, as soon as there is
   a network; the item's alarms stay off until the sync brings its new
   times, so with no signal the lists keep the old date until then.
+
+## The phone's database
+
+Everything the app keeps, apart from its settings, is in one Room
+database, `nudge.db` (DECISIONS.md, 2026-12-15 "The phone keeps its
+data in Room"): the synced copy, the alarms it set (firings), and the
+completions, reschedules and delivery log entries waiting for the
+server. Rows the app only loads and saves whole (an item, a firing)
+keep their JSON in one column; the queues have a column per field.
+Each version's schema is kept in `app/schemas/`, so a later version
+can add a migration checked against it.
+
+Versions before the database kept these in JSON files (`copy.json`,
+`firings.json`, `completes.json`, `reschedules.json`,
+`deliveries.json`). The first time the new version opens the
+database it moves their contents in and deletes them, so nothing
+waiting is lost in the update.
 
 ## Health page
 
@@ -179,7 +197,8 @@ The APK is `app/build/outputs/apk/release/app-release.apk`.
 ## Tests
 
 JVM unit tests only (no emulator): the sync answer read and applied
-to the copy, the copy's file, the lists, and the HTTP client against
+to the copy, the database (on the JVM's own SQLite, bundled with
+`androidx.sqlite`, so no emulator), the lists, and the HTTP client against
 a mock server. `src/test/resources/server-sync-*.json` are answers
 the real server gave on the verify skill's invented seed data, so a
 change to the server's answer that the app cannot read fails here.

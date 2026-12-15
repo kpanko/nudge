@@ -1,7 +1,6 @@
 package nudge.android
 
-import java.io.File
-import java.io.IOException
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 
@@ -74,18 +73,23 @@ data class LocalCopy(
 }
 
 /**
- * Keeps the [LocalCopy] in one file. A save is written to a new file
- * that then replaces the old one, so a crash mid-save leaves the old
- * copy whole.
+ * Keeps the [LocalCopy] in the database, replaced whole in one
+ * transaction, so a crash mid-save leaves the old copy whole.
  */
-class CopyStore(private val file: File) {
-    fun load(): LocalCopy? {
-        if (!file.exists()) {
-            return null
-        }
-
-        return try {
-            NudgeJson.decodeFromString(LocalCopy.serializer(), file.readText())
+class CopyStore(private val db: NudgeDb) {
+    fun load(): LocalCopy? = io {
+        val dao = db.copy()
+        val state = dao.state() ?: return@io null
+        try {
+            LocalCopy(
+                cursor = state.cursor,
+                cursorCheck = state.cursorCheck,
+                timeZone = state.timeZone,
+                items = dao.decode(ITEM, ItemView.serializer()),
+                reminderTimes = dao.decode(TIME, ReminderTime.serializer()),
+                projects = dao.decode(PROJECT, ProjectView.serializer()),
+                contexts = dao.decode(CONTEXT, ContextView.serializer()),
+            )
         } catch (e: SerializationException) {
             // A copy this app cannot read is thrown away: the next
             // sync brings everything again.
@@ -95,16 +99,40 @@ class CopyStore(private val file: File) {
         }
     }
 
-    fun save(copy: LocalCopy) {
-        val temp = File(file.parentFile, file.name + ".new")
-        temp.writeText(NudgeJson.encodeToString(LocalCopy.serializer(), copy))
-        if (!temp.renameTo(file)) {
-            temp.delete()
-            throw IOException("Could not replace ${file.name}")
-        }
+    fun save(copy: LocalCopy) = io {
+        val rows = rows(ITEM, copy.items, ItemView.serializer()) +
+            rows(TIME, copy.reminderTimes, ReminderTime.serializer()) +
+            rows(PROJECT, copy.projects, ProjectView.serializer()) +
+            rows(CONTEXT, copy.contexts, ContextView.serializer())
+        db.copy().replace(
+            SyncStateRow(
+                cursor = copy.cursor,
+                cursorCheck = copy.cursorCheck,
+                timeZone = copy.timeZone,
+            ),
+            rows,
+        )
     }
 
-    fun clear() {
-        file.delete()
+    fun clear() = io { db.copy().clear() }
+
+    private fun <T> CopyDao.decode(
+        kind: String,
+        serializer: KSerializer<T>,
+    ): List<T> = rows(kind).map { NudgeJson.decodeFromString(serializer, it.json) }
+
+    private fun <T> rows(
+        kind: String,
+        values: List<T>,
+        serializer: KSerializer<T>,
+    ): List<CopyRow> = values.mapIndexed { pos, value ->
+        CopyRow(kind, pos, NudgeJson.encodeToString(serializer, value))
+    }
+
+    private companion object {
+        const val ITEM = "item"
+        const val TIME = "time"
+        const val PROJECT = "project"
+        const val CONTEXT = "context"
     }
 }

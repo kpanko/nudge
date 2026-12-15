@@ -3851,3 +3851,33 @@ see the phone's permissions.
 **Consequences:** No server change. The rows are worked out from a
 plain snapshot, so they are tested off a phone; the Fix screens and
 the test alarm are only checked on a real phone.
+
+## 2026-12-15 The phone keeps its data in Room
+
+**Context:** Step 4 of the rest of M5 (2026-12-14 "Push first, next
+dates from the server, Room before edits"): the phone's five JSON
+files give way to a database before offline editing, which needs a
+change queue it can query and update in transactions.
+
+**Decision:** One Room database, `nudge.db`, holds the synced copy,
+the firings and the three queues (completions, reschedules, delivery
+log). The copy's rows and the firings keep their JSON in one column
+with a position, since the app loads and saves them whole; the queues
+have a column per field and a unique key, so adding the same entry
+twice adds it once. The stores keep their methods, so the rest of
+the app is unchanged, and a database failure surfaces as the
+IOException a failed file write gave. On first opening, the database
+takes in any old JSON files and then deletes them. Main-thread
+queries stay allowed, as the files were read there. Tests run Room on
+the JVM with the bundled SQLite driver.
+
+**Alternatives considered:** A column per field for items and
+firings now: nothing queries them yet, and the change queue will
+show which columns it needs. Robolectric for the database tests: its
+Android jar is a large download that Maven Central refused from the
+cloud machine (HTTP 429).
+
+**Consequences:** Unit tests return default values from Android's
+stub classes instead of throwing, which the in-memory database needs
+for its unused Context. Moving reads off the main thread comes with
+the screens that edit.
