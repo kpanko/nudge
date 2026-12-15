@@ -128,6 +128,22 @@ class PendingTest {
     }
 
     @Test
+    fun sent_ForThisAndTheNextOccurrence_WithAStaleCopy_IsLeftOut() {
+        // Both sent, and the sync after failed: the copy still shows
+        // the first.
+        val pending = Pending.of(
+            copy,
+            listOf(
+                PendingComplete("a", "2026-12-15", sentAt = 5),
+                PendingComplete("a", "2026-12-22", sentAt = 6),
+            ),
+            emptyList(),
+        )
+
+        assertEquals(setOf("a"), pending.completing)
+    }
+
+    @Test
     fun oneOffItem_OrAStaleNextDate_IsLeftOutAsBefore() {
         val stale = copy.copy(next = listOf(next.copy(occurrence = "2026-12-08")))
 
