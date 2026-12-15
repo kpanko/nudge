@@ -130,9 +130,15 @@ object Syncer {
             }
             val answer = NudgeClient(settings.serverUrl, settings.token, http)
                 .sync(copy?.cursor, copy?.cursorCheck)
-            store.save(copy?.apply(answer) ?: LocalCopy.of(answer))
-            sent.first.forEach { completes.remove(it) }
-            sent.second.forEach { reschedules.remove(it) }
+            // Together, so the saved copy is never seen with sends it
+            // already shows still laid over it.
+            io {
+                NudgeDb.get(context).runInTransaction {
+                    store.save(copy?.apply(answer) ?: LocalCopy.of(answer))
+                    sent.first.forEach { completes.remove(it) }
+                    sent.second.forEach { reschedules.remove(it) }
+                }
+            }
             settings.lastSyncAt = System.currentTimeMillis()
             settings.lastError = ""
             Alarms.refresh(context)

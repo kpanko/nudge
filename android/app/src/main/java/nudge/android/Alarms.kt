@@ -57,8 +57,17 @@ object Alarms {
      * to be sent laid over it ([Pending]); null before a first sync.
      */
     fun pending(context: Context): Pending? =
-        Syncer.store(context).load()?.let {
-            Pending.of(it, completes(context).all(), reschedules(context).all())
+        // One read, so a sync saved meanwhile is seen whole or not.
+        io {
+            NudgeDb.get(context).runInTransaction<Pending?> {
+                Syncer.store(context).load()?.let {
+                    Pending.of(
+                        it,
+                        completes(context).all(),
+                        reschedules(context).all(),
+                    )
+                }
+            }
         }
 
     /** The completions waiting for [server], by default the one

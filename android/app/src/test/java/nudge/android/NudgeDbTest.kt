@@ -252,6 +252,27 @@ class NudgeDbTest {
     }
 
     @Test
+    fun copyAndSentRemoval_StopTogether() {
+        val store = CopyStore(db)
+        val completes = CompleteQueue(db, server)
+        completes.add(PendingComplete("a", "2026-11-20"))
+        val key = completes.load().single().key
+        completes.markSent(key, 5)
+
+        // As a sync saves, stopped halfway.
+        runCatching {
+            db.runInTransaction {
+                store.save(copy())
+                completes.remove(key)
+                error("stopped")
+            }
+        }
+
+        assertNull(store.load())
+        assertEquals(listOf(key), completes.sentKeys())
+    }
+
+    @Test
     fun completes_KeepEachServerApart() {
         val first = CompleteQueue(db, server)
         val second = CompleteQueue(db, other)
