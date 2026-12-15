@@ -306,7 +306,9 @@ object Health {
     fun facts(context: Context): HealthFacts {
         val settings = Settings(context)
         val now = System.currentTimeMillis()
-        val connection = Push.connectionKey(SignIn(settings.serverUrl, settings.token))
+        val signIn = SignIn(settings.serverUrl, settings.token)
+        val connection = Push.connectionKey(signIn)
+        val pushToken = settings.pushToken
         val book = orNull { Alarms.firings(context).load() }
         val pending = book?.firings?.filter {
             it.state == FiringState.Pending && it.alarmAtMs > now
@@ -329,7 +331,8 @@ object Health {
             lastError = settings.lastError,
             pushKnown = settings.pushCheckedFor == connection,
             pushOn = settings.pushConfig.isNotEmpty(),
-            pushRegistered = settings.pushRegisteredFor == connection,
+            pushRegistered = pushToken.isNotEmpty() &&
+                settings.pushRegistered == Push.registrationKey(signIn, pushToken),
             lastPushAt = settings.lastPushAt,
             pendingAlarms = pending?.size,
             nextAlarmAt = pending?.minOfOrNull { it.alarmAtMs },

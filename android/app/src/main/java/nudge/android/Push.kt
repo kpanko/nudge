@@ -135,17 +135,21 @@ class PushWorker(
             }
 
             Push.start(context)
+            val known = settings.pushToken
             val token = Tasks.await(
                 FirebaseMessaging.getInstance().token,
                 30,
                 TimeUnit.SECONDS,
             )
+            // Unless onNewToken saved a newer one meanwhile.
+            if (settings.pushToken == known) {
+                settings.pushToken = token
+            }
             val key = Push.registrationKey(signIn, token)
             if (settings.pushRegistered != key) {
                 client.registerPush(token)
                 settings.pushRegistered = key
             }
-            settings.pushRegisteredFor = connection
             Result.success()
         } catch (e: SyncFailure) {
             Result.retry()
@@ -213,8 +217,8 @@ class NudgeMessagingService : FirebaseMessagingService() {
     }
 
     override fun onNewToken(token: String) {
-        // The old registration no longer reaches this phone.
-        Settings(applicationContext).pushRegisteredFor = ""
+        // Health shows push unregistered until this one is sent.
+        Settings(applicationContext).pushToken = token
         PushWorker.setUpAgain(applicationContext)
     }
 
