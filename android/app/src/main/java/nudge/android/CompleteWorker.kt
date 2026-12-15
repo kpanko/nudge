@@ -36,6 +36,27 @@ class CompleteWorker(
         val queue = Alarms.completes(applicationContext, signIn.serverUrl)
         val client = NudgeClient(signIn.serverUrl, signIn.token)
         val reschedules = Alarms.reschedules(applicationContext, signIn.serverUrl)
+        // With no sync running, so each sync's answer either has a
+        // send or comes after it (see Syncer.whileNoSync).
+        val failed = Syncer.whileNoSync {
+            sendAll(client, queue, reschedules)
+        }
+        if (failed != null) {
+            settings.lastError = failed
+            return Result.retry()
+        }
+
+        Syncer.run(applicationContext)
+        return Result.success()
+    }
+
+    /** Sends them in order; on the first that fails for now, stops
+     * and says why. */
+    private suspend fun sendAll(
+        client: NudgeClient,
+        queue: CompleteQueue,
+        reschedules: RescheduleQueue,
+    ): String? {
         for (pending in inOrder(queue.load(), reschedules.load())) {
             try {
                 when (pending) {
@@ -48,13 +69,10 @@ class CompleteWorker(
                 }
             } catch (e: SyncFailure) {
                 val what = if (pending is PendingComplete) "Completion" else "Reschedule"
-                settings.lastError = "$what not sent yet: ${e.message}"
-                return Result.retry()
+                return "$what not sent yet: ${e.message}"
             }
         }
-
-        Syncer.run(applicationContext)
-        return Result.success()
+        return null
     }
 
     private suspend fun send(

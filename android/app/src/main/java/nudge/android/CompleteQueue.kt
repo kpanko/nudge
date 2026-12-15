@@ -58,16 +58,16 @@ class CompleteQueue(
         }
     }
 
-    /** The server has it; kept for [all] until a sync after [atMs]. */
+    /** The server has it, at [atMs]; kept for [all] until a sync
+     * that began after has been saved. */
     fun markSent(key: String, atMs: Long) = io {
         db.queues().markCompleteSent(key, atMs)
     }
 
-    /** Forgets those sent before a sync that began at [startedMs]
-     * and has been saved. */
-    fun forgetSentBefore(startedMs: Long) = io {
-        db.queues().forgetCompletesSentBefore(server, startedMs)
-    }
+    /** Those sent: kept until a sync that began after has been
+     * saved (see [Syncer.whileNoSync]), then removed. */
+    fun sentKeys(): List<String> =
+        all().filter { it.sentAt != null }.map { it.key }
 
     /** Adds [complete] unless one for the same occurrence of its
      * item is waiting. A repeating item moved on with no signal (see

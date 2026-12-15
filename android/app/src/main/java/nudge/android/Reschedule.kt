@@ -79,10 +79,9 @@ class RescheduleQueue(
         db.queues().markRescheduleSent(key, atMs)
     }
 
-    /** As [CompleteQueue.forgetSentBefore]. */
-    fun forgetSentBefore(startedMs: Long) = io {
-        db.queues().forgetReschedulesSentBefore(server, startedMs)
-    }
+    /** As [CompleteQueue.sentKeys]. */
+    fun sentKeys(): List<String> =
+        all().filter { it.sentAt != null }.map { it.key }
 
     fun add(reschedule: PendingReschedule) = io {
         db.queues().addReschedule(

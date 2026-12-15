@@ -119,7 +119,7 @@ class NudgeDbTest {
     }
 
     @Test
-    fun sent_StayInAll_UntilASyncThatBeganAfter() {
+    fun sent_StayInAll_UntilRemoved() {
         val completes = CompleteQueue(db, server)
         val reschedules = RescheduleQueue(db, server)
         val others = CompleteQueue(db, other)
@@ -135,13 +135,9 @@ class NudgeDbTest {
         assertEquals(1_000L, completes.all().single().sentAt)
         assertEquals("b", reschedules.all().single().itemId)
 
-        completes.forgetSentBefore(1_000)
-        reschedules.forgetSentBefore(1_000)
-        assertEquals(1, completes.all().size)
-        assertEquals(1, reschedules.all().size)
-
-        completes.forgetSentBefore(1_001)
-        reschedules.forgetSentBefore(1_001)
+        assertEquals(completes.all().map { it.key }, completes.sentKeys())
+        completes.sentKeys().forEach { completes.remove(it) }
+        reschedules.sentKeys().forEach { reschedules.remove(it) }
         assertTrue(completes.all().isEmpty())
         assertTrue(reschedules.all().isEmpty())
         assertEquals(1, others.all().size)

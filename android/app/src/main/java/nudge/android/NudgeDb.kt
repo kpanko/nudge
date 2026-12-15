@@ -182,12 +182,6 @@ abstract class QueueDao {
     abstract fun markCompleteSent(key: String, at: Long)
 
     @Query(
-        "DELETE FROM pending_completes " +
-            "WHERE server = :server AND sentAt < :before",
-    )
-    abstract fun forgetCompletesSentBefore(server: String, before: Long)
-
-    @Query(
         "SELECT MAX(queuedAt) FROM (" +
             "SELECT queuedAt FROM pending_completes UNION ALL " +
             "SELECT queuedAt FROM pending_reschedules)",
@@ -229,12 +223,6 @@ abstract class QueueDao {
 
     @Query("UPDATE pending_reschedules SET sentAt = :at WHERE key = :key")
     abstract fun markRescheduleSent(key: String, at: Long)
-
-    @Query(
-        "DELETE FROM pending_reschedules " +
-            "WHERE server = :server AND sentAt < :before",
-    )
-    abstract fun forgetReschedulesSentBefore(server: String, before: Long)
 
     @Query(
         "DELETE FROM pending_reschedules " +
