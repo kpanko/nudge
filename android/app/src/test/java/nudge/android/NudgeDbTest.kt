@@ -212,6 +212,38 @@ class NudgeDbTest {
     }
 
     @Test
+    fun skips_OfOtherOccurrences_StayInOrder_ADayReplacesThem() {
+        val queue = RescheduleQueue(db, server)
+
+        queue.add(PendingReschedule("a", skip = "2026-12-15"))
+        queue.add(PendingReschedule("a", skip = "2026-12-15"))
+        queue.add(PendingReschedule("a", skip = "2026-12-22"))
+        assertEquals(
+            listOf("2026-12-15", "2026-12-22"),
+            queue.load().map { it.skip },
+        )
+
+        queue.add(PendingReschedule("a", date = "2026-12-30"))
+        queue.add(PendingReschedule("a", skip = "2026-12-29"))
+        assertEquals(listOf("2026-12-29"), queue.load().map { it.skip })
+    }
+
+    @Test
+    fun worker_SendsBothQueues_InTheOrderTheyWereMade() {
+        val completes = CompleteQueue(db, server)
+        val reschedules = RescheduleQueue(db, server)
+        reschedules.add(PendingReschedule("a", skip = "2026-12-15"))
+        Thread.sleep(2)
+        completes.add(PendingComplete("a", "2026-12-22"))
+
+        val order = CompleteWorker.inOrder(completes.load(), reschedules.load())
+
+        assertTrue(order[0] is PendingReschedule)
+        assertTrue(order[1] is PendingComplete)
+        assertTrue(completes.load().single().queuedAt > 0)
+    }
+
+    @Test
     fun completes_KeepEachServerApart() {
         val first = CompleteQueue(db, server)
         val second = CompleteQueue(db, other)
@@ -287,8 +319,15 @@ class NudgeDbTest {
 
         assertEquals(copy, CopyStore(db).load())
         assertEquals(book, FiringStore(db).load())
-        assertEquals(listOf(complete), CompleteQueue(db, server).load())
-        assertEquals(listOf(reschedule), RescheduleQueue(db, other).load())
+        // Each is stamped with when it was taken in.
+        assertEquals(
+            listOf(complete),
+            CompleteQueue(db, server).load().map { it.copy(queuedAt = 0) },
+        )
+        assertEquals(
+            listOf(reschedule),
+            RescheduleQueue(db, other).load().map { it.copy(queuedAt = 0) },
+        )
         assertEquals(listOf(delivery), DeliveryQueue(db, server).load())
         assertTrue(dir.listFiles().orEmpty().isEmpty())
     }

@@ -19,6 +19,8 @@ data class PendingComplete(
     val server: String = "",
     /** When the server took it; null while waiting. */
     val sentAt: Long? = null,
+    /** When it was queued; set by [CompleteQueue.add]. */
+    val queuedAt: Long = 0,
 )
 
 /**
@@ -45,7 +47,14 @@ class CompleteQueue(
      * copy may not show yet. */
     fun all(): List<PendingComplete> = io {
         db.queues().completes(server).map {
-            PendingComplete(it.itemId, it.occurrence, it.key, it.server, it.sentAt)
+            PendingComplete(
+                itemId = it.itemId,
+                occurrence = it.occurrence,
+                key = it.key,
+                server = it.server,
+                sentAt = it.sentAt,
+                queuedAt = it.queuedAt,
+            )
         }
     }
 
@@ -70,6 +79,7 @@ class CompleteQueue(
                 itemId = complete.itemId,
                 occurrence = complete.occurrence,
                 server = server,
+                queuedAt = System.currentTimeMillis(),
             ),
         )
     }

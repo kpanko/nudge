@@ -426,6 +426,8 @@ object Alarms {
         }
 
         CompleteWorker.sendSoon(context)
+        // A skip moves the item on with no signal (see [Pending]).
+        refresh(context)
         return true
     }
 

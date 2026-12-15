@@ -68,6 +68,9 @@ data class CompleteRow(
      * sync started after that, so the phone goes on showing the
      * item moved on (see [Pending]) until its copy says so. */
     @ColumnInfo(defaultValue = "NULL") val sentAt: Long? = null,
+    /** When it was made, to send completions and reschedules in the
+     * order they were made (0 before version 2). */
+    @ColumnInfo(defaultValue = "0") val queuedAt: Long = 0,
 )
 
 @Entity(
@@ -84,6 +87,8 @@ data class RescheduleRow(
     val server: String,
     /** As [CompleteRow.sentAt]. */
     @ColumnInfo(defaultValue = "NULL") val sentAt: Long? = null,
+    /** As [CompleteRow.queuedAt]. */
+    @ColumnInfo(defaultValue = "0") val queuedAt: Long = 0,
 )
 
 @Entity(
@@ -217,10 +222,30 @@ abstract class QueueDao {
     )
     abstract fun forgetReschedulesSentBefore(server: String, before: Long)
 
-    /** Puts [row] in place of any its server has for the item. */
+    @Query(
+        "DELETE FROM pending_reschedules " +
+            "WHERE server = :server AND itemId = :itemId AND skip IS NULL",
+    )
+    abstract fun removeDayReschedulesOf(server: String, itemId: String)
+
+    /** Puts a move to a day in place of any its server has for the
+     * item. A skip replaces only a move to a day: skips of other
+     * occurrences stay, in order, since each moves the item on from
+     * where the one before left it, and one for the same occurrence
+     * is kept instead of added again. */
     @Transaction
     open fun addReschedule(row: RescheduleRow) {
-        removeReschedulesOf(row.server, row.itemId)
+        if (row.skip == null) {
+            removeReschedulesOf(row.server, row.itemId)
+        } else if (
+            reschedules(row.server).any {
+                it.itemId == row.itemId && it.skip == row.skip
+            }
+        ) {
+            return
+        } else {
+            removeDayReschedulesOf(row.server, row.itemId)
+        }
         putReschedule(row)
     }
 

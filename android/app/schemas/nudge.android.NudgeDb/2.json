@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "b0f2e4d989580869ad22355b4e7be0c5",
+    "identityHash": "30965fff9a0a8051f5d3d329ab4efcc4",
     "entities": [
       {
         "tableName": "sync_state",
@@ -120,7 +120,7 @@
       },
       {
         "tableName": "pending_completes",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`seq` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `key` TEXT NOT NULL, `itemId` TEXT NOT NULL, `occurrence` TEXT, `server` TEXT NOT NULL, `sentAt` INTEGER DEFAULT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`seq` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `key` TEXT NOT NULL, `itemId` TEXT NOT NULL, `occurrence` TEXT, `server` TEXT NOT NULL, `sentAt` INTEGER DEFAULT NULL, `queuedAt` INTEGER NOT NULL DEFAULT 0)",
         "fields": [
           {
             "fieldPath": "seq",
@@ -156,6 +156,13 @@
             "columnName": "sentAt",
             "affinity": "INTEGER",
             "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "queuedAt",
+            "columnName": "queuedAt",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -178,7 +185,7 @@
       },
       {
         "tableName": "pending_reschedules",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`seq` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `key` TEXT NOT NULL, `itemId` TEXT NOT NULL, `date` TEXT, `time` TEXT, `skip` TEXT, `server` TEXT NOT NULL, `sentAt` INTEGER DEFAULT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`seq` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `key` TEXT NOT NULL, `itemId` TEXT NOT NULL, `date` TEXT, `time` TEXT, `skip` TEXT, `server` TEXT NOT NULL, `sentAt` INTEGER DEFAULT NULL, `queuedAt` INTEGER NOT NULL DEFAULT 0)",
         "fields": [
           {
             "fieldPath": "seq",
@@ -224,6 +231,13 @@
             "columnName": "sentAt",
             "affinity": "INTEGER",
             "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "queuedAt",
+            "columnName": "queuedAt",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -323,7 +337,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b0f2e4d989580869ad22355b4e7be0c5')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '30965fff9a0a8051f5d3d329ab4efcc4')"
     ]
   }
 }

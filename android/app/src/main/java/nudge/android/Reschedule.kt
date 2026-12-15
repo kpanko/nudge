@@ -34,12 +34,15 @@ data class PendingReschedule(
     val server: String = "",
     /** When the server took it; null while waiting. */
     val sentAt: Long? = null,
+    /** When it was queued; set by [RescheduleQueue.add]. */
+    val queuedAt: Long = 0,
 )
 
 /**
  * The reschedules waiting to be sent, in the database, kept per
- * server as [CompleteQueue] keeps completions. A later reschedule of
- * the same item replaces the one still waiting.
+ * server as [CompleteQueue] keeps completions. A later move of the
+ * same item to a day replaces those still waiting; skips of
+ * different occurrences are all kept (see [QueueDao.addReschedule]).
  */
 class RescheduleQueue(
     private val open: () -> NudgeDb,
@@ -66,6 +69,7 @@ class RescheduleQueue(
                 key = it.key,
                 server = it.server,
                 sentAt = it.sentAt,
+                queuedAt = it.queuedAt,
             )
         }
     }
@@ -89,6 +93,7 @@ class RescheduleQueue(
                 time = reschedule.time,
                 skip = reschedule.skip,
                 server = server,
+                queuedAt = System.currentTimeMillis(),
             ),
         )
     }
