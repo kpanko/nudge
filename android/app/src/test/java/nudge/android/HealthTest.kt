@@ -21,6 +21,7 @@ class HealthTest {
         backgroundRestricted = false,
         lastSyncAt = now - 5 * minute,
         lastError = "",
+        pushKnown = true,
         pushOn = true,
         pushRegistered = true,
         lastPushAt = now - 2 * minute,
@@ -90,6 +91,22 @@ class HealthTest {
     fun push_NotRegistered_IsFlagged_ButOffIsFine() {
         assertFalse(row(healthy.copy(pushRegistered = false), "Push").ok)
         assertTrue(row(healthy.copy(pushOn = false), "Push").ok)
+    }
+
+    @Test
+    fun push_NotYetCheckedUnderThisSignIn_IsFlagged() {
+        val unknown = healthy.copy(pushKnown = false, pushOn = false)
+
+        assertFalse(row(unknown, "Push").ok)
+    }
+
+    @Test
+    fun anUnreadableFile_IsFlagged_NotShownAsEmpty() {
+        val facts = healthy.copy(pendingAlarms = null, waitingReschedules = null)
+
+        assertFalse(row(facts, "Reminder alarms").ok)
+        assertFalse(row(facts, "Waiting to send").ok)
+        assertTrue(row(facts, "Waiting to send").detail.contains("reschedules"))
     }
 
     @Test

@@ -88,6 +88,14 @@ object Push {
         }
     }
 
+    /** Names one server and API token, without keeping the token. */
+    fun connectionKey(signIn: SignIn): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(
+            "${signIn.serverUrl}\n${signIn.token}".toByteArray(),
+        )
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
     /** Names a push token left with one server under one API
      * token, so it is sent again when any of the three changes. */
     fun registrationKey(signIn: SignIn, pushToken: String): String {
@@ -120,6 +128,8 @@ class PushWorker(
         return try {
             val config = client.pushConfig()
             Push.save(context, config)
+            val connection = Push.connectionKey(signIn)
+            settings.pushCheckedFor = connection
             if (config == null) {
                 return Result.success()
             }
@@ -135,6 +145,7 @@ class PushWorker(
                 client.registerPush(token)
                 settings.pushRegistered = key
             }
+            settings.pushRegisteredFor = connection
             Result.success()
         } catch (e: SyncFailure) {
             Result.retry()

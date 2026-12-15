@@ -170,7 +170,9 @@ private fun MainScreen(
             }
         }
         state.update?.let { UpdateBar(it, onUpdate) }
-        if (showSettings || settingUp) {
+        if (showHealth) {
+            HealthView(Modifier.weight(1f))
+        } else if (showSettings || settingUp) {
             SettingsForm(
                 state,
                 onSave = { url, token ->
@@ -179,8 +181,6 @@ private fun MainScreen(
                 },
                 onGoogle = onGoogle,
             )
-        } else if (showHealth) {
-            HealthView(Modifier.weight(1f))
         } else {
             ListsView(
                 state.copy,

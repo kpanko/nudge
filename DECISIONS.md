@@ -3835,7 +3835,8 @@ Settings. It lists notifications (and whether the Reminders channel
 is off), exact alarms, battery optimization, restricted background
 use, the last sync and its error, push, the reminder alarms set and
 when one last went off, what is waiting to be sent, and the version.
-Each problem has a Fix button to the system screen. A Test button
+Each permission or device-setting problem has a Fix button to the
+system screen. A Test button
 sets an alarm one minute ahead through the same `setAlarmClock` path
 as reminders, and the page reports how late it went off. The app
 asks for `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, so Fix can lift

@@ -33,17 +33,23 @@ data class HealthFacts(
     val backgroundRestricted: Boolean,
     val lastSyncAt: Long,
     val lastError: String,
+    /** The server was asked for its push settings under the current
+     * sign-in; until then whether push is on is not known. */
+    val pushKnown: Boolean,
     val pushOn: Boolean,
+    /** The push token was left with the server under the current
+     * sign-in. */
     val pushRegistered: Boolean,
     val lastPushAt: Long,
-    val pendingAlarms: Int,
+    /** Null where the phone could not read its own file. */
+    val pendingAlarms: Int?,
     val nextAlarmAt: Long?,
     val lastFiredAt: Long,
     val testAlarmFor: Long,
     val testAlarmFiredAt: Long,
-    val waitingCompletes: Int,
-    val waitingReschedules: Int,
-    val waitingDeliveries: Int,
+    val waitingCompletes: Int?,
+    val waitingReschedules: Int?,
+    val waitingDeliveries: Int?,
 )
 
 /** A setting the owner can open from a row to put it right. */
@@ -138,6 +144,13 @@ object Health {
             else -> HealthRow("Last sync", ago(facts.lastSyncAt, now) + ".", ok = true)
         }
         rows += when {
+            !facts.pushKnown -> HealthRow(
+                "Push",
+                "Not checked with the server yet; it tries again when there" +
+                    " is a network.",
+                ok = false,
+            )
+
             !facts.pushOn -> HealthRow(
                 "Push",
                 "The server sends none; the phone syncs every 15 minutes.",
@@ -168,19 +181,37 @@ object Health {
         } else {
             " Last went off ${ago(facts.lastFiredAt, now)}."
         }
-        rows += HealthRow(
-            "Reminder alarms",
-            "${facts.pendingAlarms} set.$next$fired",
-            ok = true,
-        )
+        rows += if (facts.pendingAlarms == null) {
+            HealthRow(
+                "Reminder alarms",
+                "The phone could not read its reminders file.",
+                ok = false,
+            )
+        } else {
+            HealthRow(
+                "Reminder alarms",
+                "${facts.pendingAlarms} set.$next$fired",
+                ok = true,
+            )
+        }
         rows += testRow(facts, zone)
 
-        val waiting = listOf(
+        val queues = listOf(
             facts.waitingCompletes to "completion",
             facts.waitingReschedules to "reschedule",
             facts.waitingDeliveries to "delivery log entry",
-        ).filter { it.first > 0 }
-        rows += if (waiting.isEmpty()) {
+        )
+        val unread = queues.filter { it.first == null }.map { "${it.second}s" }
+        val waiting = queues.mapNotNull { (n, what) -> n?.let { it to what } }
+            .filter { it.first > 0 }
+        rows += if (unread.isNotEmpty()) {
+            HealthRow(
+                "Waiting to send",
+                "The phone could not read its queue of " +
+                    unread.joinToString(" or ") + ".",
+                ok = false,
+            )
+        } else if (waiting.isEmpty()) {
             HealthRow("Waiting to send", "Nothing.", ok = true)
         } else {
             HealthRow(
@@ -270,13 +301,14 @@ object Health {
         }
     }
 
-    /** Reads the facts from the phone; a file it cannot read counts
-     * as empty. */
+    /** Reads the facts from the phone; a file it cannot read is
+     * null, so the page says so. */
     fun facts(context: Context): HealthFacts {
         val settings = Settings(context)
         val now = System.currentTimeMillis()
-        val book = orEmpty(FiringBook()) { Alarms.firings(context).load() }
-        val pending = book.firings.filter {
+        val connection = Push.connectionKey(SignIn(settings.serverUrl, settings.token))
+        val book = orNull { Alarms.firings(context).load() }
+        val pending = book?.firings?.filter {
             it.state == FiringState.Pending && it.alarmAtMs > now
         }
         val notifications = context.getSystemService(NotificationManager::class.java)
@@ -295,25 +327,26 @@ object Health {
                 activity.isBackgroundRestricted,
             lastSyncAt = settings.lastSyncAt,
             lastError = settings.lastError,
+            pushKnown = settings.pushCheckedFor == connection,
             pushOn = settings.pushConfig.isNotEmpty(),
-            pushRegistered = settings.pushRegistered.isNotEmpty(),
+            pushRegistered = settings.pushRegisteredFor == connection,
             lastPushAt = settings.lastPushAt,
-            pendingAlarms = pending.size,
-            nextAlarmAt = pending.minOfOrNull { it.alarmAtMs },
+            pendingAlarms = pending?.size,
+            nextAlarmAt = pending?.minOfOrNull { it.alarmAtMs },
             lastFiredAt = settings.lastFiredAt,
             testAlarmFor = settings.testAlarmFor,
             testAlarmFiredAt = settings.testAlarmFiredAt,
-            waitingCompletes = orEmpty(0) { Alarms.completes(context).load().size },
-            waitingReschedules = orEmpty(0) { Alarms.reschedules(context).load().size },
-            waitingDeliveries = orEmpty(0) { Alarms.deliveries(context).load().size },
+            waitingCompletes = orNull { Alarms.completes(context).load().size },
+            waitingReschedules = orNull { Alarms.reschedules(context).load().size },
+            waitingDeliveries = orNull { Alarms.deliveries(context).load().size },
         )
     }
 
-    private fun <T> orEmpty(empty: T, read: () -> T): T =
+    private fun <T> orNull(read: () -> T): T? =
         try {
             read()
         } catch (e: IOException) {
-            empty
+            null
         }
 
     /** The system screen that puts [fix] right. */
@@ -373,6 +406,11 @@ object Health {
     fun testAlarmWentOff(context: Context) {
         val now = System.currentTimeMillis()
         val settings = Settings(context)
+        // A test alarm from before the latest Test tap.
+        if (now < settings.testAlarmFor) {
+            return
+        }
+
         settings.testAlarmFiredAt = now
         val notifications = context.getSystemService(NotificationManager::class.java)
         Alarms.ensureChannel(notifications)

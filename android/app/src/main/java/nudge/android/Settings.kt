@@ -53,6 +53,17 @@ class Settings(context: Context) {
         get() = prefs.getString(KEY_PUSH_REGISTERED, "") ?: ""
         set(value) = prefs.edit().putString(KEY_PUSH_REGISTERED, value).apply()
 
+    /** [Push.connectionKey] of the server and token whose push
+     * settings were last read, and of those the push token was last
+     * left with; empty if none. For the Health page. */
+    var pushCheckedFor: String
+        get() = prefs.getString(KEY_PUSH_CHECKED_FOR, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PUSH_CHECKED_FOR, value).apply()
+
+    var pushRegisteredFor: String
+        get() = prefs.getString(KEY_PUSH_REGISTERED_FOR, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PUSH_REGISTERED_FOR, value).apply()
+
     /** When a push last arrived, and an alarm last went off, in
      * epoch milliseconds; 0 if never. For the Health page. */
     var lastPushAt: Long
@@ -87,6 +98,8 @@ class Settings(context: Context) {
         private const val KEY_PUSH_CONFIG = "push_config"
         private const val KEY_PUSH_REGISTERED = "push_registered"
         private const val KEY_LAST_PUSH = "last_push_at"
+        private const val KEY_PUSH_CHECKED_FOR = "push_checked_for"
+        private const val KEY_PUSH_REGISTERED_FOR = "push_registered_for"
         private const val KEY_LAST_FIRED = "last_fired_at"
         private const val KEY_TEST_FOR = "test_alarm_for"
         private const val KEY_TEST_FIRED = "test_alarm_fired_at"

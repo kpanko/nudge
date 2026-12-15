@@ -62,8 +62,8 @@ notifications (and the Reminders channel), exact alarms, battery
 optimization, restricted background use, the last sync and its error,
 push (registered, last received), how many reminder alarms are set,
 the next one and when one last went off, what is waiting to be sent,
-and the app version. A problem has a Fix button that opens the
-system screen for it. Test sets an alarm a minute ahead, the same way
+and the app version. A permission or device-setting problem has a
+Fix button that opens the system screen for it. Test sets an alarm a minute ahead, the same way
 reminders are set, and the row then says how late it went off.
 
 ## Pushes
