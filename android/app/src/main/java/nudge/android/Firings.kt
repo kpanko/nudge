@@ -1,7 +1,5 @@
 package nudge.android
 
-import java.io.File
-import java.io.IOException
 import java.time.Instant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -250,15 +248,25 @@ fun missedReminders(
         .sortedBy { it.fireAtMs }
 }
 
-/** Keeps a [FiringBook] in one file, saved as [CopyStore] saves. */
-class FiringStore(private val file: File) {
-    fun load(): FiringBook {
-        if (!file.exists()) {
-            return FiringBook()
-        }
+/** Keeps a [FiringBook] in the database, saved whole as
+ * [CopyStore] saves. */
+class FiringStore(private val open: () -> NudgeDb) {
+    /** On [db], already open. */
+    constructor(db: NudgeDb) : this({ db })
 
-        return try {
-            NudgeJson.decodeFromString(FiringBook.serializer(), file.readText())
+    // Opened at each use, inside io, so that a database that cannot
+    // be opened fails as a failed read or write does.
+    private val db: NudgeDb get() = open()
+
+    fun load(): FiringBook = io {
+        val dao = db.firings()
+        try {
+            FiringBook(
+                firings = dao.rows().map {
+                    NudgeJson.decodeFromString(Firing.serializer(), it.json)
+                },
+                nextCode = dao.state()?.nextCode ?: 1,
+            )
         } catch (e: SerializationException) {
             FiringBook()
         } catch (e: IllegalArgumentException) {
@@ -266,12 +274,12 @@ class FiringStore(private val file: File) {
         }
     }
 
-    fun save(book: FiringBook) {
-        val temp = File(file.parentFile, file.name + ".new")
-        temp.writeText(NudgeJson.encodeToString(FiringBook.serializer(), book))
-        if (!temp.renameTo(file)) {
-            temp.delete()
-            throw IOException("Could not replace ${file.name}")
-        }
+    fun save(book: FiringBook) = io {
+        db.firings().replace(
+            book.firings.mapIndexed { pos, firing ->
+                FiringRow(pos, NudgeJson.encodeToString(Firing.serializer(), firing))
+            },
+            FiringStateRow(nextCode = book.nextCode),
+        )
     }
 }

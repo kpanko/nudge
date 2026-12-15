@@ -1,7 +1,5 @@
 package nudge.android
 
-import java.io.File
-import java.io.IOException
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -11,7 +9,6 @@ import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import java.util.UUID
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
 
 /**
  * A new due date made on the phone from a reminder, waiting to reach
@@ -37,65 +34,51 @@ data class PendingReschedule(
     val server: String = "",
 )
 
-@Serializable
-private data class RescheduleFile(
-    val reschedules: List<PendingReschedule> = emptyList(),
-)
-
 /**
- * The reschedules waiting to be sent, in one file, kept per server as
- * [CompleteQueue] keeps completions. A later reschedule of the same
- * item replaces the one still waiting.
+ * The reschedules waiting to be sent, in the database, kept per
+ * server as [CompleteQueue] keeps completions. A later reschedule of
+ * the same item replaces the one still waiting.
  */
-class RescheduleQueue(private val file: File, private val server: String) {
-    fun load(): List<PendingReschedule> =
-        synchronized(lock) { all().filter { it.server == server } }
+class RescheduleQueue(
+    private val open: () -> NudgeDb,
+    private val server: String,
+) {
+    /** On [db], already open. */
+    constructor(db: NudgeDb, server: String) : this({ db }, server)
 
-    fun add(reschedule: PendingReschedule) = synchronized(lock) {
-        val others = all().filter {
-            !(it.server == server && it.itemId == reschedule.itemId)
-        }
-        save(others + reschedule.copy(server = server))
-    }
+    // Opened at each use, inside io, so that a database that cannot
+    // be opened fails as a failed read or write does.
+    private val db: NudgeDb get() = open()
 
-    fun remove(key: String) = synchronized(lock) {
-        save(all().filter { it.key != key })
-    }
-
-    fun itemIds(): Set<String> = load().map { it.itemId }.toSet()
-
-    private fun all(): List<PendingReschedule> {
-        if (!file.exists()) {
-            return emptyList()
-        }
-
-        return try {
-            NudgeJson.decodeFromString(RescheduleFile.serializer(), file.readText())
-                .reschedules
-        } catch (e: SerializationException) {
-            emptyList()
-        } catch (e: IllegalArgumentException) {
-            emptyList()
+    fun load(): List<PendingReschedule> = io {
+        db.queues().reschedules(server).map {
+            PendingReschedule(
+                itemId = it.itemId,
+                date = it.date,
+                time = it.time,
+                skip = it.skip,
+                key = it.key,
+                server = it.server,
+            )
         }
     }
 
-    private fun save(reschedules: List<PendingReschedule>) {
-        val temp = File(file.parentFile, file.name + ".new")
-        temp.writeText(
-            NudgeJson.encodeToString(
-                RescheduleFile.serializer(),
-                RescheduleFile(reschedules),
+    fun add(reschedule: PendingReschedule) = io {
+        db.queues().addReschedule(
+            RescheduleRow(
+                key = reschedule.key,
+                itemId = reschedule.itemId,
+                date = reschedule.date,
+                time = reschedule.time,
+                skip = reschedule.skip,
+                server = server,
             ),
         )
-        if (!temp.renameTo(file)) {
-            temp.delete()
-            throw IOException("Could not replace ${file.name}")
-        }
     }
 
-    private companion object {
-        val lock = Any()
-    }
+    fun remove(key: String) = io { db.queues().removeReschedule(key) }
+
+    fun itemIds(): Set<String> = load().map { it.itemId }.toSet()
 }
 
 /** Where the Reschedule sheet moves an item. */

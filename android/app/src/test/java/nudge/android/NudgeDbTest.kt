@@ -1,0 +1,234 @@
+package nudge.android
+
+import android.content.ContextWrapper
+import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import java.io.File
+import java.nio.file.Files
+import java.time.Instant
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The stores over a real SQLite database, in memory: the bundled
+ * SQLite that runs on the JVM, in place of Android's.
+ */
+class NudgeDbTest {
+    private val db = Room.inMemoryDatabaseBuilder(
+        // Room keeps it but has no use for it in memory.
+        ContextWrapper(null),
+        NudgeDb::class.java,
+    )
+        .setDriver(BundledSQLiteDriver())
+        .allowMainThreadQueries()
+        .build()
+    private val dir: File = Files.createTempDirectory("nudge").toFile()
+    private val server = "https://nudge.example.com"
+    private val other = "https://other.example.com"
+    private val now = Instant.parse("2026-11-20T12:00:00Z").toEpochMilli()
+
+    @After
+    fun close() {
+        db.close()
+        dir.deleteRecursively()
+    }
+
+    private fun copy() = LocalCopy.of(Fixtures.full())
+
+    private fun book(): FiringBook {
+        val copy = LocalCopy(
+            cursor = 1,
+            timeZone = "America/New_York",
+            items = listOf(Fixtures.item("a", "Item a")),
+            reminderTimes = listOf(
+                ReminderTime("a", "r1", "2026-11-20T19:00:00Z"),
+                ReminderTime("a", "r2", "2026-11-20T20:00:00Z"),
+            ),
+            projects = emptyList(),
+            contexts = emptyList(),
+        )
+        return Firings.plan(copy, FiringBook(), emptySet(), now).book
+    }
+
+    @Test
+    fun copy_SavesLoadsAndClears() {
+        val store = CopyStore(db)
+        val copy = copy()
+
+        assertNull(store.load())
+        store.save(copy)
+        assertEquals(copy, store.load())
+        store.save(copy.copy(cursor = 99, items = copy.items.take(1)))
+        assertEquals(99L, store.load()?.cursor)
+        assertEquals(copy.items.take(1), store.load()?.items)
+        store.clear()
+        assertNull(store.load())
+    }
+
+    @Test
+    fun copy_ThatCannotBeRead_IsForgotten() {
+        val store = CopyStore(db)
+        db.copy().replace(
+            SyncStateRow(cursor = 1, cursorCheck = null, timeZone = "UTC"),
+            listOf(CopyRow("item", 0, "{ not json")),
+        )
+
+        assertNull(store.load())
+    }
+
+    @Test
+    fun firings_SaveAndLoad() {
+        val store = FiringStore(db)
+        val book = book()
+
+        assertEquals(FiringBook(), store.load())
+        store.save(book)
+        assertEquals(book, store.load())
+        store.save(book.copy(firings = book.firings.drop(1)))
+        assertEquals(1, store.load().firings.size)
+    }
+
+    @Test
+    fun completes_KeepOnePerItem_AndForgetBySentKey() {
+        val queue = CompleteQueue(db, server)
+
+        queue.add(PendingComplete("a", "2026-11-20"))
+        queue.add(PendingComplete("a", "2026-11-20"))
+        queue.add(PendingComplete("b", null))
+
+        assertEquals(setOf("a", "b"), queue.itemIds())
+        assertEquals(listOf("a", "b"), queue.load().map { it.itemId })
+        queue.remove(queue.load().first { it.itemId == "a" }.key)
+        assertEquals(setOf("b"), queue.itemIds())
+    }
+
+    @Test
+    fun completes_KeepEachServerApart() {
+        val first = CompleteQueue(db, server)
+        val second = CompleteQueue(db, other)
+
+        first.add(PendingComplete("a", null))
+        second.add(PendingComplete("a", null))
+        second.remove(second.load().single().key)
+
+        assertEquals(setOf("a"), first.itemIds())
+        assertEquals(server, first.load().single().server)
+        assertTrue(second.load().isEmpty())
+    }
+
+    @Test
+    fun reschedules_KeepTheLatestPerItem_AndEachServerApart() {
+        val queue = RescheduleQueue(db, server)
+        val second = RescheduleQueue(db, other)
+
+        queue.add(PendingReschedule("a", date = "2026-12-21"))
+        queue.add(PendingReschedule("a", skip = "2026-12-15"))
+        queue.add(PendingReschedule("b", date = "2026-12-16", time = "07:00:00"))
+        second.add(PendingReschedule("a", date = "2026-12-30"))
+
+        assertEquals(setOf("a", "b"), queue.itemIds())
+        assertEquals("2026-12-15", queue.load().single { it.itemId == "a" }.skip)
+        assertEquals("07:00:00", queue.load().single { it.itemId == "b" }.time)
+        queue.remove(queue.load().single { it.itemId == "a" }.key)
+        assertEquals(setOf("b"), queue.itemIds())
+        assertEquals(setOf("a"), second.itemIds())
+    }
+
+    @Test
+    fun deliveries_KeepEachServerApart_AndDropTheOldestPastTheLimit() {
+        val firing = book().firings.first()
+        val mine = DeliveryQueue(db, server)
+        val theirs = DeliveryQueue(db, other)
+        theirs.add(listOf(DeliveryEntry.of(firing, DeliveryKind.Fired, now)))
+        val many = (0..DeliveryQueue.MAX).map {
+            DeliveryEntry.of(firing, DeliveryKind.Fired, now + it)
+        }
+
+        mine.add(many)
+
+        assertEquals(DeliveryQueue.MAX, mine.load().size + theirs.load().size)
+        assertEquals(many.last().id, mine.load().last().id)
+        mine.remove(mine.load().map { it.id }.toSet())
+        assertTrue(mine.load().isEmpty())
+    }
+
+    @Test
+    fun legacyFiles_AreTakenIn_ThenDeleted() {
+        val copy = copy()
+        val book = book()
+        val complete = PendingComplete("a", "2026-11-20", server = server)
+        val reschedule = PendingReschedule("b", date = "2026-12-21", server = other)
+        val delivery = DeliveryEntry.of(book.firings.first(), DeliveryKind.Shown, now)
+            .copy(server = server)
+        fun writeAll() {
+            write("copy.json", NudgeJson.encodeToString(LocalCopy.serializer(), copy))
+            write("firings.json", NudgeJson.encodeToString(FiringBook.serializer(), book))
+            write("completes.json", fileOf("completes", PendingComplete.serializer(), complete))
+            write("reschedules.json", fileOf("reschedules", PendingReschedule.serializer(), reschedule))
+            write("deliveries.json", fileOf("deliveries", DeliveryEntry.serializer(), delivery))
+            write("copy.json.new", "half written")
+        }
+
+        writeAll()
+        LegacyFiles.takeIn(dir, db)
+        // The same files again, as after a crash before the deletes:
+        // nothing is added twice.
+        writeAll()
+        LegacyFiles.takeIn(dir, db)
+
+        assertEquals(copy, CopyStore(db).load())
+        assertEquals(book, FiringStore(db).load())
+        assertEquals(listOf(complete), CompleteQueue(db, server).load())
+        assertEquals(listOf(reschedule), RescheduleQueue(db, other).load())
+        assertEquals(listOf(delivery), DeliveryQueue(db, server).load())
+        assertTrue(dir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun legacyDeliveries_KeepTheFilesOrder_AcrossServers() {
+        val firing = book().firings.first()
+        // The oldest is the other server's; one more than the queue
+        // keeps, so it is the one dropped.
+        val entries = (0..DeliveryQueue.MAX).map {
+            DeliveryEntry.of(firing, DeliveryKind.Fired, now + it)
+                .copy(server = if (it % 2 == 0) other else server)
+        }
+        write(
+            "deliveries.json",
+            NudgeJson.encodeToString(
+                kotlinx.serialization.builtins.ListSerializer(DeliveryEntry.serializer()),
+                entries,
+            ).let { """{"deliveries":$it}""" },
+        )
+
+        LegacyFiles.takeIn(dir, db)
+
+        val kept = DeliveryQueue(db, other).load().map { it.id }
+        assertFalse(entries.first().id in kept)
+        assertEquals(entries.last().id, DeliveryQueue(db, other).load().last().id)
+        assertEquals(DeliveryQueue.MAX / 2, DeliveryQueue(db, server).load().size)
+    }
+
+    @Test
+    fun legacyFiles_ThatCannotBeRead_AreDeleted() {
+        write("completes.json", "{ not json")
+
+        LegacyFiles.takeIn(dir, db)
+
+        assertTrue(CompleteQueue(db, server).load().isEmpty())
+        assertFalse(File(dir, "completes.json").exists())
+    }
+
+    private fun write(name: String, text: String) = File(dir, name).writeText(text)
+
+    /** An old queue file: one list under [field]. */
+    private fun <T> fileOf(
+        field: String,
+        serializer: kotlinx.serialization.KSerializer<T>,
+        value: T,
+    ) = """{"$field":[${NudgeJson.encodeToString(serializer, value)}]}"""
+}

@@ -222,7 +222,7 @@ and sent with an idempotency key when the signal returns.
       2026-12-14)
 - [x] Health page (phone): permissions, battery, last sync, push,
       alarms, a one-minute test alarm, queues, version
-- [ ] Local database on the phone (Room) in place of the JSON files
+- [x] Local database on the phone (Room) in place of the JSON files
 - [ ] Server sends each repeating item's next date in the sync, in
       place of a recurrence engine in Kotlin
 - [ ] Quick add, schedule and other edits offline, in a change queue

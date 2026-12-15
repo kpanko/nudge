@@ -69,26 +69,6 @@ class RescheduleTest {
     }
 
     @Test
-    fun queue_KeepsTheLatestPerItem_AndEachServerApart() {
-        val dir = java.nio.file.Files.createTempDirectory("nudge").toFile()
-        val file = dir.resolve("reschedules.json")
-        val queue = RescheduleQueue(file, server)
-        val other = RescheduleQueue(file, "https://other.example.com")
-
-        queue.add(PendingReschedule("a", date = "2026-12-21"))
-        queue.add(PendingReschedule("a", skip = "2026-12-15"))
-        queue.add(PendingReschedule("b", date = "2026-12-16"))
-        other.add(PendingReschedule("a", date = "2026-12-30"))
-
-        assertEquals(setOf("a", "b"), queue.itemIds())
-        assertEquals("2026-12-15", queue.load().single { it.itemId == "a" }.skip)
-        queue.remove(queue.load().single { it.itemId == "a" }.key)
-        assertEquals(setOf("b"), queue.itemIds())
-        assertEquals(setOf("a"), other.itemIds())
-        dir.deleteRecursively()
-    }
-
-    @Test
     fun rescheduleItem_PutsDownEveryFiringOfTheItem_AsAnswered() {
         val copy = copyWith(
             time("a", "r1", "2026-12-15T12:00:00Z"),
@@ -217,6 +197,4 @@ class RescheduleTest {
         projects = emptyList(),
         contexts = emptyList(),
     )
-
-    private val server = "https://nudge.example.com"
 }

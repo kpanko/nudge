@@ -1,10 +1,7 @@
 package nudge.android
 
-import java.io.File
-import java.io.IOException
 import java.util.UUID
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
 
 /**
  * A completion made on the phone, waiting to reach the server. The
@@ -22,59 +19,42 @@ data class PendingComplete(
     val server: String = "",
 )
 
-@Serializable
-private data class Queue(val completes: List<PendingComplete> = emptyList())
-
 /**
- * The completions waiting to be sent, in one file. A queue is for
+ * The completions waiting to be sent, in the database. A queue is for
  * one [server]: it adds for that server and reads only its entries,
- * and keeps those of any other server untouched. Every change reads
- * and writes the file under one lock, whichever queue makes it.
+ * and keeps those of any other server untouched.
  */
-class CompleteQueue(private val file: File, private val server: String) {
-    /** This server's completions, oldest first. */
-    fun load(): List<PendingComplete> =
-        synchronized(lock) { all().filter { it.server == server } }
+class CompleteQueue(
+    private val open: () -> NudgeDb,
+    private val server: String,
+) {
+    /** On [db], already open. */
+    constructor(db: NudgeDb, server: String) : this({ db }, server)
 
-    fun add(complete: PendingComplete) = synchronized(lock) {
-        val all = all()
-        val mine = all.filter { it.server == server }
-        if (mine.none { it.itemId == complete.itemId }) {
-            save(all + complete.copy(server = server))
+    // Opened at each use, inside io, so that a database that cannot
+    // be opened fails as a failed read or write does.
+    private val db: NudgeDb get() = open()
+
+    /** This server's completions, oldest first. */
+    fun load(): List<PendingComplete> = io {
+        db.queues().completes(server).map {
+            PendingComplete(it.itemId, it.occurrence, it.key, it.server)
         }
     }
 
-    fun remove(key: String) = synchronized(lock) {
-        save(all().filter { it.key != key })
+    /** Adds [complete] unless one for its item is waiting. */
+    fun add(complete: PendingComplete) = io {
+        db.queues().addComplete(
+            CompleteRow(
+                key = complete.key,
+                itemId = complete.itemId,
+                occurrence = complete.occurrence,
+                server = server,
+            ),
+        )
     }
+
+    fun remove(key: String) = io { db.queues().removeComplete(key) }
 
     fun itemIds(): Set<String> = load().map { it.itemId }.toSet()
-
-    private fun all(): List<PendingComplete> {
-        if (!file.exists()) {
-            return emptyList()
-        }
-
-        return try {
-            NudgeJson.decodeFromString(Queue.serializer(), file.readText())
-                .completes
-        } catch (e: SerializationException) {
-            emptyList()
-        } catch (e: IllegalArgumentException) {
-            emptyList()
-        }
-    }
-
-    private fun save(completes: List<PendingComplete>) {
-        val temp = File(file.parentFile, file.name + ".new")
-        temp.writeText(NudgeJson.encodeToString(Queue.serializer(), Queue(completes)))
-        if (!temp.renameTo(file)) {
-            temp.delete()
-            throw IOException("Could not replace ${file.name}")
-        }
-    }
-
-    private companion object {
-        val lock = Any()
-    }
 }

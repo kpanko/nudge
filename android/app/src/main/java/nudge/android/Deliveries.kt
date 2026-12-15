@@ -1,11 +1,8 @@
 package nudge.android
 
-import java.io.File
-import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
 
 /** What happened to one firing on this phone, as the server's
  * delivery log names it. */
@@ -57,53 +54,51 @@ data class DeliveryEntry(
     }
 }
 
-@Serializable
-private data class Entries(val deliveries: List<DeliveryEntry> = emptyList())
-
 /**
- * The delivery log entries waiting to be sent, in one file, kept
- * per server as [CompleteQueue] keeps completions. At most [MAX]
- * are kept; past that the oldest go, so a phone that never reaches
- * the server cannot fill its storage.
+ * The delivery log entries waiting to be sent, in the database, kept
+ * per server as [CompleteQueue] keeps completions. At most [MAX] are
+ * kept; past that the oldest go, so a phone that never reaches the
+ * server cannot fill its storage.
  */
-class DeliveryQueue(private val file: File, private val server: String) {
+class DeliveryQueue(
+    private val open: () -> NudgeDb,
+    private val server: String,
+) {
+    /** On [db], already open. */
+    constructor(db: NudgeDb, server: String) : this({ db }, server)
+
+    // Opened at each use, inside io, so that a database that cannot
+    // be opened fails as a failed read or write does.
+    private val db: NudgeDb get() = open()
+
     /** This server's entries, oldest first. */
-    fun load(): List<DeliveryEntry> =
-        synchronized(lock) { all().filter { it.server == server } }
+    fun load(): List<DeliveryEntry> = io {
+        db.queues().deliveries(server).map {
+            DeliveryEntry(
+                id = it.id,
+                itemId = it.itemId,
+                reminderId = it.reminderId,
+                fireAt = it.fireAt,
+                kind = it.kind,
+                at = it.at,
+                until = it.until,
+                server = it.server,
+            )
+        }
+    }
 
-    fun add(entries: List<DeliveryEntry>) = synchronized(lock) {
+    fun add(entries: List<DeliveryEntry>) = io {
         if (entries.isNotEmpty()) {
-            save((all() + entries.map { it.copy(server = server) }).takeLast(MAX))
+            db.queues().addDeliveries(entries.map { row(it) }, MAX)
         }
     }
 
-    fun remove(ids: Set<String>) = synchronized(lock) {
-        save(all().filter { it.id !in ids })
+    fun remove(ids: Set<String>) = io {
+        // SQLite takes at most 999 values in one statement.
+        ids.chunked(BATCH).forEach { db.queues().removeDeliveries(it) }
     }
 
-    private fun all(): List<DeliveryEntry> {
-        if (!file.exists()) {
-            return emptyList()
-        }
-
-        return try {
-            NudgeJson.decodeFromString(Entries.serializer(), file.readText())
-                .deliveries
-        } catch (e: SerializationException) {
-            emptyList()
-        } catch (e: IllegalArgumentException) {
-            emptyList()
-        }
-    }
-
-    private fun save(entries: List<DeliveryEntry>) {
-        val temp = File(file.parentFile, file.name + ".new")
-        temp.writeText(NudgeJson.encodeToString(Entries.serializer(), Entries(entries)))
-        if (!temp.renameTo(file)) {
-            temp.delete()
-            throw IOException("Could not replace ${file.name}")
-        }
-    }
+    private fun row(entry: DeliveryEntry) = row(entry, server)
 
     companion object {
         /** The most entries kept waiting. */
@@ -112,6 +107,16 @@ class DeliveryQueue(private val file: File, private val server: String) {
         /** The most sent in one request, as the server allows. */
         const val BATCH = 500
 
-        private val lock = Any()
+        /** [entry] as a row, for [server]. */
+        internal fun row(entry: DeliveryEntry, server: String) = DeliveryRow(
+            id = entry.id,
+            itemId = entry.itemId,
+            reminderId = entry.reminderId,
+            fireAt = entry.fireAt,
+            kind = entry.kind,
+            at = entry.at,
+            until = entry.until,
+            server = server,
+        )
     }
 }
