@@ -484,6 +484,21 @@ public class ItemTests
     }
 
     [Fact]
+    public void Next_DropsADeferDate_ThatWouldFallBeforeTheCalendar()
+    {
+        // Done early, so the next date comes before the one done.
+        var item = Repeating(
+            "FREQ=DAILY",
+            RecurrenceMode.AfterCompletion,
+            Day(2026, 11, 20));
+        item.DeferUntil = DateOnly.MinValue;
+
+        var next = item.Next(November(12, 8), NewYork);
+
+        Assert.Equal(new NextOccurrence(Day(2026, 11, 13), null), next);
+    }
+
+    [Fact]
     public void StopRepeating_KeepsTheDueDate()
     {
         var item = Repeating(

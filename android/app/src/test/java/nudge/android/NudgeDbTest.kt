@@ -1,11 +1,16 @@
 package nudge.android
 
 import android.content.ContextWrapper
+import androidx.sqlite.execSQL
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import java.io.File
 import java.nio.file.Files
 import java.time.Instant
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -111,6 +116,99 @@ class NudgeDbTest {
         assertEquals(listOf("a", "b", "a"), queue.load().map { it.itemId })
         queue.load().filter { it.itemId == "a" }.forEach { queue.remove(it.key) }
         assertEquals(setOf("b"), queue.itemIds())
+    }
+
+    @Test
+    fun sent_StayInAll_UntilASyncThatBeganAfter() {
+        val completes = CompleteQueue(db, server)
+        val reschedules = RescheduleQueue(db, server)
+        val others = CompleteQueue(db, other)
+        completes.add(PendingComplete("a", "2026-11-20"))
+        reschedules.add(PendingReschedule("b", skip = "2026-12-15"))
+        others.add(PendingComplete("a", "2026-11-20"))
+        completes.markSent(completes.load().single().key, 1_000)
+        reschedules.markSent(reschedules.load().single().key, 1_000)
+        others.markSent(others.load().single().key, 1_000)
+
+        assertTrue(completes.load().isEmpty())
+        assertTrue(reschedules.load().isEmpty())
+        assertEquals(1_000L, completes.all().single().sentAt)
+        assertEquals("b", reschedules.all().single().itemId)
+
+        completes.forgetSentBefore(1_000)
+        reschedules.forgetSentBefore(1_000)
+        assertEquals(1, completes.all().size)
+        assertEquals(1, reschedules.all().size)
+
+        completes.forgetSentBefore(1_001)
+        reschedules.forgetSentBefore(1_001)
+        assertTrue(completes.all().isEmpty())
+        assertTrue(reschedules.all().isEmpty())
+        assertEquals(1, others.all().size)
+    }
+
+    @Test
+    fun version1_File_MovesTo2_KeepingItsQueue() {
+        val file = File(dir, "nudge.db")
+        createVersion1(file)
+
+        val context = object : ContextWrapper(null) {
+            override fun getDatabasePath(name: String) = File(dir, name)
+        }
+        val moved = Room.databaseBuilder(
+            context,
+            NudgeDb::class.java,
+            "nudge.db",
+        )
+            .setDriver(BundledSQLiteDriver())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val queue = CompleteQueue(moved, server)
+            val kept = queue.load().single()
+            assertEquals("a", kept.itemId)
+            assertNull(kept.sentAt)
+            queue.markSent(kept.key, 5)
+            assertEquals(5L, queue.all().single().sentAt)
+        } finally {
+            moved.close()
+        }
+    }
+
+    // Builds the tables as version 1 of the app left them, from the
+    // schema Room exported then.
+    private fun createVersion1(file: File) {
+        val schema = Json.parseToJsonElement(
+            File("schemas/nudge.android.NudgeDb/1.json").readText(),
+        ).jsonObject.getValue("database").jsonObject
+        val connection = BundledSQLiteDriver().open(file.path)
+        try {
+            schema.getValue("entities").jsonArray.forEach {
+                val entity = it.jsonObject
+                val table = entity.getValue("tableName").jsonPrimitive.content
+                connection.execSQL(
+                    entity.getValue("createSql").jsonPrimitive.content
+                        .replace("\${TABLE_NAME}", table),
+                )
+                entity["indices"]?.jsonArray?.forEach { index ->
+                    connection.execSQL(
+                        index.jsonObject.getValue("createSql").jsonPrimitive
+                            .content.replace("\${TABLE_NAME}", table),
+                    )
+                }
+            }
+            schema.getValue("setupQueries").jsonArray.forEach {
+                connection.execSQL(it.jsonPrimitive.content)
+            }
+            connection.execSQL("PRAGMA user_version = 1")
+            connection.execSQL(
+                "INSERT INTO pending_completes " +
+                    "(key, itemId, occurrence, server) " +
+                    "VALUES ('k1', 'a', '2026-11-20', '$server')",
+            )
+        } finally {
+            connection.close()
+        }
     }
 
     @Test

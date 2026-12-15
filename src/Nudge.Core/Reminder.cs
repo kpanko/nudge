@@ -85,12 +85,21 @@ public sealed class Reminder
             return null;
         }
 
-        var local = dueDate.ToDateTime(item.DueTime ?? TimeOnly.MinValue)
-            + offset;
-        return LocalTimeResolver.ToInstant(
-            DateOnly.FromDateTime(local),
-            TimeOnly.FromDateTime(local),
-            zone);
+        // A next date at the edge of the calendar has no time to
+        // fire at; null rather than fail the sync that asks.
+        try
+        {
+            var local = dueDate.ToDateTime(
+                item.DueTime ?? TimeOnly.MinValue) + offset;
+            return LocalTimeResolver.ToInstant(
+                DateOnly.FromDateTime(local),
+                TimeOnly.FromDateTime(local),
+                zone);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

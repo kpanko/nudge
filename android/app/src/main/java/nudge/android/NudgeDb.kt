@@ -2,6 +2,8 @@ package nudge.android
 
 import android.content.Context
 import android.database.sqlite.SQLiteException
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -62,6 +64,10 @@ data class CompleteRow(
     val itemId: String,
     val occurrence: String?,
     val server: String,
+    /** When the server took it; null while waiting. Kept until a
+     * sync started after that, so the phone goes on showing the
+     * item moved on (see [Pending]) until its copy says so. */
+    @ColumnInfo(defaultValue = "NULL") val sentAt: Long? = null,
 )
 
 @Entity(
@@ -76,6 +82,8 @@ data class RescheduleRow(
     val time: String?,
     val skip: String?,
     val server: String,
+    /** As [CompleteRow.sentAt]. */
+    @ColumnInfo(defaultValue = "NULL") val sentAt: Long? = null,
 )
 
 @Entity(
@@ -164,6 +172,15 @@ abstract class QueueDao {
     @Query("DELETE FROM pending_completes WHERE key = :key")
     abstract fun removeComplete(key: String)
 
+    @Query("UPDATE pending_completes SET sentAt = :at WHERE key = :key")
+    abstract fun markCompleteSent(key: String, at: Long)
+
+    @Query(
+        "DELETE FROM pending_completes " +
+            "WHERE server = :server AND sentAt < :before",
+    )
+    abstract fun forgetCompletesSentBefore(server: String, before: Long)
+
     /** Adds [row] unless its server already has one for the same
      * occurrence of the item. */
     @Transaction
@@ -190,6 +207,15 @@ abstract class QueueDao {
 
     @Query("DELETE FROM pending_reschedules WHERE key = :key")
     abstract fun removeReschedule(key: String)
+
+    @Query("UPDATE pending_reschedules SET sentAt = :at WHERE key = :key")
+    abstract fun markRescheduleSent(key: String, at: Long)
+
+    @Query(
+        "DELETE FROM pending_reschedules " +
+            "WHERE server = :server AND sentAt < :before",
+    )
+    abstract fun forgetReschedulesSentBefore(server: String, before: Long)
 
     /** Puts [row] in place of any its server has for the item. */
     @Transaction
@@ -232,7 +258,8 @@ abstract class QueueDao {
         RescheduleRow::class,
         DeliveryRow::class,
     ],
-    version = 1,
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class NudgeDb : RoomDatabase() {
     abstract fun copy(): CopyDao

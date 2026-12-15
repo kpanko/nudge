@@ -17,6 +17,8 @@ data class PendingComplete(
     /** The server address it was made for; another server never
      * gets it. */
     val server: String = "",
+    /** When the server took it; null while waiting. */
+    val sentAt: Long? = null,
 )
 
 /**
@@ -35,11 +37,27 @@ class CompleteQueue(
     // be opened fails as a failed read or write does.
     private val db: NudgeDb get() = open()
 
-    /** This server's completions, oldest first. */
-    fun load(): List<PendingComplete> = io {
+    /** This server's completions waiting to be sent, oldest
+     * first. */
+    fun load(): List<PendingComplete> = all().filter { it.sentAt == null }
+
+    /** These and the ones sent since the last sync began, which the
+     * copy may not show yet. */
+    fun all(): List<PendingComplete> = io {
         db.queues().completes(server).map {
-            PendingComplete(it.itemId, it.occurrence, it.key, it.server)
+            PendingComplete(it.itemId, it.occurrence, it.key, it.server, it.sentAt)
         }
+    }
+
+    /** The server has it; kept for [all] until a sync after [atMs]. */
+    fun markSent(key: String, atMs: Long) = io {
+        db.queues().markCompleteSent(key, atMs)
+    }
+
+    /** Forgets those sent before a sync that began at [startedMs]
+     * and has been saved. */
+    fun forgetSentBefore(startedMs: Long) = io {
+        db.queues().forgetCompletesSentBefore(server, startedMs)
     }
 
     /** Adds [complete] unless one for the same occurrence of its

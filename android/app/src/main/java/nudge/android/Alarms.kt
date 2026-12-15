@@ -58,7 +58,7 @@ object Alarms {
      */
     fun pending(context: Context): Pending? =
         Syncer.store(context).load()?.let {
-            Pending.of(it, completes(context).load(), reschedules(context).load())
+            Pending.of(it, completes(context).all(), reschedules(context).all())
         }
 
     /** The completions waiting for [server], by default the one
@@ -126,7 +126,7 @@ object Alarms {
      * item's firings are saved as done.
      */
     fun sent(queue: CompleteQueue, key: String) = synchronized(lock) {
-        queue.remove(key)
+        queue.markSent(key, System.currentTimeMillis())
     }
 
     /**

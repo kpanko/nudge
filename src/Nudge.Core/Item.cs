@@ -473,7 +473,12 @@ public sealed class Item
             return null;
         }
 
-        return next.AddDays(defer.DayNumber - occurrence.DayNumber);
+        // Kept as far ahead as before, unless that is before the
+        // first day there is.
+        var day = next.DayNumber - (occurrence.DayNumber - defer.DayNumber);
+        return day < DateOnly.MinValue.DayNumber
+            ? null
+            : DateOnly.FromDayNumber(day);
     }
 }
 

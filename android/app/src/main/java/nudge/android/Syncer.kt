@@ -106,6 +106,8 @@ object Syncer {
         }
 
         val store = store(context)
+        // Sent changes from before this are in the answer.
+        val startedMs = System.currentTimeMillis()
         return try {
             val copy = store.load()
             // Worked out just before the call, after everything else.
@@ -118,6 +120,8 @@ object Syncer {
             val answer = NudgeClient(settings.serverUrl, settings.token, http)
                 .sync(copy?.cursor, copy?.cursorCheck)
             store.save(copy?.apply(answer) ?: LocalCopy.of(answer))
+            Alarms.completes(context).forgetSentBefore(startedMs)
+            Alarms.reschedules(context).forgetSentBefore(startedMs)
             settings.lastSyncAt = System.currentTimeMillis()
             settings.lastError = ""
             Alarms.refresh(context)

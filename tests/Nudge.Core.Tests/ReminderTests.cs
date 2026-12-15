@@ -95,6 +95,16 @@ public class ReminderTests
     }
 
     [Fact]
+    public void FireTimeIfDue_IsNull_PastTheEndOfTheCalendar()
+    {
+        var item = new Item("Put the bins out");
+        var reminder = Reminder.FromDue(TimeSpan.FromDays(2));
+        item.AddReminder(reminder);
+
+        Assert.Null(reminder.FireTimeIfDue(item, DateOnly.MaxValue, NewYork));
+    }
+
+    [Fact]
     public void Relative_FollowsTheItemWhenItIsRescheduledOrRepeats()
     {
         var item = new Item("Put the bins out");

@@ -32,6 +32,8 @@ data class PendingReschedule(
     /** The server address it was made for; another server never
      * gets it. */
     val server: String = "",
+    /** When the server took it; null while waiting. */
+    val sentAt: Long? = null,
 )
 
 /**
@@ -50,7 +52,11 @@ class RescheduleQueue(
     // be opened fails as a failed read or write does.
     private val db: NudgeDb get() = open()
 
-    fun load(): List<PendingReschedule> = io {
+    /** This server's reschedules waiting to be sent. */
+    fun load(): List<PendingReschedule> = all().filter { it.sentAt == null }
+
+    /** These and the ones sent since the last sync began. */
+    fun all(): List<PendingReschedule> = io {
         db.queues().reschedules(server).map {
             PendingReschedule(
                 itemId = it.itemId,
@@ -59,8 +65,19 @@ class RescheduleQueue(
                 skip = it.skip,
                 key = it.key,
                 server = it.server,
+                sentAt = it.sentAt,
             )
         }
+    }
+
+    /** As [CompleteQueue.markSent]. */
+    fun markSent(key: String, atMs: Long) = io {
+        db.queues().markRescheduleSent(key, atMs)
+    }
+
+    /** As [CompleteQueue.forgetSentBefore]. */
+    fun forgetSentBefore(startedMs: Long) = io {
+        db.queues().forgetReschedulesSentBefore(server, startedMs)
     }
 
     fun add(reschedule: PendingReschedule) = io {
