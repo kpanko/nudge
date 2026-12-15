@@ -70,6 +70,13 @@ a sync, it is left out of the lists like any other item being
 completed. The queued completions keep one per occurrence, so both
 are sent.
 
+Completions and reschedules go to the server in the order they were
+made, across both queues, so a skip and then a completion of the
+next occurrence arrive in that order. They are sent while no sync
+runs. A sent one stays laid over the copy until a sync that began
+after it has saved its answer; that sync removes it in the same
+transaction, so the phone never shows an item moved on twice.
+
 ## The phone's database
 
 Everything the app keeps, apart from its settings, is in one Room
