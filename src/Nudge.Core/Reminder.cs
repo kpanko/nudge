@@ -56,6 +56,44 @@ public sealed class Reminder
     }
 
     /// <summary>
+    /// The instant this reminder would fire for
+    /// <paramref name="item"/> if it were due on
+    /// <paramref name="dueDate"/> at its due time, as for its next
+    /// occurrence: a fixed reminder keeps its instant. Null if the
+    /// item is completed or deleted.
+    /// </summary>
+    public DateTimeOffset? FireTimeIfDue(
+        Item item,
+        DateOnly dueDate,
+        TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(zone);
+
+        if (item.IsCompleted || item.IsDeleted)
+        {
+            return null;
+        }
+
+        if (At is not null)
+        {
+            return At;
+        }
+
+        if (Offset is not { } offset)
+        {
+            return null;
+        }
+
+        var local = dueDate.ToDateTime(item.DueTime ?? TimeOnly.MinValue)
+            + offset;
+        return LocalTimeResolver.ToInstant(
+            DateOnly.FromDateTime(local),
+            TimeOnly.FromDateTime(local),
+            zone);
+    }
+
+    /// <summary>
     /// The instant this reminder fires for <paramref name="item"/>,
     /// or null if it does not: the item is completed or deleted, or
     /// the reminder is relative and the item has no due date to

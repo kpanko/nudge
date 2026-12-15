@@ -164,10 +164,14 @@ abstract class QueueDao {
     @Query("DELETE FROM pending_completes WHERE key = :key")
     abstract fun removeComplete(key: String)
 
-    /** Adds [row] unless its server already has one for the item. */
+    /** Adds [row] unless its server already has one for the same
+     * occurrence of the item. */
     @Transaction
     open fun addComplete(row: CompleteRow) {
-        if (completes(row.server).none { it.itemId == row.itemId }) {
+        val same = completes(row.server).any {
+            it.itemId == row.itemId && it.occurrence == row.occurrence
+        }
+        if (!same) {
             putComplete(row)
         }
     }

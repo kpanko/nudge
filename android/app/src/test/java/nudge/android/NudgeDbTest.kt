@@ -65,6 +65,11 @@ class NudgeDbTest {
         store.save(copy.copy(cursor = 99, items = copy.items.take(1)))
         assertEquals(99L, store.load()?.cursor)
         assertEquals(copy.items.take(1), store.load()?.items)
+        val withNext = copy.copy(
+            next = listOf(NextView("x", "2026-12-15", "2026-12-22")),
+        )
+        store.save(withNext)
+        assertEquals(withNext, store.load())
         store.clear()
         assertNull(store.load())
     }
@@ -93,16 +98,18 @@ class NudgeDbTest {
     }
 
     @Test
-    fun completes_KeepOnePerItem_AndForgetBySentKey() {
+    fun completes_KeepOnePerOccurrence_AndForgetBySentKey() {
         val queue = CompleteQueue(db, server)
 
         queue.add(PendingComplete("a", "2026-11-20"))
         queue.add(PendingComplete("a", "2026-11-20"))
         queue.add(PendingComplete("b", null))
+        queue.add(PendingComplete("b", null))
+        queue.add(PendingComplete("a", "2026-11-27"))
 
         assertEquals(setOf("a", "b"), queue.itemIds())
-        assertEquals(listOf("a", "b"), queue.load().map { it.itemId })
-        queue.remove(queue.load().first { it.itemId == "a" }.key)
+        assertEquals(listOf("a", "b", "a"), queue.load().map { it.itemId })
+        queue.load().filter { it.itemId == "a" }.forEach { queue.remove(it.key) }
         assertEquals(setOf("b"), queue.itemIds())
     }
 

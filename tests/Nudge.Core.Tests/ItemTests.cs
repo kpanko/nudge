@@ -452,6 +452,38 @@ public class ItemTests
     }
 
     [Fact]
+    public void Next_SaysWhereSkippingWouldGo_WithoutMovingTheItem()
+    {
+        var item = Repeating(
+            "FREQ=WEEKLY;BYDAY=FR",
+            RecurrenceMode.FixedSchedule,
+            Day(2026, 11, 13));
+        item.SetDue(Day(2026, 11, 13), new TimeOnly(7, 0));
+        item.DeferUntil = Day(2026, 11, 11);
+
+        var next = item.Next(November(13, 8), NewYork);
+        item.Skip(November(13, 8), NewYork);
+
+        Assert.Equal(
+            new NextOccurrence(item.DueDate!.Value, item.DeferUntil),
+            next);
+        Assert.Equal(Day(2026, 11, 20), next!.Date);
+    }
+
+    [Fact]
+    public void Next_IsNull_ForAnItemThatDoesNotRepeat_OrHasNoMore()
+    {
+        var oneOff = new Item("Buy a ladder");
+        var last = Repeating(
+            "FREQ=DAILY;UNTIL=20261112",
+            RecurrenceMode.FixedSchedule,
+            Day(2026, 11, 12));
+
+        Assert.Null(oneOff.Next(November(12, 8), NewYork));
+        Assert.Null(last.Next(November(12, 8), NewYork));
+    }
+
+    [Fact]
     public void StopRepeating_KeepsTheDueDate()
     {
         var item = Repeating(

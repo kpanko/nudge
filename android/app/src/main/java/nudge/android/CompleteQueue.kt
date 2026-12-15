@@ -42,7 +42,9 @@ class CompleteQueue(
         }
     }
 
-    /** Adds [complete] unless one for its item is waiting. */
+    /** Adds [complete] unless one for the same occurrence of its
+     * item is waiting. A repeating item moved on with no signal (see
+     * [Pending]) can be completed again for its next occurrence. */
     fun add(complete: PendingComplete) = io {
         db.queues().addComplete(
             CompleteRow(

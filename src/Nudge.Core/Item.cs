@@ -430,6 +430,35 @@ public sealed class Item
     }
 
     /// <summary>
+    /// Where completing or skipping the current occurrence at
+    /// <paramref name="at"/> would move this item, without moving
+    /// it: the next occurrence, which is also the new due date, and
+    /// the new defer date. Null if the item is finished, does not
+    /// repeat, or its series has no later occurrence.
+    /// </summary>
+    /// <param name="at">When it would be completed.</param>
+    /// <param name="zone">The owner's time zone, which decides what
+    /// day that is.</param>
+    public NextOccurrence? Next(
+        DateTimeOffset at,
+        TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        if (IsCompleted
+            || Recurrence is null
+            || OccurrenceDate is not { } occurrence)
+        {
+            return null;
+        }
+
+        var today = DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTime(at, zone).DateTime);
+        return Recurrence.NextAfterCompletion(occurrence, today) is { } next
+            ? new NextOccurrence(next, NextDeferDate(occurrence, next))
+            : null;
+    }
+
+    /// <summary>
     /// The defer date for the next occurrence: the same number of
     /// days ahead of it as the old one was ahead of the occurrence
     /// just completed. A defer date that was after that occurrence
@@ -447,3 +476,13 @@ public sealed class Item
         return next.AddDays(defer.DayNumber - occurrence.DayNumber);
     }
 }
+
+/// <summary>Where a repeating item moves when its current occurrence
+/// is completed or skipped.</summary>
+/// <param name="Date">The next occurrence, which is also its due
+/// date; the due time stays.</param>
+/// <param name="DeferUntil">The defer date that goes with it; null if
+/// none.</param>
+public sealed record NextOccurrence(
+    DateOnly Date,
+    DateOnly? DeferUntil);

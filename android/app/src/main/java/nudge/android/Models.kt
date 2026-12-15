@@ -29,6 +29,32 @@ data class SyncView(
     val itemsGone: List<String>,
     val projectsGone: List<String>,
     val contextsGone: List<String>,
+    /** Where each repeating item sent moves when completed or
+     * skipped; empty from an older server. */
+    val next: List<NextView> = emptyList(),
+)
+
+/**
+ * Where a repeating item moves if its current occurrence is
+ * completed or skipped, as the server worked it out at the sync: the
+ * phone moves it there itself when it is completed or skipped with
+ * no signal, until the server's own answer comes.
+ */
+@Serializable
+data class NextView(
+    val itemId: String,
+    /** The current occurrence this is after. */
+    val occurrence: String,
+    /** The next occurrence and new due date; the due time stays. */
+    val date: String,
+    val deferUntil: String? = null,
+    val reminderTimes: List<NextReminderTime> = emptyList(),
+)
+
+@Serializable
+data class NextReminderTime(
+    val reminderId: String,
+    val fireAt: String,
 )
 
 @Serializable
