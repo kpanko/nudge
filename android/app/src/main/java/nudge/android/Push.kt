@@ -213,6 +213,8 @@ class NudgeMessagingService : FirebaseMessagingService() {
     }
 
     override fun onNewToken(token: String) {
+        // The old registration no longer reaches this phone.
+        Settings(applicationContext).pushRegisteredFor = ""
         PushWorker.setUpAgain(applicationContext)
     }
 
