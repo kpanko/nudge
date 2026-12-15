@@ -76,11 +76,24 @@ data class LocalCopy(
  * Keeps the [LocalCopy] in the database, replaced whole in one
  * transaction, so a crash mid-save leaves the old copy whole.
  */
-class CopyStore(private val db: NudgeDb) {
+class CopyStore(private val open: () -> NudgeDb) {
+    /** On [db], already open. */
+    constructor(db: NudgeDb) : this({ db })
+
+    // Opened at each use, inside io, so that a database that cannot
+    // be opened fails as a failed read or write does.
+    private val db: NudgeDb get() = open()
+
     fun load(): LocalCopy? = io {
-        val dao = db.copy()
-        val state = dao.state() ?: return@io null
-        try {
+        val opened = db
+        // One read transaction, so a save in between cannot mix two
+        // copies.
+        opened.runInTransaction<LocalCopy?> { read(opened.copy()) }
+    }
+
+    private fun read(dao: CopyDao): LocalCopy? {
+        val state = dao.state() ?: return null
+        return try {
             LocalCopy(
                 cursor = state.cursor,
                 cursorCheck = state.cursorCheck,

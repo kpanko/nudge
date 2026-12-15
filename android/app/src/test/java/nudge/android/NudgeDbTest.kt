@@ -189,6 +189,31 @@ class NudgeDbTest {
     }
 
     @Test
+    fun legacyDeliveries_KeepTheFilesOrder_AcrossServers() {
+        val firing = book().firings.first()
+        // The oldest is the other server's; one more than the queue
+        // keeps, so it is the one dropped.
+        val entries = (0..DeliveryQueue.MAX).map {
+            DeliveryEntry.of(firing, DeliveryKind.Fired, now + it)
+                .copy(server = if (it % 2 == 0) other else server)
+        }
+        write(
+            "deliveries.json",
+            NudgeJson.encodeToString(
+                kotlinx.serialization.builtins.ListSerializer(DeliveryEntry.serializer()),
+                entries,
+            ).let { """{"deliveries":$it}""" },
+        )
+
+        LegacyFiles.takeIn(dir, db)
+
+        val kept = DeliveryQueue(db, other).load().map { it.id }
+        assertFalse(entries.first().id in kept)
+        assertEquals(entries.last().id, DeliveryQueue(db, other).load().last().id)
+        assertEquals(DeliveryQueue.MAX / 2, DeliveryQueue(db, server).load().size)
+    }
+
+    @Test
     fun legacyFiles_ThatCannotBeRead_AreDeleted() {
         write("completes.json", "{ not json")
 

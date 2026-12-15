@@ -1,6 +1,7 @@
 package nudge.android
 
 import java.io.File
+import java.io.IOException
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -29,7 +30,8 @@ object LegacyFiles {
      * same file in twice (a crash between the two) adds nothing,
      * as the queues ignore a key they have and the copy and the
      * firings are replaced whole. A file that cannot be read is
-     * deleted, as the old app would have read it as empty.
+     * deleted, as the old app would have read it as empty. Throws
+     * IOException if a file cannot be read or deleted.
      */
     fun takeIn(dir: File, db: NudgeDb) {
         take(dir, "copy.json", LocalCopy.serializer()) {
@@ -49,8 +51,13 @@ object LegacyFiles {
             }
         }
         take(dir, "deliveries.json", Deliveries.serializer()) { file ->
-            file.deliveries.groupBy { it.server }.forEach { (server, entries) ->
-                DeliveryQueue(db, server).add(entries)
+            // In the file's order, each with its own server, so the
+            // oldest go first if there are more than the queue keeps.
+            io {
+                db.queues().addDeliveries(
+                    file.deliveries.map { DeliveryQueue.row(it, it.server) },
+                    DeliveryQueue.MAX,
+                )
             }
         }
     }
@@ -73,7 +80,11 @@ object LegacyFiles {
             if (value != null) {
                 save(value)
             }
-            file.delete()
+            // A file left behind would be taken in again over newer
+            // data, so the database is not used until it is gone.
+            if (!file.delete()) {
+                throw IOException("Could not delete $name")
+            }
         }
         File(dir, "$name.new").delete()
     }

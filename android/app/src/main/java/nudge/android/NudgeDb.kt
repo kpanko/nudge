@@ -243,14 +243,21 @@ abstract class NudgeDb : RoomDatabase() {
 
         /**
          * The app's database, opened once. On first opening it takes
-         * in the JSON files of an older version of the app.
+         * in the JSON files of an older version of the app; if that
+         * fails, it throws IOException and is not kept open.
          *
          * Main-thread queries are allowed, as the files were read
          * there before; moving reads off it is a later step.
          */
         fun get(context: Context): NudgeDb = instance ?: synchronized(this) {
             instance ?: open(context.applicationContext).also {
-                LegacyFiles.takeIn(context.applicationContext.filesDir, it)
+                try {
+                    LegacyFiles.takeIn(context.applicationContext.filesDir, it)
+                } catch (e: IOException) {
+                    // Tried again at the next use.
+                    it.close()
+                    throw e
+                }
                 instance = it
             }
         }

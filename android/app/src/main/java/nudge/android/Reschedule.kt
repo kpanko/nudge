@@ -39,7 +39,17 @@ data class PendingReschedule(
  * server as [CompleteQueue] keeps completions. A later reschedule of
  * the same item replaces the one still waiting.
  */
-class RescheduleQueue(private val db: NudgeDb, private val server: String) {
+class RescheduleQueue(
+    private val open: () -> NudgeDb,
+    private val server: String,
+) {
+    /** On [db], already open. */
+    constructor(db: NudgeDb, server: String) : this({ db }, server)
+
+    // Opened at each use, inside io, so that a database that cannot
+    // be opened fails as a failed read or write does.
+    private val db: NudgeDb get() = open()
+
     fun load(): List<PendingReschedule> = io {
         db.queues().reschedules(server).map {
             PendingReschedule(

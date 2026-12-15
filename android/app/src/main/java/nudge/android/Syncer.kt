@@ -25,7 +25,7 @@ object Syncer {
     val finished: StateFlow<Long> = _finished
 
     fun store(context: Context): CopyStore =
-        CopyStore(NudgeDb.get(context))
+        CopyStore { NudgeDb.get(context) }
 
     /** True if the copy is now up to date. With [deadlineMs] (epoch
      * milliseconds), a sync that would end after it is not tried or

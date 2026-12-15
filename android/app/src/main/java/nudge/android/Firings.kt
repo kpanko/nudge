@@ -250,7 +250,14 @@ fun missedReminders(
 
 /** Keeps a [FiringBook] in the database, saved whole as
  * [CopyStore] saves. */
-class FiringStore(private val db: NudgeDb) {
+class FiringStore(private val open: () -> NudgeDb) {
+    /** On [db], already open. */
+    constructor(db: NudgeDb) : this({ db })
+
+    // Opened at each use, inside io, so that a database that cannot
+    // be opened fails as a failed read or write does.
+    private val db: NudgeDb get() = open()
+
     fun load(): FiringBook = io {
         val dao = db.firings()
         try {

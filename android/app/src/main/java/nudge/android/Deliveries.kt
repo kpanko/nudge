@@ -60,7 +60,17 @@ data class DeliveryEntry(
  * kept; past that the oldest go, so a phone that never reaches the
  * server cannot fill its storage.
  */
-class DeliveryQueue(private val db: NudgeDb, private val server: String) {
+class DeliveryQueue(
+    private val open: () -> NudgeDb,
+    private val server: String,
+) {
+    /** On [db], already open. */
+    constructor(db: NudgeDb, server: String) : this({ db }, server)
+
+    // Opened at each use, inside io, so that a database that cannot
+    // be opened fails as a failed read or write does.
+    private val db: NudgeDb get() = open()
+
     /** This server's entries, oldest first. */
     fun load(): List<DeliveryEntry> = io {
         db.queues().deliveries(server).map {
@@ -88,16 +98,7 @@ class DeliveryQueue(private val db: NudgeDb, private val server: String) {
         ids.chunked(BATCH).forEach { db.queues().removeDeliveries(it) }
     }
 
-    private fun row(entry: DeliveryEntry) = DeliveryRow(
-        id = entry.id,
-        itemId = entry.itemId,
-        reminderId = entry.reminderId,
-        fireAt = entry.fireAt,
-        kind = entry.kind,
-        at = entry.at,
-        until = entry.until,
-        server = server,
-    )
+    private fun row(entry: DeliveryEntry) = row(entry, server)
 
     companion object {
         /** The most entries kept waiting. */
@@ -105,5 +106,17 @@ class DeliveryQueue(private val db: NudgeDb, private val server: String) {
 
         /** The most sent in one request, as the server allows. */
         const val BATCH = 500
+
+        /** [entry] as a row, for [server]. */
+        internal fun row(entry: DeliveryEntry, server: String) = DeliveryRow(
+            id = entry.id,
+            itemId = entry.itemId,
+            reminderId = entry.reminderId,
+            fireAt = entry.fireAt,
+            kind = entry.kind,
+            at = entry.at,
+            until = entry.until,
+            server = server,
+        )
     }
 }

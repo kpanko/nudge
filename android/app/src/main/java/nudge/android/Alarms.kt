@@ -50,7 +50,7 @@ object Alarms {
     /** Counts Complete taps, so an open screen can hide the item. */
     val completed: StateFlow<Long> = _completed
 
-    fun firings(context: Context) = FiringStore(NudgeDb.get(context))
+    fun firings(context: Context) = FiringStore { NudgeDb.get(context) }
 
     /** The completions waiting for [server], by default the one
      * now set up. */
@@ -58,7 +58,7 @@ object Alarms {
         context: Context,
         server: String = Settings(context).serverUrl,
     ) = CompleteQueue(
-        NudgeDb.get(context),
+        { NudgeDb.get(context) },
         server,
     )
 
@@ -68,7 +68,7 @@ object Alarms {
         context: Context,
         server: String = Settings(context).serverUrl,
     ) = RescheduleQueue(
-        NudgeDb.get(context),
+        { NudgeDb.get(context) },
         server,
     )
 
@@ -78,7 +78,7 @@ object Alarms {
         context: Context,
         server: String = Settings(context).serverUrl,
     ) = DeliveryQueue(
-        NudgeDb.get(context),
+        { NudgeDb.get(context) },
         server,
     )
 

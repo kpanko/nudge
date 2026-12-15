@@ -24,7 +24,17 @@ data class PendingComplete(
  * one [server]: it adds for that server and reads only its entries,
  * and keeps those of any other server untouched.
  */
-class CompleteQueue(private val db: NudgeDb, private val server: String) {
+class CompleteQueue(
+    private val open: () -> NudgeDb,
+    private val server: String,
+) {
+    /** On [db], already open. */
+    constructor(db: NudgeDb, server: String) : this({ db }, server)
+
+    // Opened at each use, inside io, so that a database that cannot
+    // be opened fails as a failed read or write does.
+    private val db: NudgeDb get() = open()
+
     /** This server's completions, oldest first. */
     fun load(): List<PendingComplete> = io {
         db.queues().completes(server).map {
