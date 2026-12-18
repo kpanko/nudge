@@ -21,7 +21,9 @@ import kotlinx.coroutines.flow.StateFlow
  * (`AlarmManager.setAlarmClock`, which fires in Doze and with no
  * signal) and their notifications: Complete, Snooze 10 minutes,
  * Snooze 1 hour. Swiping one away is not an answer: it comes back
- * in [RENOTIFY_MS]. Built on what the alarm spike (M2) proved on the
+ * in [RENOTIFY_MS]. One left showing waits quietly: putting it up
+ * again (every refresh does) only updates it, with no new sound or
+ * pop-up. Built on what the alarm spike (M2) proved on the
  * owner's phone. Everything it needs is in files, so the receivers
  * work in a process started just for them.
  */
@@ -520,6 +522,9 @@ object Alarms {
             .setWhen(firing.fireAtMs)
             .setShowWhen(true)
             .setAutoCancel(false)
+            // Refreshes after each sync put it up again; only the
+            // first time, or after a swipe, may sound or pop up.
+            .setOnlyAlertOnce(true)
             .setTimeoutAfter(maxOf(left, 1L))
             .setContentIntent(openApp(context, firing.code))
             .setDeleteIntent(actionIntent(context, ACTION_SWIPED, firing))
