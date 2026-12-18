@@ -21,7 +21,9 @@ import kotlinx.coroutines.flow.StateFlow
  * (`AlarmManager.setAlarmClock`, which fires in Doze and with no
  * signal) and their notifications: Complete, Snooze 10 minutes,
  * Snooze 1 hour. Swiping one away is not an answer: it comes back
- * in [RENOTIFY_MS]. Built on what the alarm spike (M2) proved on the
+ * in [RENOTIFY_MS]. One left showing waits quietly: putting it up
+ * again (every refresh does) only updates it, with no new sound or
+ * pop-up. Built on what the alarm spike (M2) proved on the
  * owner's phone. Everything it needs is in files, so the receivers
  * work in a process started just for them.
  */
@@ -149,7 +151,9 @@ object Alarms {
             when (firing.state) {
                 FiringState.Pending -> setOrFire(context, firing, copy)
                 FiringState.Showing -> {
-                    show(context, firing, copy)
+                    if (!justPosted(context, firing.code, now)) {
+                        show(context, firing, copy)
+                    }
                     if (!firing.shown && shownKind(context) == DeliveryKind.Shown) {
                         reportShown(context, firing)
                     }
@@ -162,6 +166,18 @@ object Alarms {
             }
         }
     }
+
+    /** A re-post stops the sound of an alert still playing, so one
+     * posted this recently is left alone. */
+    const val ALERT_MS = 60L * 1000
+
+    /** The notification is up and went up under [ALERT_MS] ago; a
+     * sync just after the alarm (the server's backup push comes
+     * then) would otherwise cut its first alert short. */
+    private fun justPosted(context: Context, code: Int, now: Long): Boolean =
+        notifications(context).activeNotifications.any {
+            it.id == code && now - it.postTime < ALERT_MS
+        }
 
     /** The alarm went off. */
     fun fire(context: Context, key: String) = synchronized(lock) {
@@ -520,6 +536,9 @@ object Alarms {
             .setWhen(firing.fireAtMs)
             .setShowWhen(true)
             .setAutoCancel(false)
+            // Refreshes after each sync put it up again; only the
+            // first time, or after a swipe, may sound or pop up.
+            .setOnlyAlertOnce(true)
             .setTimeoutAfter(maxOf(left, 1L))
             .setContentIntent(openApp(context, firing.code))
             .setDeleteIntent(actionIntent(context, ACTION_SWIPED, firing))
