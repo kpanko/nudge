@@ -151,7 +151,9 @@ object Alarms {
             when (firing.state) {
                 FiringState.Pending -> setOrFire(context, firing, copy)
                 FiringState.Showing -> {
-                    show(context, firing, copy)
+                    if (!justPosted(context, firing.code, now)) {
+                        show(context, firing, copy)
+                    }
                     if (!firing.shown && shownKind(context) == DeliveryKind.Shown) {
                         reportShown(context, firing)
                     }
@@ -164,6 +166,18 @@ object Alarms {
             }
         }
     }
+
+    /** A re-post stops the sound of an alert still playing, so one
+     * posted this recently is left alone. */
+    const val ALERT_MS = 60L * 1000
+
+    /** The notification is up and went up under [ALERT_MS] ago; a
+     * sync just after the alarm (the server's backup push comes
+     * then) would otherwise cut its first alert short. */
+    private fun justPosted(context: Context, code: Int, now: Long): Boolean =
+        notifications(context).activeNotifications.any {
+            it.id == code && now - it.postTime < ALERT_MS
+        }
 
     /** The alarm went off. */
     fun fire(context: Context, key: String) = synchronized(lock) {
