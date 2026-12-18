@@ -52,6 +52,24 @@ object Alarms {
 
     fun firings(context: Context) = FiringStore { NudgeDb.get(context) }
 
+    /**
+     * The synced copy with the completions and reschedules waiting
+     * to be sent laid over it ([Pending]); null before a first sync.
+     */
+    fun pending(context: Context): Pending? =
+        // One read, so a sync saved meanwhile is seen whole or not.
+        io {
+            NudgeDb.get(context).runInTransaction<Pending?> {
+                Syncer.store(context).load()?.let {
+                    Pending.of(
+                        it,
+                        completes(context).all(),
+                        reschedules(context).all(),
+                    )
+                }
+            }
+        }
+
     /** The completions waiting for [server], by default the one
      * now set up. */
     fun completes(
@@ -117,7 +135,7 @@ object Alarms {
      * item's firings are saved as done.
      */
     fun sent(queue: CompleteQueue, key: String) = synchronized(lock) {
-        queue.remove(key)
+        queue.markSent(key, System.currentTimeMillis())
     }
 
     /**
@@ -129,15 +147,16 @@ object Alarms {
      */
     fun refresh(context: Context) = synchronized(lock) {
         val store = firings(context)
-        val copy = Syncer.store(context).load()
+        val pending = pending(context)
+        val copy = pending?.copy
         val before = store.load()
         val now = System.currentTimeMillis()
         val plan = Firings.plan(
             copy,
             before,
-            completes(context).itemIds(),
+            pending?.completing.orEmpty(),
             now,
-            reschedules(context).itemIds(),
+            pending?.rescheduling.orEmpty(),
         )
         store.save(plan.book)
         for (firing in plan.dropped) {
@@ -178,7 +197,7 @@ object Alarms {
         )
         store.save(book.replace(showing))
         Settings(context).lastFiredAt = System.currentTimeMillis()
-        show(context, showing, Syncer.store(context).load())
+        show(context, showing, pending(context)?.copy)
         reportShown(
             context,
             showing,
@@ -337,7 +356,7 @@ object Alarms {
             val firing = firings(context).load().firings
                 .find { it.key == key && it.state == FiringState.Showing }
                 ?: return null
-            val item = Syncer.store(context).load()?.items
+            val item = pending(context)?.copy?.items
                 ?.find { it.id == firing.itemId }
             firing to item
         }
@@ -381,7 +400,7 @@ object Alarms {
                 return false
             }
 
-            val item = Syncer.store(context).load()?.items
+            val item = pending(context)?.copy?.items
                 ?.find { it.id == firing.itemId }
             val pending = when (to) {
                 is RescheduleTo.Day -> PendingReschedule(
@@ -416,6 +435,8 @@ object Alarms {
         }
 
         CompleteWorker.sendSoon(context)
+        // A skip moves the item on with no signal (see [Pending]).
+        refresh(context)
         return true
     }
 

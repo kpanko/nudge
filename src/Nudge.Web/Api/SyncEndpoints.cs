@@ -36,7 +36,12 @@ internal static class SyncEndpoints
                 + " be sent twice, never missed. Send cursorCheck"
                 + " back as check: if the change the cursor names is"
                 + " no longer the same one (the database was restored"
-                + " and has moved on), the answer is full.")
+                + " and has moved on), the answer is full. next gives,"
+                + " for each repeating item sent, where completing or"
+                + " skipping its current occurrence now would move it"
+                + " and when its reminders would then fire, so a copy"
+                + " can move it on while offline; the server's own"
+                + " answer, at the next sync, is the one that counts.")
             .Takes(
                 new QueryParameter(
                     "after",
@@ -51,10 +56,12 @@ internal static class SyncEndpoints
     private static async Task<IResult> SyncAsync(
         HttpContext http,
         NudgeDbContext db,
-        OwnerTimeZone zone)
+        OwnerTimeZone zone,
+        TimeProvider clock)
     {
         try
         {
+            var now = clock.GetUtcNow();
             var query = new Query(http);
             var after = query.Long("after");
             var check = query.Long("check");
@@ -74,7 +81,7 @@ internal static class SyncEndpoints
                 || !await SameChangeAsync(db, since, check, aborted))
             {
                 return TypedResults.Ok(
-                    await FullAsync(db, zone, cursor, aborted));
+                    await FullAsync(db, zone, now, cursor, aborted));
             }
 
             var changes = await db.Changes
@@ -83,7 +90,7 @@ internal static class SyncEndpoints
                 .ToListAsync(aborted);
             var touched = await TouchedAsync(db, changes, aborted);
             return TypedResults.Ok(
-                await DeltaAsync(db, zone, cursor, touched, aborted));
+                await DeltaAsync(db, zone, now, cursor, touched, aborted));
         }
         catch (ApiProblem problem)
         {
@@ -130,6 +137,7 @@ internal static class SyncEndpoints
     private static async Task<SyncView> FullAsync(
         NudgeDbContext db,
         OwnerTimeZone zone,
+        DateTimeOffset now,
         long cursor,
         CancellationToken aborted)
     {
@@ -151,12 +159,14 @@ internal static class SyncEndpoints
             Sorted(contexts, c => c.Id).Select(ContextView.Of).ToList(),
             [],
             [],
-            []);
+            [],
+            NextOccurrences(items, zone, now));
     }
 
     private static async Task<SyncView> DeltaAsync(
         NudgeDbContext db,
         OwnerTimeZone zone,
+        DateTimeOffset now,
         long cursor,
         Touched touched,
         CancellationToken aborted)
@@ -187,7 +197,8 @@ internal static class SyncEndpoints
             Sorted(contexts, c => c.Id).Select(ContextView.Of).ToList(),
             Gone(touched.Items, items.Select(i => i.Id)),
             Gone(touched.Projects, projects.Select(p => p.Id)),
-            Gone(touched.Contexts, contexts.Select(c => c.Id)));
+            Gone(touched.Contexts, contexts.Select(c => c.Id)),
+            NextOccurrences(items, zone, now));
     }
 
     /// <summary>The items, projects and contexts that the changes
@@ -282,6 +293,42 @@ internal static class SyncEndpoints
         return times;
     }
 
+    private static List<NextView> NextOccurrences(
+        IEnumerable<Item> items,
+        OwnerTimeZone zone,
+        DateTimeOffset now)
+    {
+        var next = new List<NextView>();
+        foreach (var item in items)
+        {
+            if (item.OccurrenceDate is not { } occurrence
+                || item.Next(now, zone.Zone) is not { } moved)
+            {
+                continue;
+            }
+
+            var times = new List<NextReminderTime>();
+            foreach (var reminder in Sorted(item.Reminders, r => r.Id))
+            {
+                if (reminder.FireTimeIfDue(item, moved.Date, zone.Zone)
+                    is { } fireAt)
+                {
+                    times.Add(new NextReminderTime(reminder.Id, fireAt));
+                }
+            }
+
+            next.Add(
+                new NextView(
+                    item.Id,
+                    occurrence,
+                    moved.Date,
+                    moved.DeferUntil,
+                    times));
+        }
+
+        return next;
+    }
+
     private static JsonObject? Parse(string? json)
     {
         return json is null ? null : JsonNode.Parse(json) as JsonObject;
@@ -349,6 +396,8 @@ internal static class SyncEndpoints
 /// </param>
 /// <param name="ItemsGone">Items that changed and are no longer
 /// open; always empty on a full answer.</param>
+/// <param name="Next">For each repeating item sent, where completing
+/// or skipping it now would move it.</param>
 public sealed record SyncView(
     long Cursor,
     long? CursorCheck,
@@ -360,7 +409,34 @@ public sealed record SyncView(
     IReadOnlyList<ContextView> Contexts,
     IReadOnlyList<Guid> ItemsGone,
     IReadOnlyList<Guid> ProjectsGone,
-    IReadOnlyList<Guid> ContextsGone);
+    IReadOnlyList<Guid> ContextsGone,
+    IReadOnlyList<NextView> Next);
+
+/// <summary>
+/// Where a repeating item moves if its current occurrence is
+/// completed or skipped at the time of the sync. An item that is
+/// completed on another day, after completion, can come out
+/// differently on the server.
+/// </summary>
+/// <param name="ItemId">The item.</param>
+/// <param name="Occurrence">The current occurrence this is after.
+/// </param>
+/// <param name="Date">The next occurrence and new due date; the due
+/// time stays.</param>
+/// <param name="DeferUntil">The new defer date; null if none.</param>
+/// <param name="ReminderTimes">When each reminder would fire then.
+/// </param>
+public sealed record NextView(
+    Guid ItemId,
+    DateOnly Occurrence,
+    DateOnly Date,
+    DateOnly? DeferUntil,
+    IReadOnlyList<NextReminderTime> ReminderTimes);
+
+/// <summary>When one reminder fires for the next occurrence.</summary>
+public sealed record NextReminderTime(
+    Guid ReminderId,
+    DateTimeOffset FireAt);
 
 /// <summary>When one reminder fires.</summary>
 public sealed record ReminderTime(

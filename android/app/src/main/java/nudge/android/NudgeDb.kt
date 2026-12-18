@@ -2,6 +2,8 @@ package nudge.android
 
 import android.content.Context
 import android.database.sqlite.SQLiteException
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -62,6 +64,14 @@ data class CompleteRow(
     val itemId: String,
     val occurrence: String?,
     val server: String,
+    /** When the server took it; null while waiting. Kept until a
+     * sync started after that, so the phone goes on showing the
+     * item moved on (see [Pending]) until its copy says so. */
+    @ColumnInfo(defaultValue = "NULL") val sentAt: Long? = null,
+    /** When it was made, to send completions and reschedules in the
+     * order they were made (0 before version 2): the clock, kept
+     * rising across both queues by [QueueDao.nextQueuedAt]. */
+    @ColumnInfo(defaultValue = "0") val queuedAt: Long = 0,
 )
 
 @Entity(
@@ -76,6 +86,10 @@ data class RescheduleRow(
     val time: String?,
     val skip: String?,
     val server: String,
+    /** As [CompleteRow.sentAt]. */
+    @ColumnInfo(defaultValue = "NULL") val sentAt: Long? = null,
+    /** As [CompleteRow.queuedAt]. */
+    @ColumnInfo(defaultValue = "0") val queuedAt: Long = 0,
 )
 
 @Entity(
@@ -164,11 +178,31 @@ abstract class QueueDao {
     @Query("DELETE FROM pending_completes WHERE key = :key")
     abstract fun removeComplete(key: String)
 
-    /** Adds [row] unless its server already has one for the item. */
+    @Query("UPDATE pending_completes SET sentAt = :at WHERE key = :key")
+    abstract fun markCompleteSent(key: String, at: Long)
+
+    @Query(
+        "SELECT MAX(queuedAt) FROM (" +
+            "SELECT queuedAt FROM pending_completes UNION ALL " +
+            "SELECT queuedAt FROM pending_reschedules)",
+    )
+    abstract fun lastQueuedAt(): Long?
+
+    /** [now], or just after the last row of either queue if the
+     * clock says otherwise, so the order rows were made in holds even
+     * if the clock goes back. */
+    fun nextQueuedAt(now: Long): Long =
+        maxOf(now, (lastQueuedAt() ?: 0) + 1)
+
+    /** Adds [row] unless its server already has one for the same
+     * occurrence of the item. */
     @Transaction
     open fun addComplete(row: CompleteRow) {
-        if (completes(row.server).none { it.itemId == row.itemId }) {
-            putComplete(row)
+        val same = completes(row.server).any {
+            it.itemId == row.itemId && it.occurrence == row.occurrence
+        }
+        if (!same) {
+            putComplete(row.copy(queuedAt = nextQueuedAt(row.queuedAt)))
         }
     }
 
@@ -187,11 +221,34 @@ abstract class QueueDao {
     @Query("DELETE FROM pending_reschedules WHERE key = :key")
     abstract fun removeReschedule(key: String)
 
-    /** Puts [row] in place of any its server has for the item. */
+    @Query("UPDATE pending_reschedules SET sentAt = :at WHERE key = :key")
+    abstract fun markRescheduleSent(key: String, at: Long)
+
+    @Query(
+        "DELETE FROM pending_reschedules " +
+            "WHERE server = :server AND itemId = :itemId AND skip IS NULL",
+    )
+    abstract fun removeDayReschedulesOf(server: String, itemId: String)
+
+    /** Puts a move to a day in place of any its server has for the
+     * item. A skip replaces only a move to a day: skips of other
+     * occurrences stay, in order, since each moves the item on from
+     * where the one before left it, and one for the same occurrence
+     * is kept instead of added again. */
     @Transaction
     open fun addReschedule(row: RescheduleRow) {
-        removeReschedulesOf(row.server, row.itemId)
-        putReschedule(row)
+        if (row.skip == null) {
+            removeReschedulesOf(row.server, row.itemId)
+        } else if (
+            reschedules(row.server).any {
+                it.itemId == row.itemId && it.skip == row.skip
+            }
+        ) {
+            return
+        } else {
+            removeDayReschedulesOf(row.server, row.itemId)
+        }
+        putReschedule(row.copy(queuedAt = nextQueuedAt(row.queuedAt)))
     }
 
     @Query("SELECT * FROM pending_deliveries WHERE server = :server ORDER BY seq")
@@ -228,7 +285,8 @@ abstract class QueueDao {
         RescheduleRow::class,
         DeliveryRow::class,
     ],
-    version = 1,
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class NudgeDb : RoomDatabase() {
     abstract fun copy(): CopyDao

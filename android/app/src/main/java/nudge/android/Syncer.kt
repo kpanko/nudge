@@ -41,6 +41,15 @@ object Syncer {
         }
     }
 
+    /**
+     * Runs [send] with no sync running, so a sync's answer is either
+     * from before all of it or after all of it: what was sent before
+     * a sync began is in its answer, and nothing is sent while one
+     * runs. The clock plays no part.
+     */
+    suspend fun <T> whileNoSync(send: suspend () -> T): T =
+        lock.withLock { send() }
+
     /** Margin left after a cut-short call, for what follows it. */
     const val DEADLINE_MARGIN_MS = 1_000L
 
@@ -106,7 +115,11 @@ object Syncer {
         }
 
         val store = store(context)
+        // Sent before this began (see whileNoSync), so in the answer.
+        val completes = Alarms.completes(context)
+        val reschedules = Alarms.reschedules(context)
         return try {
+            val sent = completes.sentKeys() to reschedules.sentKeys()
             val copy = store.load()
             // Worked out just before the call, after everything else.
             val http = if (deadlineMs == null) {
@@ -117,7 +130,15 @@ object Syncer {
             }
             val answer = NudgeClient(settings.serverUrl, settings.token, http)
                 .sync(copy?.cursor, copy?.cursorCheck)
-            store.save(copy?.apply(answer) ?: LocalCopy.of(answer))
+            // Together, so the saved copy is never seen with sends it
+            // already shows still laid over it.
+            io {
+                NudgeDb.get(context).runInTransaction {
+                    store.save(copy?.apply(answer) ?: LocalCopy.of(answer))
+                    sent.first.forEach { completes.remove(it) }
+                    sent.second.forEach { reschedules.remove(it) }
+                }
+            }
             settings.lastSyncAt = System.currentTimeMillis()
             settings.lastError = ""
             Alarms.refresh(context)

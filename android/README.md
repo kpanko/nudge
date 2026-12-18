@@ -54,6 +54,28 @@ A reminder's notification has three buttons (DECISIONS.md,
   sent with an idempotency key, like a Complete, as soon as there is
   a network; the item's alarms stay off until the sync brings its new
   times, so with no signal the lists keep the old date until then.
+  The next time it repeats is the exception (see below).
+
+### With no signal
+
+Each sync also sends, for every repeating item, where completing or
+skipping it would move it: the next occurrence, its defer date, and
+when its reminders would fire then (`next` in `GET /api/sync`;
+DECISIONS.md, 2026-12-15 "The phone moves repeating items on from
+the server's next dates"). A repeating item completed, or skipped
+with "Next time it repeats", while the phone has no signal moves on
+to that occurrence at once, in the lists and in its alarms, until the
+server's answer comes. It moves only one step: completed again before
+a sync, it is left out of the lists like any other item being
+completed. The queued completions keep one per occurrence, so both
+are sent.
+
+Completions and reschedules go to the server in the order they were
+made, across both queues, so a skip and then a completion of the
+next occurrence arrive in that order. They are sent while no sync
+runs. A sent one stays laid over the copy until a sync that began
+after it has saved its answer; that sync removes it in the same
+transaction, so the phone never shows an item moved on twice.
 
 ## The phone's database
 

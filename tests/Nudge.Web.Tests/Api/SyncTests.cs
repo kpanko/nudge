@@ -99,6 +99,29 @@ public sealed class SyncTests : IDisposable
     }
 
     [Fact]
+    public async Task Next_SaysWhereARepeatingItemMoves_AndItsReminderTimes()
+    {
+        var weekly = await _api.CreateWeeklyAsync();
+        await ItemAsync("No repeat here");
+
+        var sync = await SyncAsync();
+
+        var next = Assert.Single(sync["next"]!.AsArray())!;
+        Assert.Equal(
+            weekly["id"]!.GetValue<string>(),
+            next["itemId"]!.GetValue<string>());
+        Assert.Equal("2026-11-20", next["occurrence"]!.GetValue<string>());
+        Assert.Equal("2026-11-27", next["date"]!.GetValue<string>());
+        Assert.Null(next["deferUntil"]);
+        var times = next["reminderTimes"]!.AsArray()
+            .Select(t => t!["fireAt"]!.GetValue<string>())
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        // The relative reminder a week on; the fixed one unchanged.
+        Assert.Equal(["2026-11-19T14:00:00Z", "2026-11-27T19:00:00Z"], times);
+    }
+
+    [Fact]
     public async Task ReminderTimes_LeaveOutARelativeReminderWithNoDueDate()
     {
         await _api.CreateItemAsync(

@@ -17,6 +17,10 @@ data class PendingComplete(
     /** The server address it was made for; another server never
      * gets it. */
     val server: String = "",
+    /** When the server took it; null while waiting. */
+    val sentAt: Long? = null,
+    /** When it was queued; set by [CompleteQueue.add]. */
+    val queuedAt: Long = 0,
 )
 
 /**
@@ -35,14 +39,39 @@ class CompleteQueue(
     // be opened fails as a failed read or write does.
     private val db: NudgeDb get() = open()
 
-    /** This server's completions, oldest first. */
-    fun load(): List<PendingComplete> = io {
+    /** This server's completions waiting to be sent, oldest
+     * first. */
+    fun load(): List<PendingComplete> = all().filter { it.sentAt == null }
+
+    /** These and the ones sent since the last sync began, which the
+     * copy may not show yet. */
+    fun all(): List<PendingComplete> = io {
         db.queues().completes(server).map {
-            PendingComplete(it.itemId, it.occurrence, it.key, it.server)
+            PendingComplete(
+                itemId = it.itemId,
+                occurrence = it.occurrence,
+                key = it.key,
+                server = it.server,
+                sentAt = it.sentAt,
+                queuedAt = it.queuedAt,
+            )
         }
     }
 
-    /** Adds [complete] unless one for its item is waiting. */
+    /** The server has it, at [atMs]; kept for [all] until a sync
+     * that began after has been saved. */
+    fun markSent(key: String, atMs: Long) = io {
+        db.queues().markCompleteSent(key, atMs)
+    }
+
+    /** Those sent: kept until a sync that began after has been
+     * saved (see [Syncer.whileNoSync]), then removed. */
+    fun sentKeys(): List<String> =
+        all().filter { it.sentAt != null }.map { it.key }
+
+    /** Adds [complete] unless one for the same occurrence of its
+     * item is waiting. A repeating item moved on with no signal (see
+     * [Pending]) can be completed again for its next occurrence. */
     fun add(complete: PendingComplete) = io {
         db.queues().addComplete(
             CompleteRow(
@@ -50,6 +79,7 @@ class CompleteQueue(
                 itemId = complete.itemId,
                 occurrence = complete.occurrence,
                 server = server,
+                queuedAt = System.currentTimeMillis(),
             ),
         )
     }

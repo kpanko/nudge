@@ -1,11 +1,16 @@
 package nudge.android
 
 import android.content.ContextWrapper
+import androidx.sqlite.execSQL
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import java.io.File
 import java.nio.file.Files
 import java.time.Instant
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,6 +70,11 @@ class NudgeDbTest {
         store.save(copy.copy(cursor = 99, items = copy.items.take(1)))
         assertEquals(99L, store.load()?.cursor)
         assertEquals(copy.items.take(1), store.load()?.items)
+        val withNext = copy.copy(
+            next = listOf(NextView("x", "2026-12-15", "2026-12-22")),
+        )
+        store.save(withNext)
+        assertEquals(withNext, store.load())
         store.clear()
         assertNull(store.load())
     }
@@ -93,17 +103,173 @@ class NudgeDbTest {
     }
 
     @Test
-    fun completes_KeepOnePerItem_AndForgetBySentKey() {
+    fun completes_KeepOnePerOccurrence_AndForgetBySentKey() {
         val queue = CompleteQueue(db, server)
 
         queue.add(PendingComplete("a", "2026-11-20"))
         queue.add(PendingComplete("a", "2026-11-20"))
         queue.add(PendingComplete("b", null))
+        queue.add(PendingComplete("b", null))
+        queue.add(PendingComplete("a", "2026-11-27"))
 
         assertEquals(setOf("a", "b"), queue.itemIds())
-        assertEquals(listOf("a", "b"), queue.load().map { it.itemId })
-        queue.remove(queue.load().first { it.itemId == "a" }.key)
+        assertEquals(listOf("a", "b", "a"), queue.load().map { it.itemId })
+        queue.load().filter { it.itemId == "a" }.forEach { queue.remove(it.key) }
         assertEquals(setOf("b"), queue.itemIds())
+    }
+
+    @Test
+    fun sent_StayInAll_UntilRemoved() {
+        val completes = CompleteQueue(db, server)
+        val reschedules = RescheduleQueue(db, server)
+        val others = CompleteQueue(db, other)
+        completes.add(PendingComplete("a", "2026-11-20"))
+        reschedules.add(PendingReschedule("b", skip = "2026-12-15"))
+        others.add(PendingComplete("a", "2026-11-20"))
+        completes.markSent(completes.load().single().key, 1_000)
+        reschedules.markSent(reschedules.load().single().key, 1_000)
+        others.markSent(others.load().single().key, 1_000)
+
+        assertTrue(completes.load().isEmpty())
+        assertTrue(reschedules.load().isEmpty())
+        assertEquals(1_000L, completes.all().single().sentAt)
+        assertEquals("b", reschedules.all().single().itemId)
+
+        assertEquals(completes.all().map { it.key }, completes.sentKeys())
+        completes.sentKeys().forEach { completes.remove(it) }
+        reschedules.sentKeys().forEach { reschedules.remove(it) }
+        assertTrue(completes.all().isEmpty())
+        assertTrue(reschedules.all().isEmpty())
+        assertEquals(1, others.all().size)
+    }
+
+    @Test
+    fun version1_File_MovesTo2_KeepingItsQueue() {
+        val file = File(dir, "nudge.db")
+        createVersion1(file)
+
+        val context = object : ContextWrapper(null) {
+            override fun getDatabasePath(name: String) = File(dir, name)
+        }
+        val moved = Room.databaseBuilder(
+            context,
+            NudgeDb::class.java,
+            "nudge.db",
+        )
+            .setDriver(BundledSQLiteDriver())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val queue = CompleteQueue(moved, server)
+            val kept = queue.load().single()
+            assertEquals("a", kept.itemId)
+            assertNull(kept.sentAt)
+            queue.markSent(kept.key, 5)
+            assertEquals(5L, queue.all().single().sentAt)
+        } finally {
+            moved.close()
+        }
+    }
+
+    // Builds the tables as version 1 of the app left them, from the
+    // schema Room exported then.
+    private fun createVersion1(file: File) {
+        val schema = Json.parseToJsonElement(
+            File("schemas/nudge.android.NudgeDb/1.json").readText(),
+        ).jsonObject.getValue("database").jsonObject
+        val connection = BundledSQLiteDriver().open(file.path)
+        try {
+            schema.getValue("entities").jsonArray.forEach {
+                val entity = it.jsonObject
+                val table = entity.getValue("tableName").jsonPrimitive.content
+                connection.execSQL(
+                    entity.getValue("createSql").jsonPrimitive.content
+                        .replace("\${TABLE_NAME}", table),
+                )
+                entity["indices"]?.jsonArray?.forEach { index ->
+                    connection.execSQL(
+                        index.jsonObject.getValue("createSql").jsonPrimitive
+                            .content.replace("\${TABLE_NAME}", table),
+                    )
+                }
+            }
+            schema.getValue("setupQueries").jsonArray.forEach {
+                connection.execSQL(it.jsonPrimitive.content)
+            }
+            connection.execSQL("PRAGMA user_version = 1")
+            connection.execSQL(
+                "INSERT INTO pending_completes " +
+                    "(key, itemId, occurrence, server) " +
+                    "VALUES ('k1', 'a', '2026-11-20', '$server')",
+            )
+        } finally {
+            connection.close()
+        }
+    }
+
+    @Test
+    fun skips_OfOtherOccurrences_StayInOrder_ADayReplacesThem() {
+        val queue = RescheduleQueue(db, server)
+
+        queue.add(PendingReschedule("a", skip = "2026-12-15"))
+        queue.add(PendingReschedule("a", skip = "2026-12-15"))
+        queue.add(PendingReschedule("a", skip = "2026-12-22"))
+        assertEquals(
+            listOf("2026-12-15", "2026-12-22"),
+            queue.load().map { it.skip },
+        )
+
+        queue.add(PendingReschedule("a", date = "2026-12-30"))
+        queue.add(PendingReschedule("a", skip = "2026-12-29"))
+        assertEquals(listOf("2026-12-29"), queue.load().map { it.skip })
+    }
+
+    @Test
+    fun worker_SendsBothQueues_InTheOrderTheyWereMade() {
+        val completes = CompleteQueue(db, server)
+        val reschedules = RescheduleQueue(db, server)
+        reschedules.add(PendingReschedule("a", skip = "2026-12-15"))
+        Thread.sleep(2)
+        completes.add(PendingComplete("a", "2026-12-22"))
+
+        // Even with the clock gone back in between.
+        db.queues().addComplete(
+            CompleteRow(
+                key = "k2",
+                itemId = "b",
+                occurrence = null,
+                server = server,
+                queuedAt = 1,
+            ),
+        )
+
+        val order = CompleteWorker.inOrder(completes.load(), reschedules.load())
+
+        assertTrue(order[0] is PendingReschedule)
+        assertEquals("b", (order[2] as PendingComplete).itemId)
+        assertTrue(order[1] is PendingComplete)
+        assertTrue(completes.load().all { it.queuedAt > 1 })
+    }
+
+    @Test
+    fun copyAndSentRemoval_StopTogether() {
+        val store = CopyStore(db)
+        val completes = CompleteQueue(db, server)
+        completes.add(PendingComplete("a", "2026-11-20"))
+        val key = completes.load().single().key
+        completes.markSent(key, 5)
+
+        // As a sync saves, stopped halfway.
+        runCatching {
+            db.runInTransaction {
+                store.save(copy())
+                completes.remove(key)
+                error("stopped")
+            }
+        }
+
+        assertNull(store.load())
+        assertEquals(listOf(key), completes.sentKeys())
     }
 
     @Test
@@ -182,8 +348,15 @@ class NudgeDbTest {
 
         assertEquals(copy, CopyStore(db).load())
         assertEquals(book, FiringStore(db).load())
-        assertEquals(listOf(complete), CompleteQueue(db, server).load())
-        assertEquals(listOf(reschedule), RescheduleQueue(db, other).load())
+        // Each is stamped with when it was taken in.
+        assertEquals(
+            listOf(complete),
+            CompleteQueue(db, server).load().map { it.copy(queuedAt = 0) },
+        )
+        assertEquals(
+            listOf(reschedule),
+            RescheduleQueue(db, other).load().map { it.copy(queuedAt = 0) },
+        )
         assertEquals(listOf(delivery), DeliveryQueue(db, server).load())
         assertTrue(dir.listFiles().orEmpty().isEmpty())
     }

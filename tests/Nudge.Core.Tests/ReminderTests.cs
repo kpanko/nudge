@@ -66,6 +66,45 @@ public class ReminderTests
     }
 
     [Fact]
+    public void FireTimeIfDue_MatchesTheTimeAfterMovingOn()
+    {
+        var item = new Item("Put the bins out");
+        item.SetDue(new DateOnly(2026, 11, 12), new TimeOnly(7, 0));
+        item.Repeat(
+            RecurrenceRule.Parse("FREQ=WEEKLY"),
+            RecurrenceMode.FixedSchedule,
+            new DateOnly(2026, 11, 12));
+        var relative = Reminder.FromDue(TimeSpan.FromHours(-1));
+        var fixedAt = Reminder.AtInstant(Local(2026, 11, 20, 8, 0, -5));
+        item.AddReminder(relative);
+        item.AddReminder(fixedAt);
+
+        var ifDue = relative.FireTimeIfDue(
+            item,
+            new DateOnly(2026, 11, 19),
+            NewYork);
+        var fixedIfDue = fixedAt.FireTimeIfDue(
+            item,
+            new DateOnly(2026, 11, 19),
+            NewYork);
+        item.Complete(Local(2026, 11, 12, 7, 5, -5), NewYork);
+
+        Assert.Equal(relative.FireTime(item, NewYork), ifDue);
+        Assert.Equal(Local(2026, 11, 19, 6, 0, -5), ifDue);
+        Assert.Equal(fixedAt.At, fixedIfDue);
+    }
+
+    [Fact]
+    public void FireTimeIfDue_IsNull_PastTheEndOfTheCalendar()
+    {
+        var item = new Item("Put the bins out");
+        var reminder = Reminder.FromDue(TimeSpan.FromDays(2));
+        item.AddReminder(reminder);
+
+        Assert.Null(reminder.FireTimeIfDue(item, DateOnly.MaxValue, NewYork));
+    }
+
+    [Fact]
     public void Relative_FollowsTheItemWhenItIsRescheduledOrRepeats()
     {
         var item = new Item("Put the bins out");

@@ -3881,3 +3881,33 @@ cloud machine (HTTP 429).
 stub classes instead of throwing, which the in-memory database needs
 for its unused Context. Moving reads off the main thread comes with
 the screens that edit.
+
+## 2026-12-15 The phone moves repeating items on from the server's next dates
+
+**Context:** Step 5 of the rest of M5 (2026-12-14 "Push first, next
+dates from the server, Room before edits"): an item completed on the
+phone with no signal should move on to its next occurrence, with its
+next alarms, without a recurrence engine in Kotlin.
+
+**Decision:** `GET /api/sync` adds `next`: for each repeating item it
+sends, the occurrence after the current one if it were completed or
+skipped at the time of the sync (`Item.Next`), the defer date that
+goes with it, and when each reminder would fire then
+(`Reminder.FireTimeIfDue`; a fixed reminder keeps its instant). The
+phone keeps the server's copy as it came and lays the waiting
+completions and skips over it (`Pending`): an item with one waiting
+for its current occurrence takes its next date and reminder times,
+and its alarms are set from those. The completion queue keeps one per
+occurrence rather than one per item, so the next occurrence can be
+completed too; that one leaves the item out of the lists until a sync.
+
+**Alternatives considered:** Writing the moved item into the stored
+copy: the copy would no longer be what the server sent, and a failed
+send would leave it wrong. A list of several next dates: one step
+covers the common case (a pill, the trash) until the phone is back
+online.
+
+**Consequences:** An after-completion item completed on a later day
+than the sync can land on another date on the server; the next sync
+puts it right. A reschedule to a chosen day still waits for the sync
+for its new reminder times.
