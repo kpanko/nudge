@@ -98,6 +98,12 @@ class Settings(context: Context) {
         get() = prefs.getLong(KEY_TEST_FIRED, 0)
         set(value) = prefs.edit().putLong(KEY_TEST_FIRED, value).apply()
 
+    /** The owner's day of the last full sync answer, "2026-12-19";
+     * empty if none yet. */
+    var lastFullSyncDay: String
+        get() = prefs.getString(KEY_LAST_FULL_DAY, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_FULL_DAY, value).apply()
+
     val isSetUp: Boolean
         get() = serverUrl.isNotBlank() && token.isNotBlank()
 
@@ -116,6 +122,7 @@ class Settings(context: Context) {
         private const val KEY_PUSH_TOKEN = "push_token"
         private val PUSH_TOKEN_LOCK = Any()
         private const val KEY_LAST_FIRED = "last_fired_at"
+        private const val KEY_LAST_FULL_DAY = "last_full_sync_day"
         private const val KEY_TEST_FOR = "test_alarm_for"
         private const val KEY_TEST_FIRED = "test_alarm_fired_at"
     }

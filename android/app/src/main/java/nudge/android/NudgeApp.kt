@@ -12,9 +12,7 @@ class NudgeApp : Application() {
         PushWorker.setUpOnce(this)
         try {
             Alarms.refresh(this)
-            if (Alarms.completes(this).load().isNotEmpty()
-                || Alarms.reschedules(this).load().isNotEmpty()
-            ) {
+            if (Alarms.changes(this).load().isNotEmpty()) {
                 CompleteWorker.sendSoon(this)
             }
             if (Alarms.deliveries(this).load().isNotEmpty()) {

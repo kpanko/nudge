@@ -33,6 +33,7 @@ object Alarms {
     const val ACTION_SWIPED = "nudge.android.SWIPED"
     const val EXTRA_KEY = "firing_key"
     const val EXTRA_SHEET = "sheet"
+    const val EXTRA_ITEM = "item_id"
     const val SHEET_SNOOZE = "snooze"
     const val SHEET_RESCHEDULE = "reschedule"
 
@@ -47,7 +48,8 @@ object Alarms {
     private val lock = Any()
     private val _completed = MutableStateFlow(0L)
 
-    /** Counts Complete taps, so an open screen can hide the item. */
+    /** Counts changes made on the phone (Complete, Reschedule), so
+     * an open screen shows them. */
     val completed: StateFlow<Long> = _completed
 
     fun firings(context: Context) = FiringStore { NudgeDb.get(context) }
@@ -71,6 +73,29 @@ object Alarms {
         { NudgeDb.get(context) },
         server,
     )
+
+    /** Every change waiting for [server], by default the one now
+     * set up, in the order made. */
+    fun changes(
+        context: Context,
+        server: String = Settings(context).serverUrl,
+    ) = ChangeQueue(
+        { NudgeDb.get(context) },
+        server,
+    )
+
+    /**
+     * The synced copy with this phone's waiting changes on top, as
+     * the lists and the alarms show it; null before the first sync.
+     */
+    fun overlaid(context: Context): Overlaid? {
+        val copy = Syncer.store(context).load() ?: return null
+        return Overlay.apply(
+            copy,
+            changes(context).load(),
+            LocalDate.now(zoneOf(copy.timeZone)),
+        )
+    }
 
     /** The delivery log entries waiting for [server], by default
      * the one now set up. */
@@ -112,15 +137,6 @@ object Alarms {
     }
 
     /**
-     * Forgets a completion the server has. Under the same lock as
-     * Complete, so one is never taken off the queue before its
-     * item's firings are saved as done.
-     */
-    fun sent(queue: CompleteQueue, key: String) = synchronized(lock) {
-        queue.remove(key)
-    }
-
-    /**
      * Brings the alarms in line with the copy: after a sync, at
      * start and after a reboot. Alarms and notifications of firings
      * that are gone are taken away; pending ones are set, and those
@@ -129,15 +145,20 @@ object Alarms {
      */
     fun refresh(context: Context) = synchronized(lock) {
         val store = firings(context)
-        val copy = Syncer.store(context).load()
+        val shown = overlaid(context)
+        val copy = shown?.copy
+        val hidden = shown?.hidden.orEmpty()
         val before = store.load()
         val now = System.currentTimeMillis()
+        // Changes the copy shows set their own alarms (a repeating
+        // item moved on, a new due date); only those it could not
+        // place keep their firings down.
         val plan = Firings.plan(
             copy,
             before,
-            completes(context).itemIds(),
+            completes(context).itemIds() intersect hidden,
             now,
-            reschedules(context).itemIds(),
+            reschedules(context).itemIds() intersect hidden,
         )
         store.save(plan.book)
         for (firing in plan.dropped) {
@@ -416,7 +437,90 @@ object Alarms {
         }
 
         CompleteWorker.sendSoon(context)
+        // The new due date sets its alarms now, signal or not.
+        refresh(context)
+        _completed.value += 1
         return true
+    }
+
+    /**
+     * Completes [itemId] from the app's lists: queued for the server
+     * with the occurrence the copy shows, and every firing of the
+     * item put down. False if the item is not shown or the queue
+     * cannot be saved.
+     */
+    fun completeItem(context: Context, itemId: String): Boolean {
+        synchronized(lock) {
+            val item = overlaid(context)?.copy?.items?.find { it.id == itemId }
+                ?: return false
+            try {
+                completes(context).add(PendingComplete(itemId, item.repeat?.occurrence))
+            } catch (e: IOException) {
+                return false
+            }
+
+            putDown(context, itemId) { book -> Firings.completeItem(book, itemId) }
+        }
+
+        CompleteWorker.sendSoon(context)
+        refresh(context)
+        _completed.value += 1
+        return true
+    }
+
+    /**
+     * Moves [itemId] from the app's lists, as the Reschedule sheet of
+     * a reminder does. False if the item is not shown, cannot skip,
+     * or the queue cannot be saved.
+     */
+    fun moveItem(context: Context, itemId: String, to: RescheduleTo): Boolean {
+        synchronized(lock) {
+            val item = overlaid(context)?.copy?.items?.find { it.id == itemId }
+                ?: return false
+            val pending = when (to) {
+                is RescheduleTo.Day -> PendingReschedule(
+                    itemId,
+                    date = to.date.toString(),
+                    time = item.due?.time,
+                )
+
+                RescheduleTo.NextOccurrence -> PendingReschedule(
+                    itemId,
+                    skip = item.repeat?.occurrence ?: return false,
+                )
+            }
+            try {
+                reschedules(context).add(pending)
+            } catch (e: IOException) {
+                return false
+            }
+
+            putDown(context, itemId) { book -> rescheduleItem(book, itemId) }
+        }
+
+        CompleteWorker.sendSoon(context)
+        refresh(context)
+        _completed.value += 1
+        return true
+    }
+
+    /** Saves [change] of the book, then takes down every alarm and
+     * notification of the item; the refresh after sets those of its
+     * new dates. */
+    private fun putDown(
+        context: Context,
+        itemId: String,
+        change: (FiringBook) -> FiringBook,
+    ) {
+        val store = firings(context)
+        val book = store.load()
+        store.save(change(book))
+        for (done in book.firings) {
+            if (done.itemId == itemId) {
+                alarmManager(context).cancel(fireIntent(context, done))
+                notifications(context).cancel(done.code)
+            }
+        }
     }
 
     /**

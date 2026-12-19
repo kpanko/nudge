@@ -24,6 +24,8 @@ data class SyncView(
     val timeZone: String,
     val items: List<ItemView>,
     val reminderTimes: List<ReminderTime>,
+    /** Absent from a server older than 2026-12-19. */
+    val nextOccurrences: List<NextOccurrence> = emptyList(),
     val projects: List<ProjectView>,
     val contexts: List<ContextView>,
     val itemsGone: List<String>,
@@ -75,6 +77,20 @@ data class ReminderTime(
     val itemId: String,
     val reminderId: String,
     val fireAt: String,
+)
+
+/**
+ * Where a repeating item goes when its current occurrence is
+ * completed or skipped on a day from [from] through [through] (ISO
+ * dates, the owner's zone): on to [next], or, if null, nowhere (the
+ * series ends).
+ */
+@Serializable
+data class NextOccurrence(
+    val itemId: String,
+    val from: String,
+    val through: String,
+    val next: String? = null,
 )
 
 @Serializable

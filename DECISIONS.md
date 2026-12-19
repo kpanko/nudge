@@ -3881,3 +3881,31 @@ cloud machine (HTTP 429).
 stub classes instead of throwing, which the in-memory database needs
 for its unused Context. Moving reads off the main thread comes with
 the screens that edit.
+
+## 2026-12-19 One change queue on the phone, shown at once
+
+**Context:** Step 5 of the rest of M5: edits made on the phone with
+no signal. The phone had two queues (completions, then reschedules,
+sent in that order), and hid an item while its change was waiting.
+Edits of many kinds need one order, and should show at once.
+
+**Decision:** One table, `pending_changes`, holds every change in
+the order made; the Room database goes to version 2 and moves the
+old queues into it. The copy the lists and alarms use is the synced
+copy with the waiting changes applied on top (`Overlay`): repeating
+items move to the next date the server sent (`nextOccurrences`),
+relative reminders follow a new due date. A change the server took
+stays, marked sent, until a sync that started after it is saved, and
+applying it again to a copy that has it changes nothing, so the item
+never shows its old state in between. The sync asks for everything
+once a day, keeping next dates fresh. The lists open a sheet per
+item: Complete, or the Reschedule choices.
+
+**Alternatives considered:** Removing a change as soon as it is
+sent, as before: the copy then shows the old state until the sync,
+and an alarm of the old occurrence could be set again. Keeping two
+queues: a move and a completion of the same item would go in the
+wrong order.
+
+**Consequences:** A new kind of change (quick add, edits) adds a
+kind to the table, a request in the worker and a rule in Overlay.

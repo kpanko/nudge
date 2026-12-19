@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -280,6 +282,7 @@ private fun MissedView(
     }
 }
 
+/** One item; a tap opens its sheet (Complete, or a new date). */
 @Composable
 private fun ItemRow(
     item: ItemView,
@@ -287,7 +290,18 @@ private fun ItemRow(
     today: LocalDate,
     first: String? = null,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+    val context = LocalContext.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable {
+                context.startActivity(
+                    Intent(context, ReminderActivity::class.java)
+                        .putExtra(Alarms.EXTRA_ITEM, item.id),
+                )
+            }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
         Text(item.title, style = MaterialTheme.typography.bodyLarge)
         val facts = listOfNotNull(
             first,

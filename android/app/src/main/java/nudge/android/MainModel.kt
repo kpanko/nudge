@@ -29,7 +29,6 @@ data class MainState(
 
 class MainModel(app: Application) : AndroidViewModel(app) {
     private val settings = Settings(app)
-    private val store = Syncer.store(app)
     private var update: LatestBuild? = null
     private val _state = MutableStateFlow(read(syncing = false))
     val state: StateFlow<MainState> = _state
@@ -147,19 +146,22 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun read(syncing: Boolean): MainState = MainState(
-        copy = shownCopy(),
-        serverUrl = settings.serverUrl,
-        hasToken = settings.token.isNotBlank(),
-        lastSyncAt = settings.lastSyncAt,
-        lastError = settings.lastError,
-        syncing = syncing,
-        completing = completing(),
-        exactAlarms = Alarms.canScheduleExact(getApplication()),
-        notifications = Alarms.notificationsEnabled(getApplication()),
-        update = update,
-        firings = shownFirings(),
-    )
+    private fun read(syncing: Boolean): MainState {
+        val shown = shownCopy()
+        return MainState(
+            copy = shown?.copy,
+            serverUrl = settings.serverUrl,
+            hasToken = settings.token.isNotBlank(),
+            lastSyncAt = settings.lastSyncAt,
+            lastError = settings.lastError,
+            syncing = syncing,
+            completing = shown?.hidden.orEmpty(),
+            exactAlarms = Alarms.canScheduleExact(getApplication()),
+            notifications = Alarms.notificationsEnabled(getApplication()),
+            update = update,
+            firings = shownFirings(),
+        )
+    }
 
     /** A file the phone cannot read shows no Missed rows rather
      * than stopping the screen. */
@@ -171,20 +173,14 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         }
 
     /**
-     * The copy to show. A file the phone cannot read shows nothing
-     * rather than stopping the screen; the next sync reports why.
+     * The copy to show, with the changes made here on top. A copy
+     * the phone cannot read shows nothing rather than stopping the
+     * screen; the next sync reports why.
      */
-    private fun shownCopy(): LocalCopy? =
+    private fun shownCopy(): Overlaid? =
         try {
-            store.load()
+            Alarms.overlaid(getApplication())
         } catch (e: IOException) {
             null
-        }
-
-    private fun completing(): Set<String> =
-        try {
-            Alarms.completes(getApplication()).itemIds()
-        } catch (e: IOException) {
-            emptySet()
         }
 }

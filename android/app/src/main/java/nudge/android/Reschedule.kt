@@ -35,9 +35,9 @@ data class PendingReschedule(
 )
 
 /**
- * The reschedules waiting to be sent, in the database, kept per
+ * The reschedules waiting to be sent, in the change queue, kept per
  * server as [CompleteQueue] keeps completions. A later reschedule of
- * the same item replaces the one still waiting.
+ * the same item replaces one not sent yet.
  */
 class RescheduleQueue(
     private val open: () -> NudgeDb,
@@ -50,33 +50,38 @@ class RescheduleQueue(
     // be opened fails as a failed read or write does.
     private val db: NudgeDb get() = open()
 
+    /** This server's reschedules, oldest first, sent ones too. */
     fun load(): List<PendingReschedule> = io {
-        db.queues().reschedules(server).map {
-            PendingReschedule(
-                itemId = it.itemId,
-                date = it.date,
-                time = it.time,
-                skip = it.skip,
-                key = it.key,
-                server = it.server,
-            )
-        }
+        db.queues().changes(server)
+            .filter { it.kind == ChangeRow.DUE || it.kind == ChangeRow.SKIP }
+            .map {
+                PendingReschedule(
+                    itemId = it.itemId,
+                    date = it.date,
+                    time = it.time,
+                    skip = if (it.kind == ChangeRow.SKIP) it.occurrence else null,
+                    key = it.key,
+                    server = it.server,
+                )
+            }
     }
 
     fun add(reschedule: PendingReschedule) = io {
-        db.queues().addReschedule(
-            RescheduleRow(
+        val skip = reschedule.skip
+        db.queues().addMove(
+            ChangeRow(
                 key = reschedule.key,
+                server = server,
                 itemId = reschedule.itemId,
+                kind = if (skip != null) ChangeRow.SKIP else ChangeRow.DUE,
+                occurrence = skip,
                 date = reschedule.date,
                 time = reschedule.time,
-                skip = reschedule.skip,
-                server = server,
             ),
         )
     }
 
-    fun remove(key: String) = io { db.queues().removeReschedule(key) }
+    fun remove(key: String) = io { db.queues().removeChange(key) }
 
     fun itemIds(): Set<String> = load().map { it.itemId }.toSet()
 }

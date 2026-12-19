@@ -5,6 +5,7 @@ import android.app.TimePickerDialog
 import android.os.Bundle
 import android.text.format.DateFormat
 import android.widget.Toast
+import java.io.IOException
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -27,7 +28,9 @@ import java.time.LocalTime
 import java.time.ZonedDateTime
 
 /**
- * The Snooze and Reschedule sheets that a reminder's buttons open.
+ * The Snooze and Reschedule sheets that a reminder's buttons open,
+ * and the sheet of an item tapped in the lists (Complete, or a new
+ * date).
  * Snooze moves only this alarm; Reschedule moves the item, keeping
  * a repeating item's rule. Either way the sheet closes after one
  * choice, and closes at once if the reminder is no longer showing.
@@ -35,6 +38,11 @@ import java.time.ZonedDateTime
 class ReminderActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        intent.getStringExtra(Alarms.EXTRA_ITEM)?.let {
+            openItem(it)
+            return
+        }
+
         val key = intent.getStringExtra(Alarms.EXTRA_KEY)
         val sheet = intent.getStringExtra(Alarms.EXTRA_SHEET)
         val showing = key?.let { Alarms.showing(this, it) }
@@ -46,26 +54,88 @@ class ReminderActivity : ComponentActivity() {
         val item = showing.second
         val title = item?.title ?: "Reminder"
         setContent {
-            val colors = if (isSystemInDarkTheme()) {
-                darkColorScheme()
-            } else {
-                lightColorScheme()
-            }
-            MaterialTheme(colorScheme = colors) {
-                Dialog(onDismissRequest = { finish() }) {
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        tonalElevation = 6.dp,
-                    ) {
-                        if (sheet == Alarms.SHEET_RESCHEDULE) {
-                            RescheduleSheet(key, title, item)
-                        } else {
-                            SnoozeSheet(key, title)
-                        }
-                    }
+            Themed {
+                if (sheet == Alarms.SHEET_RESCHEDULE) {
+                    RescheduleSheet(key, title, item)
+                } else {
+                    SnoozeSheet(key, title)
                 }
             }
         }
+    }
+
+    /** The sheet for an item tapped in the app's lists: Complete,
+     * or move it, with no signal needed. */
+    private fun openItem(itemId: String) {
+        val item = try {
+            Alarms.overlaid(this)?.copy?.items?.find { it.id == itemId }
+        } catch (e: IOException) {
+            null
+        }
+        if (item == null) {
+            finish()
+            return
+        }
+
+        setContent {
+            Themed {
+                ItemSheet(item)
+            }
+        }
+    }
+
+    @Composable
+    private fun Themed(content: @Composable () -> Unit) {
+        val colors = if (isSystemInDarkTheme()) {
+            darkColorScheme()
+        } else {
+            lightColorScheme()
+        }
+        MaterialTheme(colorScheme = colors) {
+            Dialog(onDismissRequest = { finish() }) {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    tonalElevation = 6.dp,
+                ) {
+                    content()
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ItemSheet(item: ItemView) {
+        val today = LocalDate.now()
+        val due = item.due?.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        Sheet(item.title, item.due?.let { Words.due(it, today) } ?: "No due date") {
+            Option("Complete") {
+                done(Alarms.completeItem(this, item.id), "Could not complete it.")
+            }
+            if (item.repeat != null) {
+                Option("Next time it repeats") {
+                    move(item.id, RescheduleTo.NextOccurrence)
+                }
+            }
+            for (choice in ReminderChoices.reschedules(due, today)) {
+                Option(choice.label) {
+                    move(item.id, RescheduleTo.Day(choice.value))
+                }
+            }
+            Option("Pick a date…") {
+                pickDate(due ?: today) { move(item.id, RescheduleTo.Day(it)) }
+            }
+        }
+    }
+
+    private fun move(itemId: String, to: RescheduleTo) {
+        done(Alarms.moveItem(this, itemId, to), "Could not reschedule it.")
+    }
+
+    private fun done(ok: Boolean, failure: String) {
+        if (!ok) {
+            failed(failure)
+        }
+        finish()
     }
 
     @Composable
@@ -97,7 +167,9 @@ class ReminderActivity : ComponentActivity() {
                     reschedule(key, RescheduleTo.Day(choice.value))
                 }
             }
-            Option("Pick a date…") { pickDate(key, due ?: today) }
+            Option("Pick a date…") {
+                pickDate(due ?: today) { reschedule(key, RescheduleTo.Day(it)) }
+            }
         }
     }
 
@@ -184,13 +256,10 @@ class ReminderActivity : ComponentActivity() {
         dialog.show()
     }
 
-    private fun pickDate(key: String, start: LocalDate) {
+    private fun pickDate(start: LocalDate, then: (LocalDate) -> Unit) {
         val dialog = DatePickerDialog(
             this,
-            { _, year, month, day ->
-                val date = LocalDate.of(year, month + 1, day)
-                reschedule(key, RescheduleTo.Day(date))
-            },
+            { _, year, month, day -> then(LocalDate.of(year, month + 1, day)) },
             start.year,
             start.monthValue - 1,
             start.dayOfMonth,

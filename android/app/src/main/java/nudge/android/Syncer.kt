@@ -2,6 +2,7 @@ package nudge.android
 
 import android.content.Context
 import java.io.IOException
+import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -108,6 +109,15 @@ object Syncer {
         val store = store(context)
         return try {
             val copy = store.load()
+            val changes = Alarms.changes(context, settings.serverUrl)
+            // Changes the server took before this call: its answer
+            // has them, so they come off once it is saved.
+            val sent = changes.load().filter { it.sent }.map { it.key }
+            // Once a day the copy comes whole: a delta sends only the
+            // items that changed, and the next dates of the others
+            // cover only so many days from when they were sent.
+            val today = copy?.let { LocalDate.now(zoneOf(it.timeZone)).toString() }
+            val whole = copy == null || settings.lastFullSyncDay != today
             // Worked out just before the call, after everything else.
             val http = if (deadlineMs == null) {
                 NudgeClient.defaultHttp
@@ -116,8 +126,18 @@ object Syncer {
                     ?: return false
             }
             val answer = NudgeClient(settings.serverUrl, settings.token, http)
-                .sync(copy?.cursor, copy?.cursorCheck)
-            store.save(copy?.apply(answer) ?: LocalCopy.of(answer))
+                .sync(
+                    if (whole) null else copy?.cursor,
+                    if (whole) null else copy?.cursorCheck,
+                )
+            store.save(
+                copy?.takeUnless { whole }?.apply(answer) ?: LocalCopy.of(answer),
+            )
+            changes.remove(sent)
+            if (answer.full) {
+                settings.lastFullSyncDay =
+                    LocalDate.now(zoneOf(answer.timeZone)).toString()
+            }
             settings.lastSyncAt = System.currentTimeMillis()
             settings.lastError = ""
             Alarms.refresh(context)
