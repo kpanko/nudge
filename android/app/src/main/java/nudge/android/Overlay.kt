@@ -42,7 +42,7 @@ object Overlay {
     ): Overlaid {
         var shown = copy
         val hidden = mutableSetOf<String>()
-        for (change in changes) {
+        for ((index, change) in changes.withIndex()) {
             if (change.kind == ChangeRow.CREATE) {
                 shown = create(shown, change)
                 continue
@@ -52,7 +52,7 @@ object Overlay {
             shown = when (change.kind) {
                 ChangeRow.COMPLETE -> complete(shown, item, change, today, hidden)
                 ChangeRow.SKIP -> skip(shown, item, change, today, hidden)
-                ChangeRow.DUE -> due(shown, item, change)
+                ChangeRow.DUE -> due(shown, item, change, changes.drop(index + 1))
 
                 ChangeRow.EDIT -> replace(shown, edit(item, change.json))
                 ChangeRow.CLEAR_DUE ->
@@ -113,16 +113,30 @@ object Overlay {
         return copy.copy(items = copy.items + item)
     }
 
+    /** A new due date, unless the copy has moved past the
+     * occurrence it was for. One made before the change named its
+     * occurrence (taken in from an older version) is known to be
+     * past when a completion or skip after it names an occurrence
+     * the copy has left. */
     private fun due(
         copy: LocalCopy,
         item: ItemView,
         change: PendingChange,
+        after: List<PendingChange>,
     ): LocalCopy {
         val date = change.date ?: return copy
         val repeat = item.repeat
-        if (repeat != null && change.occurrence != null
-            && change.occurrence != repeat.occurrence
-        ) {
+        val passed = repeat != null && if (change.occurrence != null) {
+            change.occurrence != repeat.occurrence
+        } else {
+            after.any {
+                it.itemId == item.id
+                    && (it.kind == ChangeRow.COMPLETE || it.kind == ChangeRow.SKIP)
+                    && it.occurrence != null
+                    && it.occurrence != repeat.occurrence
+            }
+        }
+        if (passed) {
             return copy
         }
 
