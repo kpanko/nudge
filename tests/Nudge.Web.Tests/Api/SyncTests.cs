@@ -7,6 +7,9 @@ namespace Nudge.Web.Tests.Api;
 /// </summary>
 public sealed class SyncTests : IDisposable
 {
+    /// <summary>The days nextOccurrences covers.</summary>
+    private const int NextWindowDays = 14;
+
     private readonly Api _api = new();
 
     public void Dispose()
@@ -196,6 +199,123 @@ public sealed class SyncTests : IDisposable
             "2026-11-27",
             item["due"]!["date"]!.GetValue<string>());
         Assert.Equal(2, item["reminders"]!.AsArray().Count);
+    }
+
+    private static List<string> Spans(JsonNode sync)
+    {
+        return sync["nextOccurrences"]!.AsArray()
+            .Select(
+                span => span!["from"]!.GetValue<string>()
+                    + ".." + span["through"]!.GetValue<string>()
+                    + " -> " + (span["next"]?.GetValue<string>() ?? "end"))
+            .ToList();
+    }
+
+    [Fact]
+    public async Task NextOccurrences_FixedSchedule_ByTheDayItIsDone()
+    {
+        // Today is Friday 13 November; the occurrence is the 20th.
+        var weekly = await _api.CreateWeeklyAsync();
+        await ItemAsync("Does not repeat");
+
+        var sync = await SyncAsync();
+
+        // Done by the 20th: the 27th. Done late, it skips the
+        // Fridays missed.
+        Assert.Equal(
+            [
+                "2026-11-13..2026-11-26 -> 2026-11-27",
+            ],
+            Spans(sync));
+        Assert.All(
+            sync["nextOccurrences"]!.AsArray(),
+            span => Assert.Equal(
+                weekly["id"]!.GetValue<string>(),
+                span!["itemId"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task NextOccurrences_DoneLate_SkipTheMissedOnes()
+    {
+        await _api.CreateItemAsync(
+            """
+            {
+              "title": "Take out the bins",
+              "due": { "date": "2026-11-10" },
+              "repeat": { "rule": "FREQ=WEEKLY;BYDAY=TU",
+                          "mode": "fixedSchedule" }
+            }
+            """);
+
+        var sync = await SyncAsync();
+
+        // Friday 13th to Monday 16th: Tuesday 17th; from Tuesday
+        // 17th on, the Tuesday after.
+        Assert.Equal(
+            [
+                "2026-11-13..2026-11-16 -> 2026-11-17",
+                "2026-11-17..2026-11-23 -> 2026-11-24",
+                "2026-11-24..2026-11-26 -> 2026-12-01",
+            ],
+            Spans(sync));
+    }
+
+    [Fact]
+    public async Task NextOccurrences_AfterCompletion_CountFromTheDayDone()
+    {
+        await _api.CreateItemAsync(
+            """
+            {
+              "title": "Clean the filter",
+              "due": { "date": "2026-11-13" },
+              "repeat": { "rule": "FREQ=DAILY;INTERVAL=10",
+                          "mode": "afterCompletion" }
+            }
+            """);
+
+        var spans = Spans(await SyncAsync());
+
+        Assert.Equal(NextWindowDays, spans.Count);
+        Assert.Equal("2026-11-13..2026-11-13 -> 2026-11-23", spans[0]);
+        Assert.Equal("2026-11-26..2026-11-26 -> 2026-12-06", spans[^1]);
+    }
+
+    [Fact]
+    public async Task NextOccurrences_SeriesThatEnds_HasNoNext()
+    {
+        await _api.CreateItemAsync(
+            """
+            {
+              "title": "Physio exercises",
+              "due": { "date": "2026-11-13" },
+              "repeat": { "rule": "FREQ=DAILY;UNTIL=20261113",
+                          "mode": "fixedSchedule" }
+            }
+            """);
+
+        var sync = await SyncAsync();
+
+        Assert.Equal(["2026-11-13..2026-11-26 -> end"], Spans(sync));
+    }
+
+    [Fact]
+    public async Task Delta_RepeatingItemCompleted_ComesWithItsNextOccurrences()
+    {
+        var weekly = await _api.CreateWeeklyAsync();
+        var id = weekly["id"]!.GetValue<string>();
+        var cursor = Cursor(await SyncAsync());
+
+        await _api.WriteAsync(
+            "POST",
+            $"/api/items/{id}/complete",
+            """{"occurrence":"2026-11-20"}""");
+        var sync = await SyncAsync(cursor);
+
+        Assert.Equal(
+            [
+                "2026-11-13..2026-11-26 -> 2026-12-04",
+            ],
+            Spans(sync));
     }
 
     [Fact]

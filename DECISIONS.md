@@ -3882,6 +3882,34 @@ stub classes instead of throwing, which the in-memory database needs
 for its unused Context. Moving reads off the main thread comes with
 the screens that edit.
 
+## 2026-12-19 Sync sends each repeating item's next dates
+
+**Context:** Step 5 of the rest of M5: completing or skipping a
+repeating item on the phone with no signal should move it on at
+once, with no recurrence engine in Kotlin (2026-12-14). Where an
+occurrence goes depends on the day it is done (late completions skip
+the missed ones; "after completion" rules count from that day), so
+one date per item is not enough.
+
+**Decision:** GET /api/sync gains `nextOccurrences`: for each
+repeating item it sends, the day its current occurrence moves to if
+completed or skipped on each of the owner's next 14 days, today
+first, as runs of days with the same answer (`from`, `through`,
+`next`; `next` null when the series ends, so completing finishes
+it). The server works it out with the same code as Complete. A
+fixed-schedule item is usually one run; an after-completion one is
+one run a day.
+
+**Alternatives considered:** A single "next if done today" date: it
+goes stale the next day while the phone is offline. A longer window:
+more to send for after-completion items. The delta only resends
+items that changed, so the windows of the rest age: the phone is to
+ask for its copy in full once a day (PR #91 does).
+
+**Consequences:** A phone that has been offline past the window, or
+holds a copy from before this change, does not know the next date:
+it hides the item until the server answers, as before.
+
 ## 2026-12-19 One change queue on the phone, shown at once
 
 **Context:** Step 5 of the rest of M5: edits made on the phone with
