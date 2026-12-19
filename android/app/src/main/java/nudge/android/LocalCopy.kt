@@ -19,6 +19,9 @@ data class LocalCopy(
     val reminderTimes: List<ReminderTime>,
     val projects: List<ProjectView>,
     val contexts: List<ContextView>,
+    /** Where each repeating item goes when completed or skipped; see
+     * [NextOccurrence]. */
+    val nextOccurrences: List<NextOccurrence> = emptyList(),
 ) {
     /**
      * This copy brought up to date with [answer]: replaced by a full
@@ -39,6 +42,8 @@ data class LocalCopy(
             items = replace(items, answer.items, itemsOut) { it.id },
             reminderTimes = reminderTimes.filter { it.itemId !in itemsOut }
                 + answer.reminderTimes,
+            nextOccurrences = nextOccurrences.filter { it.itemId !in itemsOut }
+                + answer.nextOccurrences,
             projects = replace(
                 projects,
                 answer.projects,
@@ -61,6 +66,7 @@ data class LocalCopy(
             reminderTimes = answer.reminderTimes,
             projects = answer.projects,
             contexts = answer.contexts,
+            nextOccurrences = answer.nextOccurrences,
         )
 
         private fun <T> replace(
@@ -102,6 +108,7 @@ class CopyStore(private val open: () -> NudgeDb) {
                 reminderTimes = dao.decode(TIME, ReminderTime.serializer()),
                 projects = dao.decode(PROJECT, ProjectView.serializer()),
                 contexts = dao.decode(CONTEXT, ContextView.serializer()),
+                nextOccurrences = dao.decode(NEXT, NextOccurrence.serializer()),
             )
         } catch (e: SerializationException) {
             // A copy this app cannot read is thrown away: the next
@@ -116,7 +123,8 @@ class CopyStore(private val open: () -> NudgeDb) {
         val rows = rows(ITEM, copy.items, ItemView.serializer()) +
             rows(TIME, copy.reminderTimes, ReminderTime.serializer()) +
             rows(PROJECT, copy.projects, ProjectView.serializer()) +
-            rows(CONTEXT, copy.contexts, ContextView.serializer())
+            rows(CONTEXT, copy.contexts, ContextView.serializer()) +
+            rows(NEXT, copy.nextOccurrences, NextOccurrence.serializer())
         db.copy().replace(
             SyncStateRow(
                 cursor = copy.cursor,
@@ -147,5 +155,6 @@ class CopyStore(private val open: () -> NudgeDb) {
         const val TIME = "time"
         const val PROJECT = "project"
         const val CONTEXT = "context"
+        const val NEXT = "next"
     }
 }

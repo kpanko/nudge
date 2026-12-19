@@ -50,18 +50,42 @@ A reminder's notification has three buttons (DECISIONS.md,
   items only, `POST /api/items/{id}/skip`), tomorrow, a week later,
   next Monday, or a date picked on the calendar
   (`PUT /api/items/{id}/due`, at the item's due time). Either way the
-  repeat rule is kept. The change waits in the database and is
-  sent with an idempotency key, like a Complete, as soon as there is
-  a network; the item's alarms stay off until the sync brings its new
-  times, so with no signal the lists keep the old date until then.
+  repeat rule is kept.
+
+## Changes made on the phone
+
+Tapping an item in Today, Inbox, Next or Missed opens the same
+sheet as a reminder's Reschedule, with Complete at the top. Every
+change made on the phone, from a notification or from the lists,
+goes into one queue in the database (`pending_changes`), in the
+order made (DECISIONS.md, 2026-12-19 "One change queue on the
+phone, shown at once"):
+
+- The lists and the alarms show it at once, signal or not. A
+  completed item that does not repeat goes; a repeating one moves to
+  the next date the server sent for that day in `nextOccurrences`
+  (see the server's DECISIONS.md entry of 2026-12-19); a new due
+  date replaces the old, and reminders relative to the due date
+  follow it. When the phone does not know where a repeating item
+  goes (offline for more than two weeks), it hides the item until
+  the server answers.
+- It is sent with an idempotency key as soon as there is a network,
+  oldest first; one the server refuses for good is dropped.
+- A sent change stays in the queue, still shown, until a sync that
+  started after it is saved, so the item never flicks back to how it
+  was. Showing it again on a copy that already has it changes
+  nothing: completing and skipping name their occurrence.
+- Once a day the sync asks for everything rather than what changed,
+  so every repeating item's next dates are fresh.
 
 ## The phone's database
 
 Everything the app keeps, apart from its settings, is in one Room
 database, `nudge.db` (DECISIONS.md, 2026-12-15 "The phone keeps its
 data in Room"): the synced copy, the alarms it set (firings), and the
-completions, reschedules and delivery log entries waiting for the
-server. Rows the app only loads and saves whole (an item, a firing)
+changes and delivery log entries waiting for the server. Version 2
+moved the completions and reschedules of version 1 into the one
+change queue. Rows the app only loads and saves whole (an item, a firing)
 keep their JSON in one column; the queues have a column per field.
 Each version's schema is kept in `app/schemas/`, so a later version
 can add a migration checked against it.

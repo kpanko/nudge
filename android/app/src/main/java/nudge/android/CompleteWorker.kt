@@ -9,13 +9,18 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 /**
- * Sends the completions, then the reschedules, made on the phone,
- * oldest first, as soon as there is a network, then syncs. One that
- * fails for now waits for the next try; one the server refuses for good is dropped, and the
- * sync then shows what the server has.
+ * Sends the changes made on the phone, in the order made, as soon as
+ * there is a network, then syncs. One that fails for now waits for
+ * the next try, with those after it; one the server refuses for good
+ * is dropped, and the sync then shows what the server has. One the
+ * server takes stays in the queue, marked sent, until the sync after
+ * it is saved (see [Syncer]), so the copy never shows the item as it
+ * was in between.
  */
 class CompleteWorker(
     context: Context,
@@ -28,38 +33,61 @@ class CompleteWorker(
         }
 
         // One reading of server and token for both, so a server
-        // changed meanwhile never gets another server's completions.
+        // changed meanwhile never gets another server's changes.
         val signIn = Syncer.signIn(applicationContext)
-        val queue = Alarms.completes(applicationContext, signIn.serverUrl)
+        val queue = Alarms.changes(applicationContext, signIn.serverUrl)
         val client = NudgeClient(signIn.serverUrl, signIn.token)
-        for (pending in queue.load()) {
+        // The server places a completion or skip by its day, in the
+        // owner's zone; the copy keeps the zone.
+        val zone = runCatching { Syncer.store(applicationContext).load()?.timeZone }
+            .getOrNull()
+            ?.let { zoneOf(it) }
+            ?: ZoneId.systemDefault()
+        for (pending in queue.load().filter { !it.sent }) {
             try {
-                client.complete(pending)
-                Alarms.sent(queue, pending.key)
-            } catch (e: SyncFailure) {
-                settings.lastError = "Completion not sent yet: ${e.message}"
-                return Result.retry()
-            }
-        }
+                val outcome = send(client, pending)
+                if (outcome == CompleteOutcome.Done) {
+                    // Read as the answer comes, so a send just after
+                    // midnight keeps the day the server took it.
+                    queue.markSent(pending.key, LocalDate.now(zone))
+                    continue
+                }
 
-        val reschedules = Alarms.reschedules(applicationContext, signIn.serverUrl)
-        for (pending in reschedules.load()) {
-            try {
-                val outcome = client.reschedule(pending)
-                reschedules.remove(pending.key)
-                // Refused for good (e.g. no later occurrence): the
-                // reminder shows in Missed rather than vanishing.
-                if (outcome == CompleteOutcome.Refused) {
+                queue.remove(listOf(pending.key))
+                // A move refused for good (e.g. no later occurrence):
+                // the reminder shows in Missed rather than vanishing.
+                if (pending.kind != ChangeRow.COMPLETE) {
                     Alarms.rescheduleRefused(applicationContext, pending.itemId)
                 }
             } catch (e: SyncFailure) {
-                settings.lastError = "Reschedule not sent yet: ${e.message}"
+                settings.lastError = "Change not sent yet: ${e.message}"
                 return Result.retry()
             }
         }
 
-        Syncer.run(applicationContext)
-        return Result.success()
+        return if (Syncer.run(applicationContext)) Result.success() else Result.retry()
+    }
+
+    private suspend fun send(
+        client: NudgeClient,
+        pending: PendingChange,
+    ): CompleteOutcome = when (pending.kind) {
+        ChangeRow.COMPLETE -> client.complete(
+            PendingComplete(pending.itemId, pending.occurrence, pending.key),
+        )
+
+        ChangeRow.SKIP -> client.reschedule(
+            PendingReschedule(pending.itemId, skip = pending.occurrence, key = pending.key),
+        )
+
+        else -> client.reschedule(
+            PendingReschedule(
+                pending.itemId,
+                date = pending.date,
+                time = pending.time,
+                key = pending.key,
+            ),
+        )
     }
 
     companion object {

@@ -1,5 +1,6 @@
 package nudge.android
 
+import java.time.LocalDate
 import java.util.UUID
 import kotlinx.serialization.Serializable
 
@@ -20,9 +21,9 @@ data class PendingComplete(
 )
 
 /**
- * The completions waiting to be sent, in the database. A queue is for
- * one [server]: it adds for that server and reads only its entries,
- * and keeps those of any other server untouched.
+ * The completions waiting to be sent, in the change queue. A queue is
+ * for one [server]: it adds for that server and reads only its
+ * entries, and keeps those of any other server untouched.
  */
 class CompleteQueue(
     private val open: () -> NudgeDb,
@@ -35,26 +36,79 @@ class CompleteQueue(
     // be opened fails as a failed read or write does.
     private val db: NudgeDb get() = open()
 
-    /** This server's completions, oldest first. */
+    /** This server's completions, oldest first, sent ones too. */
     fun load(): List<PendingComplete> = io {
-        db.queues().completes(server).map {
-            PendingComplete(it.itemId, it.occurrence, it.key, it.server)
-        }
+        db.queues().changes(server)
+            .filter { it.kind == ChangeRow.COMPLETE }
+            .map { PendingComplete(it.itemId, it.occurrence, it.key, it.server) }
     }
 
     /** Adds [complete] unless one for its item is waiting. */
     fun add(complete: PendingComplete) = io {
         db.queues().addComplete(
-            CompleteRow(
+            ChangeRow(
                 key = complete.key,
-                itemId = complete.itemId,
-                occurrence = complete.occurrence,
                 server = server,
+                itemId = complete.itemId,
+                kind = ChangeRow.COMPLETE,
+                occurrence = complete.occurrence,
             ),
         )
     }
 
-    fun remove(key: String) = io { db.queues().removeComplete(key) }
+    fun remove(key: String) = io { db.queues().removeChange(key) }
 
     fun itemIds(): Set<String> = load().map { it.itemId }.toSet()
+}
+
+/** One change waiting in the queue, of any kind; see [ChangeRow]. */
+data class PendingChange(
+    val kind: String,
+    val itemId: String,
+    val occurrence: String? = null,
+    val date: String? = null,
+    val time: String? = null,
+    val key: String = UUID.randomUUID().toString(),
+    val sent: Boolean = false,
+)
+
+/**
+ * Every change made on the phone for one [server], in the order made:
+ * what the worker sends, and what the copy shows on top of the
+ * server's answer until a sync brings the server's own.
+ */
+class ChangeQueue(
+    private val open: () -> NudgeDb,
+    private val server: String,
+) {
+    /** On [db], already open. */
+    constructor(db: NudgeDb, server: String) : this({ db }, server)
+
+    private val db: NudgeDb get() = open()
+
+    fun load(): List<PendingChange> = io {
+        db.queues().changes(server).map {
+            PendingChange(
+                kind = it.kind,
+                itemId = it.itemId,
+                occurrence = it.occurrence,
+                date = it.date,
+                time = it.time,
+                key = it.key,
+                sent = it.sent,
+            )
+        }
+    }
+
+    /** The server took it, on [day] in the owner's zone: kept, and
+     * still shown, until the next sync has the server's answer. */
+    fun markSent(key: String, day: LocalDate) = io {
+        db.queues().markSent(key, day.toString())
+    }
+
+    /** Takes these off, once a sync after they were sent is saved. */
+    fun remove(keys: Collection<String>) = io {
+        // Under SQLite's oldest limit on bound values.
+        keys.toList().chunked(500).forEach { db.queues().removeChanges(it) }
+    }
 }

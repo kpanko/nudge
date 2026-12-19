@@ -1,0 +1,219 @@
+package nudge.android
+
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
+
+/** The copy as the phone shows it, and what it could not place. */
+data class Overlaid(
+    val copy: LocalCopy,
+    /** Items a change took out of the copy because the phone cannot
+     * tell where they went: done for good, or a repeating item whose
+     * next date it does not know. They come back, or not, with the
+     * server's answer. */
+    val hidden: Set<String>,
+)
+
+/**
+ * The changes made on the phone, shown on top of the server's copy
+ * at once, before the server has them. Each one is worked out as the
+ * server would, as far as the copy allows: completing an item that
+ * does not repeat takes it out; completing or skipping a repeating
+ * one moves it to the next date the server sent for that day
+ * ([NextOccurrence]); a new due date replaces the old. Relative
+ * reminders follow the due date. Every change is safe to show again
+ * on a copy that already has it: each one on a repeating item names
+ * the occurrence it was for, and a copy that has moved past it is
+ * left alone. A completion or skip the server took is placed by the
+ * day it was sent, as the server placed it; one not sent yet by
+ * [today].
+ */
+object Overlay {
+    fun apply(
+        copy: LocalCopy,
+        changes: List<PendingChange>,
+        today: LocalDate,
+    ): Overlaid {
+        var shown = copy
+        val hidden = mutableSetOf<String>()
+        for ((index, change) in changes.withIndex()) {
+            val item = shown.items.find { it.id == change.itemId } ?: continue
+            shown = when (change.kind) {
+                ChangeRow.COMPLETE -> complete(shown, item, change, today, hidden)
+                ChangeRow.SKIP -> skip(shown, item, change, today, hidden)
+                ChangeRow.DUE -> due(shown, item, change, changes.drop(index + 1))
+
+                else -> shown
+            }
+        }
+
+        return Overlaid(shown, hidden)
+    }
+
+    /** A new due date, unless the copy has moved past the
+     * occurrence it was for. One made before the change named its
+     * occurrence (taken in from an older version) is known to be
+     * past when a completion or skip after it names an occurrence
+     * the copy has left. */
+    private fun due(
+        copy: LocalCopy,
+        item: ItemView,
+        change: PendingChange,
+        after: List<PendingChange>,
+    ): LocalCopy {
+        val date = change.date ?: return copy
+        val repeat = item.repeat
+        val passed = repeat != null && if (change.occurrence != null) {
+            change.occurrence != repeat.occurrence
+        } else {
+            after.any {
+                it.itemId == item.id
+                    && (it.kind == ChangeRow.COMPLETE || it.kind == ChangeRow.SKIP)
+                    && it.occurrence != null
+                    && it.occurrence != repeat.occurrence
+            }
+        }
+        if (passed) {
+            return copy
+        }
+
+        return replace(copy, item.copy(due = DueView(date, change.time)))
+    }
+
+    /** The day that places a completion or skip: the day it was
+     * sent, once sent, or else [today]. */
+    private fun dayOf(change: PendingChange, today: LocalDate): LocalDate =
+        change.date?.takeIf { change.sent }
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: today
+
+    private fun complete(
+        copy: LocalCopy,
+        item: ItemView,
+        change: PendingChange,
+        today: LocalDate,
+        hidden: MutableSet<String>,
+    ): LocalCopy {
+        val repeat = item.repeat
+            ?: return without(copy, item.id, hidden)
+        if (change.occurrence != null && change.occurrence != repeat.occurrence) {
+            return copy
+        }
+
+        val next = nextOf(copy, item.id, dayOf(change, today))
+            ?: return without(copy, item.id, hidden)
+        val day = next.next ?: return without(copy, item.id, hidden)
+        return replace(copy, advance(item, day), dropNext = true)
+    }
+
+    private fun skip(
+        copy: LocalCopy,
+        item: ItemView,
+        change: PendingChange,
+        today: LocalDate,
+        hidden: MutableSet<String>,
+    ): LocalCopy {
+        val repeat = item.repeat ?: return copy
+        if (change.occurrence != null && change.occurrence != repeat.occurrence) {
+            return copy
+        }
+
+        val next = nextOf(copy, item.id, dayOf(change, today))
+            ?: return without(copy, item.id, hidden)
+        // No later occurrence: the server refuses the skip.
+        val day = next.next ?: return copy
+        return replace(copy, advance(item, day), dropNext = true)
+    }
+
+    /** The run of days holding [today] for the item, if sent. */
+    private fun nextOf(
+        copy: LocalCopy,
+        itemId: String,
+        today: LocalDate,
+    ): NextOccurrence? = copy.nextOccurrences.find {
+        it.itemId == itemId
+            && runCatching {
+                !today.isBefore(LocalDate.parse(it.from))
+                    && !today.isAfter(LocalDate.parse(it.through))
+            }.getOrDefault(false)
+    }
+
+    /** The item moved on to [next], as the server's Complete does:
+     * due date and occurrence both, keeping the time of day; a defer
+     * date on or before the occurrence keeps its distance from it,
+     * one after it is dropped. */
+    fun advance(item: ItemView, next: String): ItemView {
+        val repeat = item.repeat ?: return item
+        val occurrence = LocalDate.parse(repeat.occurrence)
+        val nextDay = LocalDate.parse(next)
+        val defer = item.deferUntil?.let { LocalDate.parse(it) }
+            ?.takeIf { !it.isAfter(occurrence) }
+            ?.let { nextDay.plusDays(ChronoUnit.DAYS.between(occurrence, it)) }
+        return item.copy(
+            due = DueView(next, item.due?.time),
+            repeat = repeat.copy(occurrence = next),
+            deferUntil = defer?.toString(),
+        )
+    }
+
+    private fun without(
+        copy: LocalCopy,
+        itemId: String,
+        hidden: MutableSet<String>,
+    ): LocalCopy {
+        hidden += itemId
+        return copy.copy(
+            items = copy.items.filter { it.id != itemId },
+            reminderTimes = copy.reminderTimes.filter { it.itemId != itemId },
+            nextOccurrences = copy.nextOccurrences.filter { it.itemId != itemId },
+        )
+    }
+
+    /** [item] in place of its old self, with its reminder times
+     * worked out again. Its next dates are for the occurrence it had,
+     * so after a move on they are dropped. */
+    private fun replace(
+        copy: LocalCopy,
+        item: ItemView,
+        dropNext: Boolean = false,
+    ): LocalCopy {
+        val zone = zoneOf(copy.timeZone)
+        return copy.copy(
+            items = copy.items.map { if (it.id == item.id) item else it },
+            reminderTimes = copy.reminderTimes.filter { it.itemId != item.id }
+                + reminderTimes(item, zone),
+            nextOccurrences = if (dropNext) {
+                copy.nextOccurrences.filter { it.itemId != item.id }
+            } else {
+                copy.nextOccurrences
+            },
+        )
+    }
+
+    /**
+     * When each reminder of [item] fires, as the server works it
+     * out: a fixed instant as it is; a relative one from the due date
+     * and time (midnight with no time) on the wall clock, then put in
+     * [zone], a time the clocks skip moving on by the gap and one
+     * they repeat taking the first.
+     */
+    fun reminderTimes(item: ItemView, zone: ZoneId): List<ReminderTime> =
+        item.reminders.sortedBy { it.id }.mapNotNull { reminder ->
+            val at = reminder.at
+            val offset = reminder.offsetMinutes
+            val due = item.due
+            val fireAt = when {
+                at != null -> at
+                offset == null || due == null -> null
+                else -> {
+                    val local = LocalDate.parse(due.date)
+                        .atTime(due.time?.let { LocalTime.parse(it) } ?: LocalTime.MIDNIGHT)
+                        .plusMinutes(offset.toLong())
+                    ZonedDateTime.of(local, zone).toInstant().toString()
+                }
+            }
+            fireAt?.let { ReminderTime(item.id, reminder.id, it) }
+        }
+}

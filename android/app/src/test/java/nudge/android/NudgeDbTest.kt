@@ -121,21 +121,106 @@ class NudgeDbTest {
     }
 
     @Test
-    fun reschedules_KeepTheLatestPerItem_AndEachServerApart() {
+    fun reschedules_KeepTheLatestDatePerItem_AndEachServerApart() {
         val queue = RescheduleQueue(db, server)
         val second = RescheduleQueue(db, other)
 
         queue.add(PendingReschedule("a", date = "2026-12-21"))
-        queue.add(PendingReschedule("a", skip = "2026-12-15"))
+        queue.add(PendingReschedule("a", date = "2026-12-22"))
         queue.add(PendingReschedule("b", date = "2026-12-16", time = "07:00:00"))
         second.add(PendingReschedule("a", date = "2026-12-30"))
 
         assertEquals(setOf("a", "b"), queue.itemIds())
-        assertEquals("2026-12-15", queue.load().single { it.itemId == "a" }.skip)
+        assertEquals("2026-12-22", queue.load().single { it.itemId == "a" }.date)
         assertEquals("07:00:00", queue.load().single { it.itemId == "b" }.time)
         queue.remove(queue.load().single { it.itemId == "a" }.key)
         assertEquals(setOf("b"), queue.itemIds())
         assertEquals(setOf("a"), second.itemIds())
+    }
+
+    @Test
+    fun skips_AddUp_AndKeepTheirOrderWithOtherChanges() {
+        val changes = ChangeQueue(db, server)
+        CompleteQueue(db, server).add(PendingComplete("a", "2026-12-14"))
+        RescheduleQueue(db, server).add(PendingReschedule("b", skip = "2026-12-15"))
+        RescheduleQueue(db, server).add(PendingReschedule("b", skip = "2026-12-16"))
+        RescheduleQueue(db, server).add(PendingReschedule("a", date = "2026-12-30"))
+
+        assertEquals(
+            listOf("complete a", "skip b", "skip b", "due a"),
+            changes.load().map { "${it.kind} ${it.itemId}" },
+        )
+    }
+
+    @Test
+    fun completes_OfAnotherOccurrence_AreBothKept() {
+        val queue = CompleteQueue(db, server)
+
+        queue.add(PendingComplete("a", "2026-12-14"))
+        queue.add(PendingComplete("a", "2026-12-14"))
+        queue.add(PendingComplete("a", "2026-12-15"))
+
+        assertEquals(
+            listOf("2026-12-14", "2026-12-15"),
+            queue.load().map { it.occurrence },
+        )
+    }
+
+    @Test
+    fun sentChanges_StayUntilRemoved_AndANewDateDoesNotReplaceThem() {
+        val changes = ChangeQueue(db, server)
+        val reschedules = RescheduleQueue(db, server)
+        reschedules.add(PendingReschedule("a", date = "2026-12-21"))
+        val first = changes.load().single()
+
+        changes.markSent(first.key, java.time.LocalDate.parse("2026-12-20"))
+        reschedules.add(PendingReschedule("a", date = "2026-12-22"))
+
+        assertEquals(listOf(true, false), changes.load().map { it.sent })
+        changes.remove(listOf(first.key))
+        assertEquals(listOf("2026-12-22"), changes.load().map { it.date })
+    }
+
+    @Test
+    fun aNewDate_DoesNotReplaceOneMadeBeforeACompletion() {
+        val changes = ChangeQueue(db, server)
+        val reschedules = RescheduleQueue(db, server)
+        reschedules.add(PendingReschedule("a", date = "2026-12-20", occurrence = "2026-12-14"))
+        CompleteQueue(db, server).add(PendingComplete("a", "2026-12-14"))
+        reschedules.add(PendingReschedule("a", date = "2026-12-22", occurrence = "2026-12-21"))
+        reschedules.add(PendingReschedule("a", date = "2026-12-23", occurrence = "2026-12-21"))
+
+        assertEquals(
+            listOf("due 2026-12-20", "complete null", "due 2026-12-23"),
+            changes.load().map { "${it.kind} ${it.date}" },
+        )
+    }
+
+    @Test
+    fun aSentCompletion_KeepsTheDayItWasSent() {
+        val changes = ChangeQueue(db, server)
+        CompleteQueue(db, server).add(PendingComplete("a", "2026-12-14"))
+        RescheduleQueue(db, server).add(PendingReschedule("a", date = "2026-12-30"))
+        val (complete, due) = changes.load()
+
+        changes.markSent(complete.key, java.time.LocalDate.parse("2026-12-15"))
+        changes.markSent(due.key, java.time.LocalDate.parse("2026-12-15"))
+
+        assertEquals(
+            listOf("2026-12-15", "2026-12-30"),
+            changes.load().map { it.date },
+        )
+    }
+
+    @Test
+    fun manySentChanges_AreRemovedTogether() {
+        val changes = ChangeQueue(db, server)
+        val queue = CompleteQueue(db, server)
+        (1..1200).forEach { queue.add(PendingComplete("i$it", null)) }
+
+        changes.remove(changes.load().map { it.key })
+
+        assertTrue(changes.load().isEmpty())
     }
 
     @Test

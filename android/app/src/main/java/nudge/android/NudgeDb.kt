@@ -13,6 +13,10 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.execSQL
 import java.io.IOException
 
 /*
@@ -52,31 +56,38 @@ data class FiringStateRow(
     val nextCode: Int,
 )
 
+/**
+ * One change made on the phone, waiting for the server: all kinds
+ * in one table, so they go in the order they were made. [kind] is
+ * [ChangeRow.COMPLETE] (with the [occurrence] completed), [ChangeRow.DUE]
+ * (a new [date] and [time], for the [occurrence] shown when made, if
+ * it repeats) or [ChangeRow.SKIP] (on from [occurrence]). Once a
+ * completion or skip is sent, [date] is the day it was sent, which
+ * chose where the server moved the item.
+ */
 @Entity(
-    tableName = "pending_completes",
+    tableName = "pending_changes",
     indices = [Index(value = ["key"], unique = true)],
 )
-data class CompleteRow(
+data class ChangeRow(
     @PrimaryKey(autoGenerate = true) val seq: Long = 0,
     val key: String,
-    val itemId: String,
-    val occurrence: String?,
     val server: String,
-)
-
-@Entity(
-    tableName = "pending_reschedules",
-    indices = [Index(value = ["key"], unique = true)],
-)
-data class RescheduleRow(
-    @PrimaryKey(autoGenerate = true) val seq: Long = 0,
-    val key: String,
     val itemId: String,
-    val date: String?,
-    val time: String?,
-    val skip: String?,
-    val server: String,
-)
+    val kind: String,
+    val occurrence: String? = null,
+    val date: String? = null,
+    val time: String? = null,
+    /** The server took it; it stays, still shown on the copy, until
+     * a sync that started after brings the server's own answer. */
+    val sent: Boolean = false,
+) {
+    companion object {
+        const val COMPLETE = "complete"
+        const val DUE = "due"
+        const val SKIP = "skip"
+    }
+}
 
 @Entity(
     tableName = "pending_deliveries",
@@ -155,43 +166,63 @@ abstract class FiringDao {
 
 @Dao
 abstract class QueueDao {
-    @Query("SELECT * FROM pending_completes WHERE server = :server ORDER BY seq")
-    abstract fun completes(server: String): List<CompleteRow>
+    @Query("SELECT * FROM pending_changes WHERE server = :server ORDER BY seq")
+    abstract fun changes(server: String): List<ChangeRow>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    abstract fun putComplete(row: CompleteRow)
+    abstract fun putChange(row: ChangeRow)
 
-    @Query("DELETE FROM pending_completes WHERE key = :key")
-    abstract fun removeComplete(key: String)
+    @Query("DELETE FROM pending_changes WHERE key = :key")
+    abstract fun removeChange(key: String)
 
-    /** Adds [row] unless its server already has one for the item. */
+    @Query("DELETE FROM pending_changes WHERE key IN (:keys)")
+    abstract fun removeChanges(keys: List<String>)
+
+    /** Marks it sent; a completion or skip keeps [day], the day it
+     * was sent, as its date. */
+    @Query(
+        "UPDATE pending_changes SET sent = 1, date = CASE " +
+            "WHEN kind IN ('complete', 'skip') THEN :day ELSE date END " +
+            "WHERE key = :key",
+    )
+    abstract fun markSent(key: String, day: String)
+
+    /** The item's new due dates not sent yet, made since its last
+     * completion or skip: one made before is for an earlier
+     * occurrence, and the server must have it first. */
+    @Query(
+        "DELETE FROM pending_changes WHERE server = :server " +
+            "AND itemId = :itemId AND kind = 'due' AND sent = 0 " +
+            "AND seq > (SELECT COALESCE(MAX(seq), 0) FROM pending_changes " +
+            "WHERE server = :server AND itemId = :itemId " +
+            "AND kind IN ('complete', 'skip'))",
+    )
+    abstract fun removeUnsentDueOf(server: String, itemId: String)
+
+    /** Adds [row], a completion, unless its server already has one
+     * for the same occurrence of the item. */
     @Transaction
-    open fun addComplete(row: CompleteRow) {
-        if (completes(row.server).none { it.itemId == row.itemId }) {
-            putComplete(row)
+    open fun addComplete(row: ChangeRow) {
+        val waiting = changes(row.server).any {
+            it.kind == ChangeRow.COMPLETE
+                && it.itemId == row.itemId
+                && it.occurrence == row.occurrence
+        }
+        if (!waiting) {
+            putChange(row)
         }
     }
 
-    @Query("SELECT * FROM pending_reschedules WHERE server = :server ORDER BY seq")
-    abstract fun reschedules(server: String): List<RescheduleRow>
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    abstract fun putReschedule(row: RescheduleRow)
-
-    @Query(
-        "DELETE FROM pending_reschedules " +
-            "WHERE server = :server AND itemId = :itemId",
-    )
-    abstract fun removeReschedulesOf(server: String, itemId: String)
-
-    @Query("DELETE FROM pending_reschedules WHERE key = :key")
-    abstract fun removeReschedule(key: String)
-
-    /** Puts [row] in place of any its server has for the item. */
+    /** Adds [row], a move. A new due date takes the place of one
+     * for the item not sent yet, unless a completion or skip came
+     * between; a skip adds to them, as each skip moves on one more
+     * occurrence. */
     @Transaction
-    open fun addReschedule(row: RescheduleRow) {
-        removeReschedulesOf(row.server, row.itemId)
-        putReschedule(row)
+    open fun addMove(row: ChangeRow) {
+        if (row.kind == ChangeRow.DUE) {
+            removeUnsentDueOf(row.server, row.itemId)
+        }
+        putChange(row)
     }
 
     @Query("SELECT * FROM pending_deliveries WHERE server = :server ORDER BY seq")
@@ -224,11 +255,10 @@ abstract class QueueDao {
         CopyRow::class,
         FiringRow::class,
         FiringStateRow::class,
-        CompleteRow::class,
-        RescheduleRow::class,
+        ChangeRow::class,
         DeliveryRow::class,
     ],
-    version = 1,
+    version = 2,
 )
 abstract class NudgeDb : RoomDatabase() {
     abstract fun copy(): CopyDao
@@ -264,8 +294,41 @@ abstract class NudgeDb : RoomDatabase() {
 
         private fun open(context: Context): NudgeDb =
             Room.databaseBuilder(context, NudgeDb::class.java, "nudge.db")
+                .addMigrations(ONE_CHANGE_QUEUE)
                 .allowMainThreadQueries()
                 .build()
+
+        /**
+         * Version 2 puts the completions and the reschedules in one
+         * queue, pending_changes, completions first (the order they
+         * were sent in before), each table oldest first.
+         */
+        val ONE_CHANGE_QUEUE: Migration = SqlMigration(
+            1,
+            2,
+            listOf(
+                "CREATE TABLE IF NOT EXISTS `pending_changes` (" +
+                    "`seq` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`key` TEXT NOT NULL, `server` TEXT NOT NULL, " +
+                    "`itemId` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+                    "`occurrence` TEXT, `date` TEXT, `time` TEXT, " +
+                    "`sent` INTEGER NOT NULL)",
+                "CREATE UNIQUE INDEX IF NOT EXISTS " +
+                    "`index_pending_changes_key` ON `pending_changes` (`key`)",
+                "INSERT OR IGNORE INTO pending_changes " +
+                    "(key, server, itemId, kind, occurrence, sent) " +
+                    "SELECT key, server, itemId, 'complete', occurrence, 0 " +
+                    "FROM pending_completes ORDER BY seq",
+                "INSERT OR IGNORE INTO pending_changes " +
+                    "(key, server, itemId, kind, occurrence, date, time, sent) " +
+                    "SELECT key, server, itemId, " +
+                    "CASE WHEN skip IS NULL THEN 'due' ELSE 'skip' END, " +
+                    "skip, date, time, 0 " +
+                    "FROM pending_reschedules ORDER BY seq",
+                "DROP TABLE pending_completes",
+                "DROP TABLE pending_reschedules",
+            ),
+        )
     }
 }
 
@@ -278,4 +341,20 @@ internal inline fun <T> io(block: () -> T): T = try {
     block()
 } catch (e: SQLiteException) {
     throw IOException(e.message, e)
+}
+
+/** A migration that runs [statements] in order, on Android's SQLite
+ * or on a driver's (the tests'). */
+class SqlMigration(
+    from: Int,
+    to: Int,
+    private val statements: List<String>,
+) : Migration(from, to) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        statements.forEach { db.execSQL(it) }
+    }
+
+    override fun migrate(connection: SQLiteConnection) {
+        statements.forEach { connection.execSQL(it) }
+    }
 }
