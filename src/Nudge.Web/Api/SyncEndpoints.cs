@@ -14,6 +14,10 @@ namespace Nudge.Web.Api;
 /// </summary>
 internal static class SyncEndpoints
 {
+    /// <summary>How many days, today first, nextOccurrences
+    /// covers.</summary>
+    public const int NextWindowDays = 14;
+
     public static void Map(IEndpointRouteBuilder api)
     {
         api.MapGet("/sync", SyncAsync)
@@ -31,7 +35,12 @@ internal static class SyncEndpoints
                 + " a context id on an item that the copy does not"
                 + " hold. reminderTimes gives, for the items sent, when"
                 + " each reminder fires, worked out in the owner's time"
-                + " zone (timeZone) as the server does. A cursor ahead of the server's (the database"
+                + " zone (timeZone) as the server does. nextOccurrences"
+                + " gives, for each repeating item sent, the day its"
+                + " current occurrence moves to when it is completed or"
+                + " skipped, by the day that is done, for the"
+                + " owner's next 14 days, so a copy can move it on"
+                + " with no network. A cursor ahead of the server's (the database"
                 + " was restored) gives a full answer. Something may"
                 + " be sent twice, never missed. Send cursorCheck"
                 + " back as check: if the change the cursor names is"
@@ -51,7 +60,8 @@ internal static class SyncEndpoints
     private static async Task<IResult> SyncAsync(
         HttpContext http,
         NudgeDbContext db,
-        OwnerTimeZone zone)
+        OwnerTimeZone zone,
+        TimeProvider clock)
     {
         try
         {
@@ -59,6 +69,9 @@ internal static class SyncEndpoints
             var after = query.Long("after");
             var check = query.Long("check");
             var aborted = http.RequestAborted;
+            var today = DateOnly.FromDateTime(
+                TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone.Zone)
+                    .DateTime);
 
             // The cursor is read before the rows, so a change saved
             // in between is sent now and again next time rather than
@@ -74,7 +87,7 @@ internal static class SyncEndpoints
                 || !await SameChangeAsync(db, since, check, aborted))
             {
                 return TypedResults.Ok(
-                    await FullAsync(db, zone, cursor, aborted));
+                    await FullAsync(db, zone, today, cursor, aborted));
             }
 
             var changes = await db.Changes
@@ -83,7 +96,7 @@ internal static class SyncEndpoints
                 .ToListAsync(aborted);
             var touched = await TouchedAsync(db, changes, aborted);
             return TypedResults.Ok(
-                await DeltaAsync(db, zone, cursor, touched, aborted));
+                await DeltaAsync(db, zone, today, cursor, touched, aborted));
         }
         catch (ApiProblem problem)
         {
@@ -130,6 +143,7 @@ internal static class SyncEndpoints
     private static async Task<SyncView> FullAsync(
         NudgeDbContext db,
         OwnerTimeZone zone,
+        DateOnly today,
         long cursor,
         CancellationToken aborted)
     {
@@ -147,6 +161,7 @@ internal static class SyncEndpoints
             zone.Zone.Id,
             items.Select(ItemView.Of).ToList(),
             ReminderTimes(items, zone),
+            NextOccurrences(items, today),
             Sorted(projects, p => p.Id).Select(ProjectView.Of).ToList(),
             Sorted(contexts, c => c.Id).Select(ContextView.Of).ToList(),
             [],
@@ -157,6 +172,7 @@ internal static class SyncEndpoints
     private static async Task<SyncView> DeltaAsync(
         NudgeDbContext db,
         OwnerTimeZone zone,
+        DateOnly today,
         long cursor,
         Touched touched,
         CancellationToken aborted)
@@ -183,6 +199,7 @@ internal static class SyncEndpoints
             zone.Zone.Id,
             items.Select(ItemView.Of).ToList(),
             ReminderTimes(items, zone),
+            NextOccurrences(items, today),
             Sorted(projects, p => p.Id).Select(ProjectView.Of).ToList(),
             Sorted(contexts, c => c.Id).Select(ContextView.Of).ToList(),
             Gone(touched.Items, items.Select(i => i.Id)),
@@ -282,6 +299,53 @@ internal static class SyncEndpoints
         return times;
     }
 
+    /// <summary>For each repeating item, the day its current
+    /// occurrence moves to when it is completed (or skipped) on each
+    /// of the <see cref="NextWindowDays"/> days from
+    /// <paramref name="today"/>, as <see cref="Item.Complete"/> works
+    /// it out, with the days that give the same answer run
+    /// together.</summary>
+    private static List<NextOccurrence> NextOccurrences(
+        IEnumerable<Item> items,
+        DateOnly today)
+    {
+        var spans = new List<NextOccurrence>();
+        foreach (var item in items)
+        {
+            if (item.Recurrence is not { } recurrence
+                || item.OccurrenceDate is not { } occurrence)
+            {
+                continue;
+            }
+
+            NextOccurrence? open = null;
+            for (var offset = 0; offset < NextWindowDays; offset++)
+            {
+                var day = today.AddDays(offset);
+                var next = recurrence.NextAfterCompletion(occurrence, day);
+                if (open is not null && open.Next == next)
+                {
+                    open = open with { Through = day };
+                    continue;
+                }
+
+                if (open is not null)
+                {
+                    spans.Add(open);
+                }
+
+                open = new NextOccurrence(item.Id, day, day, next);
+            }
+
+            if (open is not null)
+            {
+                spans.Add(open);
+            }
+        }
+
+        return spans;
+    }
+
     private static JsonObject? Parse(string? json)
     {
         return json is null ? null : JsonNode.Parse(json) as JsonObject;
@@ -347,6 +411,10 @@ internal static class SyncEndpoints
 /// <param name="ReminderTimes">When each reminder of the items sent
 /// fires; a relative reminder of an item with no due date has none.
 /// </param>
+/// <param name="NextOccurrences">For each repeating item sent,
+/// where completing or skipping its current occurrence moves it, by
+/// the day that is done on: today and the 13 days after, in the
+/// owner's zone.</param>
 /// <param name="ItemsGone">Items that changed and are no longer
 /// open; always empty on a full answer.</param>
 public sealed record SyncView(
@@ -356,6 +424,7 @@ public sealed record SyncView(
     string TimeZone,
     IReadOnlyList<ItemView> Items,
     IReadOnlyList<ReminderTime> ReminderTimes,
+    IReadOnlyList<NextOccurrence> NextOccurrences,
     IReadOnlyList<ProjectView> Projects,
     IReadOnlyList<ContextView> Contexts,
     IReadOnlyList<Guid> ItemsGone,
@@ -367,3 +436,17 @@ public sealed record ReminderTime(
     Guid ItemId,
     Guid ReminderId,
     DateTimeOffset FireAt);
+
+/// <summary>Where a repeating item goes when its current occurrence
+/// is completed or skipped on a day from <paramref name="From"/>
+/// through <paramref name="Through"/>, in the owner's zone. The due
+/// date and the occurrence both become <paramref name="Next"/>; a
+/// defer date moves with them, as many days before it as it was
+/// before the occurrence. Null: the series has no later occurrence,
+/// so completing finishes the item and skipping is refused.
+/// </summary>
+public sealed record NextOccurrence(
+    Guid ItemId,
+    DateOnly From,
+    DateOnly Through,
+    DateOnly? Next);
