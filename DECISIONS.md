@@ -3902,9 +3902,9 @@ one run a day.
 
 **Alternatives considered:** A single "next if done today" date: it
 goes stale the next day while the phone is offline. A longer window:
-more to send for after-completion items, and the phone refreshes its
-copy in full once a day anyway (the delta only resends items that
-changed, so the windows of the rest age).
+more to send for after-completion items. The delta only resends
+items that changed, so the windows of the rest age: the phone is to
+ask for its copy in full once a day (PR #91 does).
 
 **Consequences:** A phone that has been offline past the window, or
 holds a copy from before this change, does not know the next date:

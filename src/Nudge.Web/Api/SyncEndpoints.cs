@@ -161,7 +161,7 @@ internal static class SyncEndpoints
             zone.Zone.Id,
             items.Select(ItemView.Of).ToList(),
             ReminderTimes(items, zone),
-            NextOccurrences(items, today),
+            NextOccurrences(items, today, aborted),
             Sorted(projects, p => p.Id).Select(ProjectView.Of).ToList(),
             Sorted(contexts, c => c.Id).Select(ContextView.Of).ToList(),
             [],
@@ -199,7 +199,7 @@ internal static class SyncEndpoints
             zone.Zone.Id,
             items.Select(ItemView.Of).ToList(),
             ReminderTimes(items, zone),
-            NextOccurrences(items, today),
+            NextOccurrences(items, today, aborted),
             Sorted(projects, p => p.Id).Select(ProjectView.Of).ToList(),
             Sorted(contexts, c => c.Id).Select(ContextView.Of).ToList(),
             Gone(touched.Items, items.Select(i => i.Id)),
@@ -307,11 +307,13 @@ internal static class SyncEndpoints
     /// together.</summary>
     private static List<NextOccurrence> NextOccurrences(
         IEnumerable<Item> items,
-        DateOnly today)
+        DateOnly today,
+        CancellationToken aborted)
     {
         var spans = new List<NextOccurrence>();
         foreach (var item in items)
         {
+            aborted.ThrowIfCancellationRequested();
             if (item.Recurrence is not { } recurrence
                 || item.OccurrenceDate is not { } occurrence)
             {
@@ -322,7 +324,7 @@ internal static class SyncEndpoints
             for (var offset = 0; offset < NextWindowDays; offset++)
             {
                 var day = today.AddDays(offset);
-                var next = recurrence.NextAfterCompletion(occurrence, day);
+                var next = NextFor(recurrence, occurrence, day, open);
                 if (open is not null && open.Next == next)
                 {
                     open = open with { Through = day };
@@ -344,6 +346,35 @@ internal static class SyncEndpoints
         }
 
         return spans;
+    }
+
+    /// <summary>Where completing on <paramref name="day"/> moves the
+    /// occurrence, reusing the answer for the day before
+    /// (<paramref name="before"/>) where it cannot differ, so that a
+    /// rule whose next date is far off is searched once, not once a
+    /// day: a series that has ended stays ended, and on a fixed
+    /// schedule the answer only changes once the day reaches it.
+    /// </summary>
+    private static DateOnly? NextFor(
+        Recurrence recurrence,
+        DateOnly occurrence,
+        DateOnly day,
+        NextOccurrence? before)
+    {
+        if (before is not null)
+        {
+            if (before.Next is not { } known)
+            {
+                return null;
+            }
+
+            if (recurrence.Mode == RecurrenceMode.FixedSchedule && day < known)
+            {
+                return known;
+            }
+        }
+
+        return recurrence.NextAfterCompletion(occurrence, day);
     }
 
     private static JsonObject? Parse(string? json)
@@ -441,8 +472,9 @@ public sealed record ReminderTime(
 /// is completed or skipped on a day from <paramref name="From"/>
 /// through <paramref name="Through"/>, in the owner's zone. The due
 /// date and the occurrence both become <paramref name="Next"/>; a
-/// defer date moves with them, as many days before it as it was
-/// before the occurrence. Null: the series has no later occurrence,
+/// defer date on or before the occurrence moves with them, as many
+/// days before it as it was before the occurrence, and one after the
+/// occurrence is dropped. Null: the series has no later occurrence,
 /// so completing finishes the item and skipping is refused.
 /// </summary>
 public sealed record NextOccurrence(
