@@ -39,17 +39,17 @@ class CompleteWorker(
         val client = NudgeClient(signIn.serverUrl, signIn.token)
         // The server places a completion or skip by its day, in the
         // owner's zone; the copy keeps the zone.
-        val today = LocalDate.now(
-            runCatching { Syncer.store(applicationContext).load()?.timeZone }
-                .getOrNull()
-                ?.let { zoneOf(it) }
-                ?: ZoneId.systemDefault(),
-        )
+        val zone = runCatching { Syncer.store(applicationContext).load()?.timeZone }
+            .getOrNull()
+            ?.let { zoneOf(it) }
+            ?: ZoneId.systemDefault()
         for (pending in queue.load().filter { !it.sent }) {
             try {
                 val outcome = send(client, pending)
                 if (outcome == CompleteOutcome.Done) {
-                    queue.markSent(pending.key, today)
+                    // Read as the answer comes, so a send just after
+                    // midnight keeps the day the server took it.
+                    queue.markSent(pending.key, LocalDate.now(zone))
                     continue
                 }
 
