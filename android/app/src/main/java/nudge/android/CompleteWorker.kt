@@ -83,9 +83,31 @@ class CompleteWorker(
             ),
         )
 
+        ChangeRow.EDIT -> pending.json
+            ?.let { client.write("PATCH", item(pending), it, pending.key) }
+            ?: CompleteOutcome.Refused
+
+        ChangeRow.CLEAR_DUE ->
+            client.write("DELETE", item(pending) + "due", null, pending.key)
+
+        ChangeRow.ADD_CONTEXT, ChangeRow.REMOVE_CONTEXT -> pending.json
+            ?.let {
+                client.write(
+                    if (pending.kind == ChangeRow.ADD_CONTEXT) "PUT" else "DELETE",
+                    item(pending) + listOf("contexts", it),
+                    null,
+                    pending.key,
+                )
+            }
+            ?: CompleteOutcome.Refused
+
+        ChangeRow.DELETE -> client.write("DELETE", item(pending), null, pending.key)
+
         // A kind from a newer version of the app, after a downgrade.
         else -> CompleteOutcome.Refused
     }
+
+    private fun item(pending: PendingChange) = listOf("api", "items", pending.itemId)
 
     companion object {
         private const val NAME = "send-completes"

@@ -534,6 +534,58 @@ object Alarms {
         return item.id
     }
 
+    /**
+     * Saves what the editor holds for [itemId], as the changes that
+     * take the item there, shown at once. A new due date puts the
+     * item's firings down, as a reschedule does, and its new alarms
+     * are set from the copy. False if the item is not shown or the
+     * queue cannot be saved.
+     */
+    fun editItem(context: Context, itemId: String, draft: ItemDraft): Boolean {
+        synchronized(lock) {
+            val item = overlaid(context)?.copy?.items?.find { it.id == itemId }
+                ?: return false
+            val changes = Edits.of(item, draft)
+            if (changes.isEmpty()) {
+                return true
+            }
+
+            try {
+                changes(context).addAll(changes)
+            } catch (e: IOException) {
+                return false
+            }
+
+            if (changes.any { it.kind == ChangeRow.DUE || it.kind == ChangeRow.CLEAR_DUE }) {
+                putDown(context, itemId) { book -> rescheduleItem(book, itemId) }
+            }
+        }
+
+        CompleteWorker.sendSoon(context)
+        refresh(context)
+        _completed.value += 1
+        return true
+    }
+
+    /** Deletes [itemId]: queued, hidden at once, its alarms and
+     * notifications taken down. */
+    fun deleteItem(context: Context, itemId: String): Boolean {
+        synchronized(lock) {
+            try {
+                changes(context).add(ChangeRow.DELETE, itemId)
+            } catch (e: IOException) {
+                return false
+            }
+
+            putDown(context, itemId) { book -> Firings.completeItem(book, itemId) }
+        }
+
+        CompleteWorker.sendSoon(context)
+        refresh(context)
+        _completed.value += 1
+        return true
+    }
+
     /** Saves [change] of the book, then takes down every alarm and
      * notification of the item; the refresh after sets those of its
      * new dates. */

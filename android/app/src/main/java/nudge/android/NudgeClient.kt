@@ -186,36 +186,51 @@ class NudgeClient(
      * item has that id) is a refusal for good.
      */
     suspend fun createItem(json: String, key: String): CompleteOutcome =
-        withContext(Dispatchers.IO) {
-            val url = base().newBuilder()
-                .addPathSegments("api/items")
-                .build()
-            val request = Request.Builder()
-                .url(url)
-                .header("Authorization", "Bearer ${checkedToken()}")
-                .header("Idempotency-Key", key)
-                .post(json.toRequestBody("application/json".toMediaType()))
-                .build()
-            try {
-                http.newCall(request).execute().use { response ->
-                    when (response.code) {
-                        in 200..299 -> CompleteOutcome.Done
-                        401, 408, 429 -> throw SyncFailure(
-                            "The server answered ${response.code}.",
-                        )
+        write("POST", listOf("api", "items"), json, key)
 
-                        in 400..499 -> CompleteOutcome.Refused
-                        else -> throw SyncFailure(
-                            "The server answered ${response.code}.",
-                        )
-                    }
+    /**
+     * Any write the change queue sends: [method] on [path] (its
+     * segments), with [json] as the body if given and an idempotency
+     * key. Answers as [complete] does.
+     */
+    suspend fun write(
+        method: String,
+        path: List<String>,
+        json: String?,
+        key: String,
+    ): CompleteOutcome = withContext(Dispatchers.IO) {
+        val url = base().newBuilder()
+            .apply { path.forEach { addPathSegment(it) } }
+            .build()
+        // OkHttp wants a body for PUT, POST and PATCH: an empty one.
+        val body = json?.toRequestBody("application/json".toMediaType())
+            ?: if (method == "DELETE") null else ByteArray(0).toRequestBody()
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer ${checkedToken()}")
+            .header("Idempotency-Key", key)
+            .method(method, body)
+            .build()
+        try {
+            http.newCall(request).execute().use { response ->
+                when (response.code) {
+                    in 200..299 -> CompleteOutcome.Done
+                    401, 408, 429 -> throw SyncFailure(
+                        "The server answered ${response.code}.",
+                    )
+
+                    in 400..499 -> CompleteOutcome.Refused
+                    else -> throw SyncFailure(
+                        "The server answered ${response.code}.",
+                    )
                 }
-            } catch (e: IOException) {
-                throw SyncFailure(
-                    "No connection to the server (${e.message}).",
-                )
             }
+        } catch (e: IOException) {
+            throw SyncFailure(
+                "No connection to the server (${e.message}).",
+            )
         }
+    }
 
     /**
      * POST /api/deliveries: entries of the delivery log. One the

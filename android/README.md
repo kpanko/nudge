@@ -60,7 +60,12 @@ takes it in `POST /api/items`), so changes made to it before it
 reaches the server can name it.
 
 Tapping an item in Today, Inbox, Next or Missed opens the same
-sheet as a reminder's Reschedule, with Complete at the top. Every
+sheet as a reminder's Reschedule, with Complete at the top and
+Edit at the bottom. The editor changes the title, notes, list,
+project, contexts and due date, or deletes the item; the repeat rule
+and reminders are still changed on the web. Saving queues one change
+per request (`PATCH /api/items/{id}` for the fields, the contexts
+and due date endpoints for the rest). Every
 change made on the phone, from a notification or from the lists,
 goes into one queue in the database (`pending_changes`), in the
 order made (DECISIONS.md, 2026-12-19 "One change queue on the

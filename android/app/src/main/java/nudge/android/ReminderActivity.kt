@@ -2,6 +2,7 @@ package nudge.android
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.Intent
 import android.os.Bundle
 import android.text.format.DateFormat
 import android.widget.Toast
@@ -123,6 +124,13 @@ class ReminderActivity : ComponentActivity() {
             }
             Option("Pick a date…") {
                 pickDate(due ?: today) { move(item.id, RescheduleTo.Day(it)) }
+            }
+            Option("Edit…") {
+                startActivity(
+                    Intent(this, EditActivity::class.java)
+                        .putExtra(Alarms.EXTRA_ITEM, item.id),
+                )
+                finish()
             }
         }
     }

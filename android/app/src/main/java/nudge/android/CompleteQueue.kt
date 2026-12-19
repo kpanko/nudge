@@ -114,6 +114,38 @@ class ChangeQueue(
         )
     }
 
+    /** Adds [changes], in order, in one transaction. */
+    fun addAll(changes: List<PendingChange>) = io {
+        db.queues().putChanges(
+            changes.map {
+                ChangeRow(
+                    key = it.key,
+                    server = server,
+                    itemId = it.itemId,
+                    kind = it.kind,
+                    occurrence = it.occurrence,
+                    date = it.date,
+                    time = it.time,
+                    json = it.json,
+                )
+            },
+        )
+    }
+
+    /** Adds a change of [kind] to [itemId], with [json] as its
+     * body if the kind has one. */
+    fun add(kind: String, itemId: String, json: String? = null) = io {
+        db.queues().putChange(
+            ChangeRow(
+                key = UUID.randomUUID().toString(),
+                server = server,
+                itemId = itemId,
+                kind = kind,
+                json = json,
+            ),
+        )
+    }
+
     /** The server took it: kept, and still shown, until the next
      * sync has the server's answer. */
     fun markSent(key: String) = io { db.queues().markSent(key) }

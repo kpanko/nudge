@@ -179,6 +179,24 @@ class NudgeClientTest {
     }
 
     @Test
+    fun write_SendsAnEmptyBodyWithPut_AndNoneWithDelete() = runTest {
+        server.enqueue(MockResponse().setBody("{}"))
+        server.enqueue(MockResponse().setResponseCode(404))
+
+        val put = client().write("PUT", listOf("api", "items", "i", "contexts", "c"), null, "k1")
+        val delete = client().write("DELETE", listOf("api", "items", "i"), null, "k2")
+
+        val first = server.takeRequest()
+        val second = server.takeRequest()
+        assertEquals(CompleteOutcome.Done, put)
+        assertEquals(CompleteOutcome.Refused, delete)
+        assertEquals("PUT /api/items/i/contexts/c", "${first.method} ${first.path}")
+        assertEquals(0L, first.bodySize)
+        assertEquals("DELETE /api/items/i", "${second.method} ${second.path}")
+        assertEquals("k2", second.getHeader("Idempotency-Key"))
+    }
+
+    @Test
     fun reschedule_ToTheNextOccurrence_PostsASkip() = runTest {
         server.enqueue(MockResponse().setBody("{}"))
 
