@@ -130,10 +130,17 @@ object Syncer {
                     if (whole) null else copy?.cursor,
                     if (whole) null else copy?.cursorCheck,
                 )
-            store.save(
-                copy?.takeUnless { whole }?.apply(answer) ?: LocalCopy.of(answer),
-            )
-            changes.remove(sent)
+            // In one transaction, so the copy is never read with
+            // the answer but without the changes it has, or the
+            // other way round.
+            val next = copy?.takeUnless { whole }?.apply(answer) ?: LocalCopy.of(answer)
+            val db = io { NudgeDb.get(context) }
+            io {
+                db.runInTransaction {
+                    store.save(next)
+                    changes.remove(sent)
+                }
+            }
             if (answer.full) {
                 settings.lastFullSyncDay =
                     LocalDate.now(zoneOf(answer.timeZone)).toString()
