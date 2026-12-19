@@ -1,5 +1,6 @@
 package nudge.android
 
+import java.time.LocalDate
 import java.util.UUID
 import kotlinx.serialization.Serializable
 
@@ -99,14 +100,15 @@ class ChangeQueue(
         }
     }
 
-    /** The server took it: kept, and still shown, until the next
-     * sync has the server's answer. */
-    fun markSent(key: String) = io { db.queues().markSent(key) }
+    /** The server took it, on [day] in the owner's zone: kept, and
+     * still shown, until the next sync has the server's answer. */
+    fun markSent(key: String, day: LocalDate) = io {
+        db.queues().markSent(key, day.toString())
+    }
 
     /** Takes these off, once a sync after they were sent is saved. */
     fun remove(keys: Collection<String>) = io {
-        if (keys.isNotEmpty()) {
-            db.queues().removeChanges(keys.toList())
-        }
+        // Under SQLite's oldest limit on bound values.
+        keys.toList().chunked(500).forEach { db.queues().removeChanges(it) }
     }
 }

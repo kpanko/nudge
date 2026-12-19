@@ -175,4 +175,38 @@ class OverlayTest {
 
         assertEquals(setOf("w", "o"), after.nextOccurrences.map { it.itemId }.toSet())
     }
+
+    @Test
+    fun aNewDate_ForAnOccurrenceTheCopyHasPassed_IsNotShownAgain() {
+        // The server has the move and the completion: the item is on
+        // the 27th, and the move was for the 20th.
+        val synced = Overlay.apply(copy(), listOf(complete("w", "2026-11-20")), today).copy
+        val move = PendingChange(
+            ChangeRow.DUE,
+            "w",
+            occurrence = "2026-11-20",
+            date = "2026-11-21",
+            sent = true,
+        )
+
+        val again = Overlay.apply(synced, listOf(move, complete("w", "2026-11-20")), today)
+
+        assertEquals("2026-11-27", item(again, "w")!!.due!!.date)
+    }
+
+    @Test
+    fun aSentCompletion_IsPlacedByTheDayItWasSent() {
+        val runs = listOf(
+            NextOccurrence("w", "2026-11-13", "2026-11-13", "2026-11-27"),
+            NextOccurrence("w", "2026-11-14", "2026-11-26", "2026-12-04"),
+        )
+        val sent = complete("w", "2026-11-20").copy(sent = true, date = "2026-11-13")
+        val later = today.plusDays(1)
+
+        val shown = Overlay.apply(copy(runs), listOf(sent), later)
+        val waiting = Overlay.apply(copy(runs), listOf(complete("w", "2026-11-20")), later)
+
+        assertEquals("2026-11-27", item(shown, "w")!!.due!!.date)
+        assertEquals("2026-12-04", item(waiting, "w")!!.due!!.date)
+    }
 }

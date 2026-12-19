@@ -9,6 +9,8 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 /**
@@ -35,11 +37,19 @@ class CompleteWorker(
         val signIn = Syncer.signIn(applicationContext)
         val queue = Alarms.changes(applicationContext, signIn.serverUrl)
         val client = NudgeClient(signIn.serverUrl, signIn.token)
+        // The server places a completion or skip by its day, in the
+        // owner's zone; the copy keeps the zone.
+        val today = LocalDate.now(
+            runCatching { Syncer.store(applicationContext).load()?.timeZone }
+                .getOrNull()
+                ?.let { zoneOf(it) }
+                ?: ZoneId.systemDefault(),
+        )
         for (pending in queue.load().filter { !it.sent }) {
             try {
                 val outcome = send(client, pending)
                 if (outcome == CompleteOutcome.Done) {
-                    queue.markSent(pending.key)
+                    queue.markSent(pending.key, today)
                     continue
                 }
 

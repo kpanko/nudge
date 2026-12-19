@@ -60,7 +60,10 @@ data class FiringStateRow(
  * One change made on the phone, waiting for the server: all kinds
  * in one table, so they go in the order they were made. [kind] is
  * [ChangeRow.COMPLETE] (with the [occurrence] completed), [ChangeRow.DUE]
- * (a new [date] and [time]) or [ChangeRow.SKIP] (on from [occurrence]).
+ * (a new [date] and [time], for the [occurrence] shown when made, if
+ * it repeats) or [ChangeRow.SKIP] (on from [occurrence]). Once a
+ * completion or skip is sent, [date] is the day it was sent, which
+ * chose where the server moved the item.
  */
 @Entity(
     tableName = "pending_changes",
@@ -175,12 +178,24 @@ abstract class QueueDao {
     @Query("DELETE FROM pending_changes WHERE key IN (:keys)")
     abstract fun removeChanges(keys: List<String>)
 
-    @Query("UPDATE pending_changes SET sent = 1 WHERE key = :key")
-    abstract fun markSent(key: String)
+    /** Marks it sent; a completion or skip keeps [day], the day it
+     * was sent, as its date. */
+    @Query(
+        "UPDATE pending_changes SET sent = 1, date = CASE " +
+            "WHEN kind IN ('complete', 'skip') THEN :day ELSE date END " +
+            "WHERE key = :key",
+    )
+    abstract fun markSent(key: String, day: String)
 
+    /** The item's new due dates not sent yet, made since its last
+     * completion or skip: one made before is for an earlier
+     * occurrence, and the server must have it first. */
     @Query(
         "DELETE FROM pending_changes WHERE server = :server " +
-            "AND itemId = :itemId AND kind = 'due' AND sent = 0",
+            "AND itemId = :itemId AND kind = 'due' AND sent = 0 " +
+            "AND seq > (SELECT COALESCE(MAX(seq), 0) FROM pending_changes " +
+            "WHERE server = :server AND itemId = :itemId " +
+            "AND kind IN ('complete', 'skip'))",
     )
     abstract fun removeUnsentDueOf(server: String, itemId: String)
 
@@ -199,8 +214,9 @@ abstract class QueueDao {
     }
 
     /** Adds [row], a move. A new due date takes the place of one
-     * for the item not sent yet; a skip adds to them, as each skip
-     * moves on one more occurrence. */
+     * for the item not sent yet, unless a completion or skip came
+     * between; a skip adds to them, as each skip moves on one more
+     * occurrence. */
     @Transaction
     open fun addMove(row: ChangeRow) {
         if (row.kind == ChangeRow.DUE) {

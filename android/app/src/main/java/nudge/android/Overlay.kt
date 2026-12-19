@@ -24,9 +24,11 @@ data class Overlaid(
  * one moves it to the next date the server sent for that day
  * ([NextOccurrence]); a new due date replaces the old. Relative
  * reminders follow the due date. Every change is safe to show again
- * on a copy that already has it: completing and skipping name the
- * occurrence they were for, and a copy that has moved past it is
- * left alone.
+ * on a copy that already has it: each one on a repeating item names
+ * the occurrence it was for, and a copy that has moved past it is
+ * left alone. A completion or skip the server took is placed by the
+ * day it was sent, as the server placed it; one not sent yet by
+ * [today].
  */
 object Overlay {
     fun apply(
@@ -41,9 +43,7 @@ object Overlay {
             shown = when (change.kind) {
                 ChangeRow.COMPLETE -> complete(shown, item, change, today, hidden)
                 ChangeRow.SKIP -> skip(shown, item, change, today, hidden)
-                ChangeRow.DUE -> change.date?.let {
-                    replace(shown, item.copy(due = DueView(it, change.time)))
-                } ?: shown
+                ChangeRow.DUE -> due(shown, item, change)
 
                 else -> shown
             }
@@ -51,6 +51,29 @@ object Overlay {
 
         return Overlaid(shown, hidden)
     }
+
+    private fun due(
+        copy: LocalCopy,
+        item: ItemView,
+        change: PendingChange,
+    ): LocalCopy {
+        val date = change.date ?: return copy
+        val repeat = item.repeat
+        if (repeat != null && change.occurrence != null
+            && change.occurrence != repeat.occurrence
+        ) {
+            return copy
+        }
+
+        return replace(copy, item.copy(due = DueView(date, change.time)))
+    }
+
+    /** The day that places a completion or skip: the day it was
+     * sent, once sent, or else [today]. */
+    private fun dayOf(change: PendingChange, today: LocalDate): LocalDate =
+        change.date?.takeIf { change.sent }
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: today
 
     private fun complete(
         copy: LocalCopy,
@@ -65,7 +88,7 @@ object Overlay {
             return copy
         }
 
-        val next = nextOf(copy, item.id, today)
+        val next = nextOf(copy, item.id, dayOf(change, today))
             ?: return without(copy, item.id, hidden)
         val day = next.next ?: return without(copy, item.id, hidden)
         return replace(copy, advance(item, day), dropNext = true)
@@ -83,7 +106,7 @@ object Overlay {
             return copy
         }
 
-        val next = nextOf(copy, item.id, today)
+        val next = nextOf(copy, item.id, dayOf(change, today))
             ?: return without(copy, item.id, hidden)
         // No later occurrence: the server refuses the skip.
         val day = next.next ?: return copy

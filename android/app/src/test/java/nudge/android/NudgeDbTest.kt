@@ -173,12 +173,54 @@ class NudgeDbTest {
         reschedules.add(PendingReschedule("a", date = "2026-12-21"))
         val first = changes.load().single()
 
-        changes.markSent(first.key)
+        changes.markSent(first.key, java.time.LocalDate.parse("2026-12-20"))
         reschedules.add(PendingReschedule("a", date = "2026-12-22"))
 
         assertEquals(listOf(true, false), changes.load().map { it.sent })
         changes.remove(listOf(first.key))
         assertEquals(listOf("2026-12-22"), changes.load().map { it.date })
+    }
+
+    @Test
+    fun aNewDate_DoesNotReplaceOneMadeBeforeACompletion() {
+        val changes = ChangeQueue(db, server)
+        val reschedules = RescheduleQueue(db, server)
+        reschedules.add(PendingReschedule("a", date = "2026-12-20", occurrence = "2026-12-14"))
+        CompleteQueue(db, server).add(PendingComplete("a", "2026-12-14"))
+        reschedules.add(PendingReschedule("a", date = "2026-12-22", occurrence = "2026-12-21"))
+        reschedules.add(PendingReschedule("a", date = "2026-12-23", occurrence = "2026-12-21"))
+
+        assertEquals(
+            listOf("due 2026-12-20", "complete null", "due 2026-12-23"),
+            changes.load().map { "${it.kind} ${it.date}" },
+        )
+    }
+
+    @Test
+    fun aSentCompletion_KeepsTheDayItWasSent() {
+        val changes = ChangeQueue(db, server)
+        CompleteQueue(db, server).add(PendingComplete("a", "2026-12-14"))
+        RescheduleQueue(db, server).add(PendingReschedule("a", date = "2026-12-30"))
+        val (complete, due) = changes.load()
+
+        changes.markSent(complete.key, java.time.LocalDate.parse("2026-12-15"))
+        changes.markSent(due.key, java.time.LocalDate.parse("2026-12-15"))
+
+        assertEquals(
+            listOf("2026-12-15", "2026-12-30"),
+            changes.load().map { it.date },
+        )
+    }
+
+    @Test
+    fun manySentChanges_AreRemovedTogether() {
+        val changes = ChangeQueue(db, server)
+        val queue = CompleteQueue(db, server)
+        (1..1200).forEach { queue.add(PendingComplete("i$it", null)) }
+
+        changes.remove(changes.load().map { it.key })
+
+        assertTrue(changes.load().isEmpty())
     }
 
     @Test

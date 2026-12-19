@@ -221,7 +221,9 @@ object Alarms {
         )
         store.save(book.replace(showing))
         Settings(context).lastFiredAt = System.currentTimeMillis()
-        show(context, showing, Syncer.store(context).load())
+        // The copy as the alarms were planned on, changes and all, so
+        // the firing keeps the occurrence it was set for.
+        show(context, showing, overlaid(context)?.copy)
         reportShown(
             context,
             showing,
@@ -380,7 +382,7 @@ object Alarms {
             val firing = firings(context).load().firings
                 .find { it.key == key && it.state == FiringState.Showing }
                 ?: return null
-            val item = Syncer.store(context).load()?.items
+            val item = overlaid(context)?.copy?.items
                 ?.find { it.id == firing.itemId }
             firing to item
         }
@@ -424,21 +426,22 @@ object Alarms {
                 return false
             }
 
-            val item = Syncer.store(context).load()?.items
-                ?.find { it.id == firing.itemId }
-            val pending = when (to) {
-                is RescheduleTo.Day -> PendingReschedule(
-                    firing.itemId,
-                    date = to.date.toString(),
-                    time = item?.due?.time,
-                )
-
-                RescheduleTo.NextOccurrence -> PendingReschedule(
-                    firing.itemId,
-                    skip = firing.occurrence ?: return false,
-                )
-            }
             try {
+                val item = overlaid(context)?.copy?.items
+                    ?.find { it.id == firing.itemId }
+                val pending = when (to) {
+                    is RescheduleTo.Day -> PendingReschedule(
+                        firing.itemId,
+                        date = to.date.toString(),
+                        time = item?.due?.time,
+                        occurrence = firing.occurrence,
+                    )
+
+                    RescheduleTo.NextOccurrence -> PendingReschedule(
+                        firing.itemId,
+                        skip = firing.occurrence ?: return false,
+                    )
+                }
                 reschedules(context).add(pending)
             } catch (e: IOException) {
                 return false
@@ -458,71 +461,115 @@ object Alarms {
             }
         }
 
-        CompleteWorker.sendSoon(context)
-        // The new due date sets its alarms now, signal or not.
-        refresh(context)
-        _completed.value += 1
+        changed(context)
         return true
+    }
+
+    /** After a change is queued: sends it when there is a signal and
+     * sets the alarms of the item's new dates now. Those can be set
+     * again later, so a failure here does not undo the change. */
+    private fun changed(context: Context) {
+        CompleteWorker.sendSoon(context)
+        try {
+            refresh(context)
+        } catch (e: IOException) {
+            // The next refresh, at the next sync, sets them.
+        }
+        _completed.value += 1
     }
 
     /**
      * Completes [itemId] from the app's lists: queued for the server
-     * with the occurrence the copy shows, and every firing of the
-     * item put down. False if the item is not shown or the queue
-     * cannot be saved.
+     * with [occurrence], the one the sheet showed, and every firing
+     * of the item put down. False if the item is not shown, has moved
+     * on from [occurrence] since, or the queue cannot be read or
+     * saved.
      */
-    fun completeItem(context: Context, itemId: String): Boolean {
+    fun completeItem(
+        context: Context,
+        itemId: String,
+        occurrence: String?,
+    ): Boolean {
         synchronized(lock) {
-            val item = overlaid(context)?.copy?.items?.find { it.id == itemId }
-                ?: return false
             try {
-                completes(context).add(PendingComplete(itemId, item.repeat?.occurrence))
+                shownAt(context, itemId, occurrence) ?: return false
+                completes(context).add(PendingComplete(itemId, occurrence))
             } catch (e: IOException) {
                 return false
             }
 
-            putDown(context, itemId) { book -> Firings.completeItem(book, itemId) }
+            putDownQuietly(context, itemId) { book ->
+                Firings.completeItem(book, itemId)
+            }
         }
 
-        CompleteWorker.sendSoon(context)
-        refresh(context)
-        _completed.value += 1
+        changed(context)
         return true
+    }
+
+    /** The item as the lists show it, if still at [occurrence] (null
+     * for one that does not repeat). */
+    private fun shownAt(
+        context: Context,
+        itemId: String,
+        occurrence: String?,
+    ): ItemView? = overlaid(context)?.copy?.items
+        ?.find { it.id == itemId }
+        ?.takeIf { it.repeat?.occurrence == occurrence }
+
+    /** [putDown], where a failure leaves the alarms to the refresh
+     * after: the change is already queued. */
+    private fun putDownQuietly(
+        context: Context,
+        itemId: String,
+        change: (FiringBook) -> FiringBook,
+    ) {
+        try {
+            putDown(context, itemId, change)
+        } catch (e: IOException) {
+            // The refresh after takes the old alarms down.
+        }
     }
 
     /**
      * Moves [itemId] from the app's lists, as the Reschedule sheet of
-     * a reminder does. False if the item is not shown, cannot skip,
-     * or the queue cannot be saved.
+     * a reminder does. False if the item is not shown, has moved on
+     * from [occurrence] (the one the sheet showed), cannot skip, or
+     * the queue cannot be read or saved.
      */
-    fun moveItem(context: Context, itemId: String, to: RescheduleTo): Boolean {
+    fun moveItem(
+        context: Context,
+        itemId: String,
+        occurrence: String?,
+        to: RescheduleTo,
+    ): Boolean {
         synchronized(lock) {
-            val item = overlaid(context)?.copy?.items?.find { it.id == itemId }
-                ?: return false
-            val pending = when (to) {
-                is RescheduleTo.Day -> PendingReschedule(
-                    itemId,
-                    date = to.date.toString(),
-                    time = item.due?.time,
-                )
-
-                RescheduleTo.NextOccurrence -> PendingReschedule(
-                    itemId,
-                    skip = item.repeat?.occurrence ?: return false,
-                )
-            }
             try {
+                val item = shownAt(context, itemId, occurrence) ?: return false
+                val pending = when (to) {
+                    is RescheduleTo.Day -> PendingReschedule(
+                        itemId,
+                        date = to.date.toString(),
+                        time = item.due?.time,
+                        occurrence = occurrence,
+                    )
+
+                    RescheduleTo.NextOccurrence -> PendingReschedule(
+                        itemId,
+                        skip = occurrence ?: return false,
+                    )
+                }
                 reschedules(context).add(pending)
             } catch (e: IOException) {
                 return false
             }
 
-            putDown(context, itemId) { book -> rescheduleItem(book, itemId) }
+            putDownQuietly(context, itemId) { book ->
+                rescheduleItem(book, itemId)
+            }
         }
 
-        CompleteWorker.sendSoon(context)
-        refresh(context)
-        _completed.value += 1
+        changed(context)
         return true
     }
 
