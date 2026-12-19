@@ -92,12 +92,18 @@ object Alarms {
      * the lists and the alarms show it; null before the first sync.
      */
     fun overlaid(context: Context): Overlaid? {
-        val copy = Syncer.store(context).load() ?: return null
-        return Overlay.apply(
-            copy,
-            changes(context).load(),
-            LocalDate.now(zoneOf(copy.timeZone)),
-        )
+        // One read transaction: a sync that saves its copy and drops
+        // the changes it has in between could otherwise give the old
+        // copy without them, bringing back the old occurrence's
+        // alarms.
+        val db = io { NudgeDb.get(context) }
+        val (copy, waiting) = io {
+            db.runInTransaction<Pair<LocalCopy?, List<PendingChange>>> {
+                CopyStore(db).load() to changes(context).load()
+            }
+        }
+        copy ?: return null
+        return Overlay.apply(copy, waiting, LocalDate.now(zoneOf(copy.timeZone)))
     }
 
     /** The delivery log entries waiting for [server], by default
