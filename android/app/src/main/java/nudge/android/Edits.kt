@@ -65,6 +65,7 @@ object Edits {
             due != null -> changes += PendingChange(
                 ChangeRow.DUE,
                 item.id,
+                occurrence = item.repeat?.occurrence,
                 date = due.toString(),
                 time = item.due?.time,
             )

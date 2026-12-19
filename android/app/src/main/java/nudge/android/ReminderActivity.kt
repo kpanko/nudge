@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /**
@@ -68,19 +69,22 @@ class ReminderActivity : ComponentActivity() {
     /** The sheet for an item tapped in the app's lists: Complete,
      * or move it, with no signal needed. */
     private fun openItem(itemId: String) {
-        val item = try {
-            Alarms.overlaid(this)?.copy?.items?.find { it.id == itemId }
+        val copy = try {
+            Alarms.overlaid(this)?.copy
         } catch (e: IOException) {
             null
         }
+        val item = copy?.items?.find { it.id == itemId }
         if (item == null) {
             finish()
             return
         }
 
+        // The lists' today, in the owner's zone, not the phone's.
+        val today = LocalDate.now(zoneOf(copy.timeZone))
         setContent {
             Themed {
-                ItemSheet(item)
+                ItemSheet(item, today)
             }
         }
     }
@@ -105,25 +109,32 @@ class ReminderActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ItemSheet(item: ItemView) {
-        val today = LocalDate.now()
+    private fun ItemSheet(item: ItemView, today: LocalDate) {
+        // Each choice is for the occurrence shown; one a sync moved
+        // on meanwhile is refused, to be opened again.
+        val occurrence = item.repeat?.occurrence
         val due = item.due?.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         Sheet(item.title, item.due?.let { Words.due(it, today) } ?: "No due date") {
             Option("Complete") {
-                done(Alarms.completeItem(this, item.id), "Could not complete it.")
+                done(
+                    Alarms.completeItem(this, item.id, occurrence),
+                    "Could not complete it. Open it again.",
+                )
             }
             if (item.repeat != null) {
                 Option("Next time it repeats") {
-                    move(item.id, RescheduleTo.NextOccurrence)
+                    move(item.id, occurrence, RescheduleTo.NextOccurrence)
                 }
             }
             for (choice in ReminderChoices.reschedules(due, today)) {
                 Option(choice.label) {
-                    move(item.id, RescheduleTo.Day(choice.value))
+                    move(item.id, occurrence, RescheduleTo.Day(choice.value))
                 }
             }
             Option("Pick a date…") {
-                pickDate(due ?: today) { move(item.id, RescheduleTo.Day(it)) }
+                pickDate(due ?: today, today) {
+                    move(item.id, occurrence, RescheduleTo.Day(it))
+                }
             }
             Option("Edit…") {
                 startActivity(
@@ -135,8 +146,11 @@ class ReminderActivity : ComponentActivity() {
         }
     }
 
-    private fun move(itemId: String, to: RescheduleTo) {
-        done(Alarms.moveItem(this, itemId, to), "Could not reschedule it.")
+    private fun move(itemId: String, occurrence: String?, to: RescheduleTo) {
+        done(
+            Alarms.moveItem(this, itemId, occurrence, to),
+            "Could not reschedule it. Open it again.",
+        )
     }
 
     private fun done(ok: Boolean, failure: String) {
@@ -176,7 +190,9 @@ class ReminderActivity : ComponentActivity() {
                 }
             }
             Option("Pick a date…") {
-                pickDate(due ?: today) { reschedule(key, RescheduleTo.Day(it)) }
+                pickDate(due ?: today, today) {
+                    reschedule(key, RescheduleTo.Day(it))
+                }
             }
         }
     }
@@ -264,7 +280,12 @@ class ReminderActivity : ComponentActivity() {
         dialog.show()
     }
 
-    private fun pickDate(start: LocalDate, then: (LocalDate) -> Unit) {
+    /** A date from [start], none before [today]. */
+    private fun pickDate(
+        start: LocalDate,
+        today: LocalDate,
+        then: (LocalDate) -> Unit,
+    ) {
         val dialog = DatePickerDialog(
             this,
             { _, year, month, day -> then(LocalDate.of(year, month + 1, day)) },
@@ -272,7 +293,11 @@ class ReminderActivity : ComponentActivity() {
             start.monthValue - 1,
             start.dayOfMonth,
         )
-        dialog.datePicker.minDate = System.currentTimeMillis() - 1000
+        // The picker reads its bound in the phone's zone.
+        dialog.datePicker.minDate = today
+            .atStartOfDay(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
         dialog.setOnCancelListener { finish() }
         dialog.show()
     }
