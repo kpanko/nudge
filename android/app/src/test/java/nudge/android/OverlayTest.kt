@@ -243,4 +243,18 @@ class OverlayTest {
         assertEquals("2026-11-27", item(shown, "w")!!.due!!.date)
         assertEquals("2026-12-04", item(waiting, "w")!!.due!!.date)
     }
+
+    @Test
+    fun aNewDate_WithNoOccurrence_IsNotShownAgainOnceTheCopyHasPassedIt() {
+        // Taken in from an older version, so it names no occurrence.
+        val synced = Overlay.apply(copy(), listOf(complete("w", "2026-11-20")), today).copy
+        val move = PendingChange(ChangeRow.DUE, "w", date = "2026-11-21", sent = true)
+        val done = complete("w", "2026-11-20").copy(sent = true)
+
+        val again = Overlay.apply(synced, listOf(move, done), today)
+        val waiting = Overlay.apply(copy(), listOf(move), today)
+
+        assertEquals("2026-11-27", item(again, "w")!!.due!!.date)
+        assertEquals("2026-11-21", item(waiting, "w")!!.due!!.date)
+    }
 }
