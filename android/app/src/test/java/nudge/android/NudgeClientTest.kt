@@ -155,6 +155,30 @@ class NudgeClientTest {
     }
 
     @Test
+    fun createItem_PostsTheBody_AndAConflictIsRefused() = runTest {
+        server.enqueue(MockResponse().setResponseCode(201).setBody("{}"))
+        server.enqueue(MockResponse().setResponseCode(409))
+        val body = NudgeJson.encodeToString(
+            NewItem.serializer(),
+            NewItem("item-9", "Buy compost", due = DueView("2026-12-21")),
+        )
+
+        val created = client().createItem(body, "key-9")
+        val again = client().createItem(body, "key-10")
+
+        val request = server.takeRequest()
+        assertEquals(CompleteOutcome.Done, created)
+        assertEquals(CompleteOutcome.Refused, again)
+        assertEquals("POST", request.method)
+        assertEquals("/api/items", request.path)
+        assertEquals("key-9", request.getHeader("Idempotency-Key"))
+        assertEquals(
+            """{"id":"item-9","title":"Buy compost","due":{"date":"2026-12-21"}}""",
+            request.body.readUtf8(),
+        )
+    }
+
+    @Test
     fun reschedule_ToTheNextOccurrence_PostsASkip() = runTest {
         server.enqueue(MockResponse().setBody("{}"))
 

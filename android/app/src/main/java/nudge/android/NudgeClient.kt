@@ -181,6 +181,43 @@ class NudgeClient(
         }
 
     /**
+     * POST /api/items with [json], a new item that names its own id,
+     * with an idempotency key. Answers as [complete] does; a 409 (an
+     * item has that id) is a refusal for good.
+     */
+    suspend fun createItem(json: String, key: String): CompleteOutcome =
+        withContext(Dispatchers.IO) {
+            val url = base().newBuilder()
+                .addPathSegments("api/items")
+                .build()
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer ${checkedToken()}")
+                .header("Idempotency-Key", key)
+                .post(json.toRequestBody("application/json".toMediaType()))
+                .build()
+            try {
+                http.newCall(request).execute().use { response ->
+                    when (response.code) {
+                        in 200..299 -> CompleteOutcome.Done
+                        401, 408, 429 -> throw SyncFailure(
+                            "The server answered ${response.code}.",
+                        )
+
+                        in 400..499 -> CompleteOutcome.Refused
+                        else -> throw SyncFailure(
+                            "The server answered ${response.code}.",
+                        )
+                    }
+                }
+            } catch (e: IOException) {
+                throw SyncFailure(
+                    "No connection to the server (${e.message}).",
+                )
+            }
+        }
+
+    /**
      * POST /api/deliveries: entries of the delivery log. One the
      * server refuses for good is taken as sent, so the queue moves
      * on; one that may pass later throws [SyncFailure].

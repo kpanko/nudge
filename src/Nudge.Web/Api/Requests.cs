@@ -16,6 +16,12 @@ namespace Nudge.Web.Api;
 /// </remarks>
 public sealed class ItemCreate
 {
+    /// <summary>The new item's id, for a client that has to name the
+    /// item before the server answers (a phone with no signal);
+    /// made by the server if not given. An id any item has, or had,
+    /// is refused with 409.</summary>
+    public Guid? Id { get; init; }
+
     public required string Title { get; init; }
 
     public string? Notes { get; init; }

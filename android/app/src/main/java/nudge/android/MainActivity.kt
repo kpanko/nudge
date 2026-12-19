@@ -58,6 +58,10 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.text.input.ImeAction
 
 class MainActivity : ComponentActivity() {
     private val model: MainModel by viewModels()
@@ -92,6 +96,7 @@ class MainActivity : ComponentActivity() {
                         model::saveSettings,
                         ::openUpdate,
                         ::signInWithGoogle,
+                        model::quickAdd,
                     )
                 }
             }
@@ -140,6 +145,7 @@ private fun MainScreen(
     onSave: (String, String) -> Unit,
     onUpdate: () -> Unit,
     onGoogle: (String) -> Unit,
+    onAdd: (String, LocalDate?) -> Boolean,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showHealth by rememberSaveable { mutableStateOf(false) }
@@ -184,6 +190,9 @@ private fun MainScreen(
                 onGoogle = onGoogle,
             )
         } else {
+            if (state.copy != null) {
+                QuickAddBar(onAdd)
+            }
             ListsView(
                 state.copy,
                 state.completing,
@@ -278,6 +287,53 @@ private fun MissedView(
                 "reminded " + Words.instant(Instant.ofEpochMilli(row.fireAtMs), zone),
             )
             HorizontalDivider()
+        }
+    }
+}
+
+/**
+ * Quick add: a title, and no date, today or tomorrow, into the
+ * Inbox. Works with no signal; the item is sent when there is one.
+ */
+@Composable
+private fun QuickAddBar(onAdd: (String, LocalDate?) -> Boolean) {
+    var title by rememberSaveable { mutableStateOf("") }
+    var dayChoice by rememberSaveable { mutableIntStateOf(0) }
+    val add = {
+        val today = LocalDate.now()
+        val due = when (dayChoice) {
+            1 -> today
+            2 -> today.plusDays(1)
+            else -> null
+        }
+        if (title.isNotBlank() && onAdd(title, due)) {
+            title = ""
+            dayChoice = 0
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                placeholder = { Text("Add to Inbox") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { add() }),
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = add, enabled = title.isNotBlank()) {
+                Text("Add")
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("No date", "Today", "Tomorrow").forEachIndexed { index, label ->
+                FilterChip(
+                    selected = dayChoice == index,
+                    onClick = { dayChoice = index },
+                    label = { Text(label) },
+                )
+            }
         }
     }
 }

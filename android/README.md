@@ -54,6 +54,11 @@ A reminder's notification has three buttons (DECISIONS.md,
 
 ## Changes made on the phone
 
+The box above the lists adds an item to the Inbox, with no date,
+today or tomorrow. The phone picks the new item's id (the server
+takes it in `POST /api/items`), so changes made to it before it
+reaches the server can name it.
+
 Tapping an item in Today, Inbox, Next or Missed opens the same
 sheet as a reminder's Reschedule, with Complete at the top. Every
 change made on the phone, from a notification or from the lists,

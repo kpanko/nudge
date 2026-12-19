@@ -69,6 +69,7 @@ data class PendingChange(
     val time: String? = null,
     val key: String = UUID.randomUUID().toString(),
     val sent: Boolean = false,
+    val json: String? = null,
 )
 
 /**
@@ -95,8 +96,22 @@ class ChangeQueue(
                 time = it.time,
                 key = it.key,
                 sent = it.sent,
+                json = it.json,
             )
         }
+    }
+
+    /** Adds a new item, [create], under the id it names. */
+    fun addCreate(create: NewItem) = io {
+        db.queues().putChange(
+            ChangeRow(
+                key = UUID.randomUUID().toString(),
+                server = server,
+                itemId = create.id,
+                kind = ChangeRow.CREATE,
+                json = NudgeJson.encodeToString(NewItem.serializer(), create),
+            ),
+        )
     }
 
     /** The server took it: kept, and still shown, until the next
@@ -110,3 +125,17 @@ class ChangeQueue(
         }
     }
 }
+
+/**
+ * A new item made on the phone, as POST /api/items takes it: the
+ * phone picks the id, so later changes can name the item before the
+ * server has it.
+ */
+@Serializable
+data class NewItem(
+    val id: String,
+    val title: String,
+    /** inbox, nextAction, waitingFor or someday. */
+    val list: String = "inbox",
+    val due: DueView? = null,
+)
