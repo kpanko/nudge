@@ -32,6 +32,9 @@ data class PendingReschedule(
     /** The server address it was made for; another server never
      * gets it. */
     val server: String = "",
+    /** With [date]: the occurrence of a repeating item it moves, so
+     * that it is not shown again on a later one. */
+    val occurrence: String? = null,
 )
 
 /**
@@ -62,6 +65,7 @@ class RescheduleQueue(
                     skip = if (it.kind == ChangeRow.SKIP) it.occurrence else null,
                     key = it.key,
                     server = it.server,
+                    occurrence = if (it.kind == ChangeRow.DUE) it.occurrence else null,
                 )
             }
     }
@@ -74,7 +78,7 @@ class RescheduleQueue(
                 server = server,
                 itemId = reschedule.itemId,
                 kind = if (skip != null) ChangeRow.SKIP else ChangeRow.DUE,
-                occurrence = skip,
+                occurrence = skip ?: reschedule.occurrence,
                 date = reschedule.date,
                 time = reschedule.time,
             ),
