@@ -188,9 +188,9 @@ class MainActions(
     val google: (String) -> Unit,
     val add: (String, LocalDate?) -> Boolean,
     /** Ticks an item: it leaves the lists, with an Undo offered. */
-    val tick: (ItemView) -> Unit,
-    val untick: (String) -> Unit,
-    val completeNow: (String) -> Unit,
+    val tick: (ItemView) -> Long?,
+    val untick: (String, Long) -> Unit,
+    val completeNow: (String, Long) -> Unit,
     val dismissRefused: (List<Refusal>) -> Unit,
 )
 
@@ -214,19 +214,34 @@ fun MainScreen(state: MainState, actions: MainActions) {
         page = Page.Lists
     }
 
-    val tick = { item: ItemView ->
-        actions.tick(item)
-        scope.launch {
+    // The item whose Undo shows, gone from the bar once its tick
+    // settles some other way (leaving the screen, the deadline).
+    var undoFor by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.finishing) {
+        if (undoFor != null && undoFor !in state.finishing) {
             snackbar.currentSnackbarData?.dismiss()
-            val answer = snackbar.showSnackbar(
-                message = "Completed: ${item.title}",
-                actionLabel = "Undo",
-                duration = SnackbarDuration.Short,
-            )
-            if (answer == SnackbarResult.ActionPerformed) {
-                actions.untick(item.id)
-            } else {
-                actions.completeNow(item.id)
+        }
+    }
+    val tick = { item: ItemView ->
+        val ticked = actions.tick(item)
+        if (ticked != null) {
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                undoFor = item.id
+                val answer = snackbar.showSnackbar(
+                    message = "Completed: ${item.title}",
+                    actionLabel = "Undo",
+                    duration = SnackbarDuration.Short,
+                )
+                if (undoFor == item.id) {
+                    undoFor = null
+                }
+                // Each answer settles its own tick only.
+                if (answer == SnackbarResult.ActionPerformed) {
+                    actions.untick(item.id, ticked)
+                } else {
+                    actions.completeNow(item.id, ticked)
+                }
             }
         }
         Unit
@@ -506,8 +521,8 @@ private fun Grouped(
         contentPadding = PaddingValues(bottom = 88.dp),
     ) {
         for (group in groups) {
-            heading(group.name)
-            items(group.items, key = { group.name + "/" + it.id }) { item ->
+            heading(group)
+            items(group.items, key = { group.key + "/" + it.id }) { item ->
                 row(group, item)
                 HorizontalDivider()
             }
@@ -515,14 +530,14 @@ private fun Grouped(
     }
 }
 
-private fun LazyListScope.heading(name: String) {
-    if (name.isEmpty()) {
+private fun LazyListScope.heading(group: Lists.Group) {
+    if (group.name.isEmpty()) {
         return
     }
 
-    item(key = "heading/$name") {
+    item(key = "heading/" + group.key) {
         Text(
-            name,
+            group.name,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(

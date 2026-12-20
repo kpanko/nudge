@@ -158,4 +158,16 @@ class ListsTest {
             Lists.nextByContext(copy, today).map { g -> g.name to g.items.map { it.title } },
         )
     }
+
+    @Test
+    fun nextByContext_KeysDiffer_WhenAContextIsCalledNoContext() {
+        val copy = copyOf(
+            Fixtures.item("1", "Named").copy(contextIds = listOf("c1")),
+            Fixtures.item("2", "Loose"),
+        ).copy(contexts = listOf(ContextView("c1", "No context")))
+
+        val keys = Lists.nextByContext(copy, today).map { it.key }
+
+        assertEquals(2, keys.toSet().size)
+    }
 }

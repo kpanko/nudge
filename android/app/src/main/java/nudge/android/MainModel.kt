@@ -40,6 +40,7 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     private val settings = Settings(app)
     private var update: LatestBuild? = null
     private val finishing = mutableMapOf<String, Finishing>()
+    private var ticks = 0L
     private val _state = MutableStateFlow(read(syncing = false))
     val state: StateFlow<MainState> = _state
 
@@ -111,28 +112,41 @@ class MainModel(app: Application) : AndroidViewModel(app) {
      * completed when its Undo goes ([completeNow]) or after
      * [UNDO_MS] at the latest.
      */
-    fun completeSoon(item: ItemView) {
+    fun completeSoon(item: ItemView): Long? {
         if (item.id in finishing) {
-            return
+            return null
         }
 
         val occurrence = item.repeat?.occurrence
+        val tick = ++ticks
         val job = viewModelScope.launch {
             delay(UNDO_MS)
-            completeNow(item.id)
+            completeNow(item.id, tick)
         }
-        finishing[item.id] = Finishing(occurrence, job)
+        finishing[item.id] = Finishing(occurrence, job, tick)
         reload()
+        return tick
     }
 
-    /** Puts a ticked item back, if it was not completed yet. */
-    fun undoComplete(itemId: String) {
+    /** Puts a ticked item back, if [tick] is still waiting. */
+    fun undoComplete(itemId: String, tick: Long) {
+        if (finishing[itemId]?.tick != tick) {
+            return
+        }
+
         finishing.remove(itemId)?.job?.cancel()
         reload()
     }
 
-    /** Completes a ticked item now, as the sheet's Complete does. */
-    fun completeNow(itemId: String) {
+    /** Completes a ticked item now, as the sheet's Complete does; a
+     * [tick] already settled (or a later tick of the item) is left
+     * alone. Null settles whichever tick is waiting. */
+    fun completeNow(itemId: String, tick: Long? = null) {
+        val waiting = finishing[itemId] ?: return
+        if (tick != null && waiting.tick != tick) {
+            return
+        }
+
         val pending = finishing.remove(itemId) ?: return
         pending.job.cancel()
         val app = getApplication<Application>()
@@ -149,7 +163,7 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     /** Completes every ticked item: the screen is going away, and
      * its Undo with it. */
     fun completeAll() {
-        finishing.keys.toList().forEach(::completeNow)
+        finishing.keys.toList().forEach { completeNow(it) }
     }
 
     override fun onCleared() {
@@ -204,6 +218,8 @@ class MainModel(app: Application) : AndroidViewModel(app) {
 
         // One try per verifier, whatever comes of it.
         settings.signInVerifier = ""
+        // Ticks are for the server they were made on.
+        completeAll()
         _state.value = read(syncing = true)
         viewModelScope.launch {
             try {
@@ -224,6 +240,8 @@ class MainModel(app: Application) : AndroidViewModel(app) {
 
     /** A new server or token starts the copy over, then syncs. */
     fun saveSettings(serverUrl: String, token: String) {
+        // Ticks are for the server they were made on.
+        completeAll()
         _state.value = read(syncing = true)
         viewModelScope.launch {
             try {
@@ -275,7 +293,11 @@ class MainModel(app: Application) : AndroidViewModel(app) {
             null
         }
 
-    private class Finishing(val occurrence: String?, val job: Job)
+    private class Finishing(
+        val occurrence: String?,
+        val job: Job,
+        val tick: Long,
+    )
 
     private companion object {
         /** Longer than the Undo bar shows, which completes it on

@@ -67,10 +67,11 @@ object Lists {
                 Group(
                     context.name,
                     items.filter { context.id in it.contextIds },
+                    key = "context:" + context.id,
                 )
             }
         val none = items.filter { item -> item.contextIds.none { it in known } }
-        return (groups + Group("No context", none))
+        return (groups + Group("No context", none, key = "none"))
             .filter { it.items.isNotEmpty() }
     }
 
@@ -95,7 +96,13 @@ object Lists {
             .sortedWith(byDue)
 
     /** A heading and its rows. */
-    data class Group(val name: String, val items: List<ItemView>)
+    data class Group(
+        val name: String,
+        val items: List<ItemView>,
+        /** Unique among the groups shown together, whatever the
+         * names (a context may be called "No context"). */
+        val key: String = name,
+    )
 
     private fun notDeferred(item: ItemView, today: LocalDate): Boolean =
         item.deferUntil?.let { day(it) <= today } ?: true
