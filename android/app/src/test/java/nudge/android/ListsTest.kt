@@ -170,4 +170,53 @@ class ListsTest {
 
         assertEquals(2, keys.toSet().size)
     }
+
+    @Test
+    fun projectTree_ByNameUnderParents_WithOwnOpenCounts() {
+        val copy = copyOf(
+            Fixtures.item("1", "Paint").copy(projectId = "kitchen"),
+            Fixtures.item("2", "Tiles").copy(projectId = "kitchen"),
+            Fixtures.item("3", "Plan").copy(projectId = "house"),
+            Fixtures.item("4", "Done here").copy(projectId = "house"),
+        ).copy(
+            projects = listOf(
+                ProjectView("kitchen", "Kitchen", parentId = "house"),
+                ProjectView("garden", "garden"),
+                ProjectView("house", "House"),
+                ProjectView("bath", "Bathroom", parentId = "house"),
+                ProjectView("lost", "Orphan", parentId = "gone"),
+            ),
+        )
+
+        assertEquals(
+            listOf(
+                Triple("garden", 0, 0),
+                Triple("House", 0, 1),
+                Triple("Bathroom", 1, 0),
+                Triple("Kitchen", 1, 2),
+                Triple("Orphan", 0, 0),
+            ),
+            Lists.projectTree(copy, hidden = setOf("4"))
+                .map { Triple(it.project.name, it.depth, it.openItems) },
+        )
+    }
+
+    @Test
+    fun project_ItsItemsByList_InTheWebOrder() {
+        val copy = copyOf(
+            Fixtures.item("1", "Maybe", list = "someday").copy(projectId = "p"),
+            Fixtures.item("2", "Do").copy(projectId = "p"),
+            Fixtures.item("3", "New", list = "inbox").copy(projectId = "p"),
+            Fixtures.item("4", "Elsewhere").copy(projectId = "q"),
+        )
+
+        assertEquals(
+            listOf(
+                "Inbox" to listOf("New"),
+                "Next action" to listOf("Do"),
+                "Someday/maybe" to listOf("Maybe"),
+            ),
+            Lists.project(copy, "p").map { g -> g.name to g.items.map { it.title } },
+        )
+    }
 }

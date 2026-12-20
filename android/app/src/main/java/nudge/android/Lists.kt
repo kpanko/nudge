@@ -75,6 +75,59 @@ object Lists {
             .filter { it.items.isNotEmpty() }
     }
 
+    /**
+     * Every project as a tree, as the web app's Projects page lists
+     * them: by name at each level, each under its parent, with its
+     * own open items counted (not those of the projects under it).
+     * A project whose parent is not in the copy is shown at the top.
+     */
+    fun projectTree(
+        copy: LocalCopy,
+        hidden: Set<String> = emptySet(),
+    ): List<ProjectLine> {
+        val ids = copy.projects.map { it.id }.toSet()
+        val counts = copy.items
+            .filter { it.id !in hidden && it.projectId != null }
+            .groupingBy { it.projectId!! }
+            .eachCount()
+        val children = copy.projects.groupBy {
+            it.parentId?.takeIf { parent -> parent in ids }
+        }
+        val lines = mutableListOf<ProjectLine>()
+        val seen = mutableSetOf<String>()
+        fun add(parent: String?, depth: Int) {
+            val level = children[parent].orEmpty()
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+            for (project in level) {
+                // A loop in the parents is drawn once, not forever.
+                if (!seen.add(project.id)) {
+                    continue
+                }
+                lines += ProjectLine(project, depth, counts[project.id] ?: 0)
+                add(project.id, depth + 1)
+            }
+        }
+        add(null, 0)
+        return lines
+    }
+
+    /**
+     * One project's open items by list, in the web app's order and
+     * words: Inbox, Next action, Waiting for, Someday/maybe.
+     */
+    fun project(
+        copy: LocalCopy,
+        projectId: String,
+        hidden: Set<String> = emptySet(),
+    ): List<Group> {
+        val items = copy.items
+            .filter { it.id !in hidden && it.projectId == projectId }
+            .sortedWith(byDue)
+        return LIST_NAMES.map { (list, name) ->
+            Group(name, items.filter { it.list == list }, key = list)
+        }.filter { it.items.isNotEmpty() }
+    }
+
     /** True if [item] is deferred past [today]: not actionable yet. */
     fun deferred(item: ItemView, today: LocalDate): Boolean =
         !notDeferred(item, today)
@@ -94,6 +147,20 @@ object Lists {
             .filter { it.id !in hidden && it.list == "nextAction" }
             .filter { item -> notDeferred(item, today) }
             .sortedWith(byDue)
+
+    /** A project in the tree; [depth] 0 at the top. */
+    data class ProjectLine(
+        val project: ProjectView,
+        val depth: Int,
+        val openItems: Int,
+    )
+
+    private val LIST_NAMES = listOf(
+        "inbox" to "Inbox",
+        "nextAction" to "Next action",
+        "waitingFor" to "Waiting for",
+        "someday" to "Someday/maybe",
+    )
 
     /** A heading and its rows. */
     data class Group(

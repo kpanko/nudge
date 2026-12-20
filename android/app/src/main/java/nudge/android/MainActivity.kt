@@ -35,7 +35,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.MailOutline
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -55,8 +60,9 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -76,6 +82,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -203,6 +210,9 @@ fun MainScreen(state: MainState, actions: MainActions) {
     var page by rememberSaveable { mutableStateOf(Page.Lists) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var adding by rememberSaveable { mutableStateOf(false) }
+    // The project open in the Projects tab; Back, or the tab again,
+    // returns to the tree.
+    var openProject by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val settingUp = !state.hasToken
@@ -212,6 +222,11 @@ fun MainScreen(state: MainState, actions: MainActions) {
     // its own would.
     BackHandler(enabled = shown != Page.Lists && !settingUp) {
         page = Page.Lists
+    }
+    BackHandler(
+        enabled = shown == Page.Lists && tab == PROJECTS && openProject != null,
+    ) {
+        openProject = null
     }
 
     // The item whose Undo shows, gone from the bar once its tick
@@ -281,6 +296,26 @@ fun MainScreen(state: MainState, actions: MainActions) {
                 },
             )
         },
+        bottomBar = {
+            if (shown == Page.Lists) {
+                val counts = tabCounts(state)
+                NavigationBar {
+                    TABS.forEachIndexed { index, (name, icon) ->
+                        NavigationBarItem(
+                            selected = tab == index,
+                            onClick = {
+                                if (index == PROJECTS) {
+                                    openProject = null
+                                }
+                                tab = index
+                            },
+                            icon = { TabIcon(icon, counts[index]) },
+                            label = { Text(name, maxLines = 1) },
+                        )
+                    }
+                }
+            }
+        },
         floatingActionButton = {
             if (shown == Page.Lists && state.copy != null) {
                 FloatingActionButton(onClick = { adding = true }) {
@@ -312,7 +347,8 @@ fun MainScreen(state: MainState, actions: MainActions) {
                 Page.Lists -> ListsView(
                     state,
                     tab,
-                    onTab = { tab = it },
+                    openProject,
+                    onOpenProject = { openProject = it },
                     onSync = actions.sync,
                     onTick = tick,
                     modifier = Modifier.weight(1f),
@@ -380,7 +416,8 @@ private fun MainMenu(
 private fun ListsView(
     state: MainState,
     tab: Int,
-    onTab: (Int) -> Unit,
+    openProject: String?,
+    onOpenProject: (String?) -> Unit,
     onSync: () -> Unit,
     onTick: (ItemView) -> Unit,
     modifier: Modifier,
@@ -393,14 +430,6 @@ private fun ListsView(
     val missed = copy?.let {
         missedReminders(it, state.firings, hidden, System.currentTimeMillis())
     }.orEmpty()
-    // The Today tab counts what is late or due today, as the web
-    // app's Today link does; Missed counts its rows.
-    val counts = listOf(
-        agenda.filter { it.name != WEEK }.sumOf { it.items.size },
-        0,
-        0,
-        missed.size,
-    )
     // Pulled down by hand: the spinner shows for that sync only,
     // not for the one each return to the app starts.
     var pulled by remember { mutableStateOf(false) }
@@ -411,15 +440,6 @@ private fun ListsView(
     }
 
     Column(modifier) {
-        TabRow(selectedTabIndex = tab) {
-            TABS.forEachIndexed { index, name ->
-                Tab(
-                    selected = tab == index,
-                    onClick = { onTab(index) },
-                    text = { TabLabel(name, counts[index]) },
-                )
-            }
-        }
         PullToRefreshBox(
             isRefreshing = pulled && state.syncing,
             onRefresh = {
@@ -462,28 +482,200 @@ private fun ListsView(
                     Lists.nextByContext(copy, today, hidden),
                     "No next actions.",
                 ) { _, item -> row(item, null) }
+                PROJECTS -> {
+                    val shown = openProject
+                        ?.let { id -> copy.projects.find { it.id == id } }
+                    if (shown == null) {
+                        ProjectTree(
+                            Lists.projectTree(copy, hidden),
+                            onOpen = onOpenProject,
+                        )
+                    } else {
+                        ProjectPage(
+                            shown,
+                            copy,
+                            hidden,
+                            onOpen = onOpenProject,
+                            onClose = { onOpenProject(null) },
+                        ) { item ->
+                            // Every row is in this project; none names it.
+                            ItemRow(item, null, today, onTick)
+                        }
+                    }
+                }
                 else -> MissedList(missed, zone, row)
             }
         }
     }
 }
 
-private const val WEEK = "Next seven days"
-private val TABS = listOf("Today", "Inbox", "Next", "Missed")
+/** The bottom bar's views, as the web app's phone bar has them. */
+private val TABS = listOf(
+    "Today" to Icons.Filled.DateRange,
+    "Inbox" to Icons.Filled.MailOutline,
+    "Next" to Icons.Filled.PlayArrow,
+    "Projects" to Icons.AutoMirrored.Filled.List,
+    "Missed" to Icons.Filled.Notifications,
+)
 
+/**
+ * The bottom bar's counts: Today what is late or due today, as the
+ * web app's Today link counts; Missed its rows; none on the others.
+ */
 @Composable
-private fun TabLabel(name: String, count: Int) {
-    if (count == 0) {
-        Text(name)
+private fun tabCounts(state: MainState): List<Int> {
+    val copy = state.copy ?: return TABS.map { 0 }
+    val hidden = state.completing + state.finishing
+    val today by rememberToday(zoneOf(copy.timeZone))
+    val late = Lists.today(copy, today, hidden).size
+    val missed = missedReminders(
+        copy,
+        state.firings,
+        hidden,
+        System.currentTimeMillis(),
+    ).size
+    return listOf(late, 0, 0, 0, missed)
+}
+private const val PROJECTS = 3
+
+/** The Projects tab: every project as a tree, with its open items
+ * counted; a tap opens it. */
+@Composable
+private fun ProjectTree(
+    lines: List<Lists.ProjectLine>,
+    onOpen: (String) -> Unit,
+) {
+    if (lines.isEmpty()) {
+        Empty("No projects yet. Make them on the web.")
         return
     }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 88.dp),
     ) {
-        Text(name)
-        Badge { Text("$count") }
+        items(lines, key = { it.project.id }) { line ->
+            ProjectRow(line.project.name, line.openItems, line.depth) {
+                onOpen(line.project.id)
+            }
+            HorizontalDivider()
+        }
+    }
+}
+
+@Composable
+private fun ProjectRow(
+    name: String,
+    open: Int,
+    depth: Int,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(
+                start = 16.dp + 20.dp * depth,
+                end = 16.dp,
+                top = 14.dp,
+                bottom = 14.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "#",
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(end = 12.dp),
+        )
+        Text(
+            name,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        if (open > 0) {
+            Text(
+                "$open",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * One project, as its web page shows it: the projects under it,
+ * then its open items by list.
+ */
+@Composable
+private fun ProjectPage(
+    project: ProjectView,
+    copy: LocalCopy,
+    hidden: Set<String>,
+    onOpen: (String) -> Unit,
+    onClose: () -> Unit,
+    row: @Composable (ItemView) -> Unit,
+) {
+    val groups = Lists.project(copy, project.id, hidden)
+    val children = Lists.projectTree(copy, hidden)
+        .filter { it.project.parentId == project.id }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 88.dp),
+    ) {
+        item(key = "head") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "All projects",
+                    )
+                }
+                Text(
+                    project.name,
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            }
+        }
+        if (children.isNotEmpty()) {
+            heading(Lists.Group("Projects in it", emptyList(), "children"))
+            items(children, key = { "child/" + it.project.id }) { line ->
+                ProjectRow(line.project.name, line.openItems, 0) {
+                    onOpen(line.project.id)
+                }
+                HorizontalDivider()
+            }
+        }
+        for (group in groups) {
+            heading(group)
+            items(group.items, key = { group.key + "/" + it.id }) { item ->
+                row(item)
+                HorizontalDivider()
+            }
+        }
+        if (groups.isEmpty()) {
+            item(key = "empty") {
+                Text(
+                    "No open items in this project.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(24.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabIcon(icon: ImageVector, count: Int) {
+    BadgedBox(
+        badge = {
+            if (count > 0) {
+                Badge { Text("$count") }
+            }
+        },
+    ) {
+        Icon(icon, contentDescription = null)
     }
 }
 
