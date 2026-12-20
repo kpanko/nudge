@@ -1,0 +1,97 @@
+@*
+   Every project, as a tree, beside the page on a wide screen, as
+   Todoist's sidebar lists them: one click to any project. Drawn with
+   the page (static), so a project made, renamed or moved shows from
+   the next page on. Hidden on narrower screens, where the views'
+   Projects link opens the same list (see app.css).
+*@
+@inject UiQueries Queries
+@inject NavigationManager Navigation
+
+<nav class="project-nav" aria-label="Projects">
+    <a class="project-nav-head" href="/projects">Projects</a>
+    @if (_lines.Count == 0)
+    {
+        <p class="project-nav-none">No projects yet.</p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var (project, depth) in _lines)
+            {
+                var href = $"/projects/{project.Id}";
+                <li style="@Indent(depth)">
+                    <a href="@href"
+                       class="@(IsCurrent(project) ? "active" : null)"
+                       aria-current="@(IsCurrent(project) ? "page" : null)">
+                        @project.Name
+                    </a>
+                </li>
+            }
+        </ul>
+    }
+</nav>
+
+@code {
+    private IReadOnlyList<(Project Project, int Depth)> _lines = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _lines = Tree(await Queries.ProjectsAsync());
+    }
+
+    /// <summary>Each level by name, each project under its parent,
+    /// as the Projects page orders them; a project whose parent is
+    /// missing is shown at the top. Projects only, not their items,
+    /// so it costs one small query per page.</summary>
+    public static IReadOnlyList<(Project Project, int Depth)> Tree(
+        IReadOnlyList<Project> projects)
+    {
+        var ids = projects.Select(p => p.Id).ToHashSet();
+        var lines = new List<(Project, int)>();
+        var seen = new HashSet<Guid>();
+
+        void Add(
+            Guid? parent,
+            int depth)
+        {
+            foreach (var project in projects
+                .Where(p => (p.Parent is { } up && ids.Contains(up.Id)
+                        ? up.Id
+                        : (Guid?)null) == parent)
+                .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                if (!seen.Add(project.Id))
+                {
+                    continue;
+                }
+
+                lines.Add((project, depth));
+                Add(project.Id, depth + 1);
+            }
+        }
+
+        Add(null, 0);
+        return lines;
+    }
+
+    private bool IsCurrent(Project project)
+    {
+        var path = Navigation.ToBaseRelativePath(Navigation.Uri);
+        var end = path.IndexOfAny(['?', '#']);
+        path = end < 0 ? path : path[..end];
+        return string.Equals(
+            path.TrimEnd('/'),
+            $"projects/{project.Id}",
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>In the invariant culture: 1.5rem, never 1,5rem.
+    /// </summary>
+    private static string Indent(int depth)
+    {
+        return string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"padding-left: {depth}rem");
+    }
+}

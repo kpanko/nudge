@@ -2233,3 +2233,80 @@ main .item:has(> a:focus-visible) {
         text-underline-offset: 0.2em;
     }
 }
+
+/* The projects beside the page (ProjectNav), as Todoist's sidebar
+   lists them, on a screen wide enough for both. Narrower, the shell
+   lays out nothing and the list is hidden: the views' Projects link
+   opens the same list. */
+.shell {
+    display: contents;
+}
+
+.project-nav {
+    display: none;
+}
+
+@media (min-width: 72rem) {
+    .shell {
+        display: grid;
+        grid-template-columns: 15rem minmax(0, 1fr);
+        align-items: start;
+    }
+
+    .project-nav {
+        position: sticky;
+        top: 0;
+        display: block;
+        max-height: 100vh;
+        padding: var(--space-4) var(--space-2) var(--space-4) var(--space-4);
+        overflow-y: auto;
+    }
+
+    .project-nav ul {
+        padding: 0;
+        margin: 0;
+        list-style: none;
+    }
+
+    .project-nav a {
+        display: block;
+        padding: var(--space-1) var(--space-2);
+        border-radius: var(--radius-s);
+        color: var(--text);
+        text-decoration: none;
+        overflow-wrap: anywhere;
+    }
+
+    .project-nav a::before {
+        content: "# ";
+        color: var(--muted);
+    }
+
+    .project-nav a.project-nav-head {
+        margin-bottom: var(--space-1);
+        font-weight: 600;
+    }
+
+    .project-nav a.project-nav-head::before {
+        content: none;
+    }
+
+    .project-nav a:hover {
+        background: var(--surface-2);
+    }
+
+    .project-nav a.active {
+        background: var(--accent);
+        color: var(--on-accent);
+        font-weight: 600;
+    }
+
+    .project-nav a.active::before {
+        color: inherit;
+    }
+
+    .project-nav-none {
+        padding: 0 var(--space-2);
+        color: var(--muted);
+    }
+}

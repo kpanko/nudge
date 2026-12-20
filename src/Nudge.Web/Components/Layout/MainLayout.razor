@@ -54,6 +54,14 @@
     }
 </header>
 
+@* On a wide screen the projects stand beside the page, as in
+   Todoist's sidebar; elsewhere the shell lays out nothing (see
+   app.css). *@
+<div class="shell">
+@if (SignedIn)
+{
+    <ProjectNav />
+}
 <main>
     @if (SignedIn)
     {
@@ -78,6 +86,7 @@
         <Notice />
     }
 </main>
+</div>
 
 <footer class="version" title="@AppVersion.Current.Commit">
     @AppVersion.Current.Display
