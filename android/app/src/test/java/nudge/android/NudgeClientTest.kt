@@ -172,6 +172,30 @@ class NudgeClientTest {
         )
     }
 
+    // The server keeps a key only for a write it made, so a key used
+    // before with another body (an older app's wording) was done.
+    @Test
+    fun keyUsedBefore_IsDone() = runTest {
+        server.enqueue(MockResponse().setResponseCode(422))
+        server.enqueue(MockResponse().setResponseCode(422))
+        server.enqueue(MockResponse().setResponseCode(422))
+
+        assertEquals(
+            CompleteOutcome.Done,
+            client().reschedule(
+                PendingReschedule("item-1", date = "2026-12-23", occurrence = "2026-12-22"),
+            ),
+        )
+        assertEquals(
+            CompleteOutcome.Done,
+            client().complete(PendingComplete("item-1", "2026-12-22")),
+        )
+        assertEquals(
+            CompleteOutcome.Done,
+            client().write("DELETE", listOf("api", "items", "i"), null, "k"),
+        )
+    }
+
     @Test
     fun refused_GivesTheServersReason() = runTest {
         val problem = "application/problem+json"

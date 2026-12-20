@@ -36,6 +36,14 @@ sealed interface CompleteOutcome {
     data class Refused(val reason: String) : CompleteOutcome
 }
 
+/**
+ * The server's answer when an idempotency key was used before with
+ * another body. It keeps a key only for a write it made, so the
+ * change was made: by this app before an update changed how it
+ * words that change.
+ */
+private const val KEY_USED = 422
+
 /** Talks to the Nudge server with an API token. */
 class NudgeClient(
     private val serverUrl: String,
@@ -111,7 +119,7 @@ class NudgeClient(
             try {
                 http.newCall(request).execute().use { response ->
                     when (response.code) {
-                        in 200..299 -> CompleteOutcome.Done
+                        in 200..299, KEY_USED -> CompleteOutcome.Done
                         401 -> throw SyncFailure(
                             "The server refused the API token.",
                         )
@@ -171,7 +179,7 @@ class NudgeClient(
             try {
                 http.newCall(request).execute().use { response ->
                     when (response.code) {
-                        in 200..299 -> CompleteOutcome.Done
+                        in 200..299, KEY_USED -> CompleteOutcome.Done
                         401, 408, 429 -> throw SyncFailure(
                             "The server answered ${response.code}.",
                         )
@@ -223,7 +231,7 @@ class NudgeClient(
         try {
             http.newCall(request).execute().use { response ->
                 when (response.code) {
-                    in 200..299 -> CompleteOutcome.Done
+                    in 200..299, KEY_USED -> CompleteOutcome.Done
                     401, 408, 429 -> throw SyncFailure(
                         "The server answered ${response.code}.",
                     )

@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -147,7 +150,7 @@ private fun MainScreen(
     onUpdate: () -> Unit,
     onGoogle: (String) -> Unit,
     onAdd: (String, LocalDate?) -> Boolean,
-    onDismissRefused: () -> Unit,
+    onDismissRefused: (List<Refusal>) -> Unit,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showHealth by rememberSaveable { mutableStateOf(false) }
@@ -181,7 +184,7 @@ private fun MainScreen(
         }
         state.update?.let { UpdateBar(it, onUpdate) }
         if (state.refused.isNotEmpty()) {
-            RefusedBar(state.refused, onDismissRefused)
+            RefusedBar(state.refused) { onDismissRefused(state.refused) }
         }
         if (showHealth) {
             HealthView(Modifier.weight(1f))
@@ -462,7 +465,15 @@ private fun UpdateBar(update: LatestBuild, onUpdate: () -> Unit) {
  */
 @Composable
 private fun RefusedBar(refused: List<Refusal>, onDismiss: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    var all by rememberSaveable { mutableStateOf(false) }
+    val shown = if (all) refused.size else SHOWN_REFUSALS
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(max = 240.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (refused.size == 1) {
@@ -478,7 +489,7 @@ private fun RefusedBar(refused: List<Refusal>, onDismiss: () -> Unit) {
                 Text("Dismiss")
             }
         }
-        refused.asReversed().take(SHOWN_REFUSALS).forEach {
+        refused.asReversed().take(shown).forEach {
             Text(
                 Refusals.line(it),
                 style = MaterialTheme.typography.bodySmall,
@@ -486,10 +497,15 @@ private fun RefusedBar(refused: List<Refusal>, onDismiss: () -> Unit) {
             )
         }
         if (refused.size > SHOWN_REFUSALS) {
-            Text(
-                "and ${refused.size - SHOWN_REFUSALS} more.",
-                style = MaterialTheme.typography.bodySmall,
-            )
+            TextButton(onClick = { all = !all }) {
+                Text(
+                    if (all) {
+                        "Show fewer"
+                    } else {
+                        "Show ${refused.size - SHOWN_REFUSALS} more"
+                    },
+                )
+            }
         }
     }
 }

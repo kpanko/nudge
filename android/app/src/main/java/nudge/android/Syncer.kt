@@ -90,6 +90,8 @@ object Syncer {
 
         if (changed) {
             store(context).clear()
+            Refusals(context).clear()
+            Refusals.cancelNotification(context)
             settings.lastSyncAt = 0
             Alarms.refresh(context)
             PushWorker.setUpAgain(context)

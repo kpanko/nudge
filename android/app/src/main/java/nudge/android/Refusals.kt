@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import java.time.LocalDate
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
@@ -37,14 +39,23 @@ class Refusals(context: Context) {
     fun load(): List<Refusal> = synchronized(LOCK) { read() }
 
     fun add(refusal: Refusal) = synchronized(LOCK) {
-        val all = (read() + refusal).takeLast(MAX)
+        write((read() + refusal).takeLast(MAX))
+    }
+
+    /** Takes off the refusals the owner was shown, keeping any that
+     * came since. */
+    fun remove(shown: Collection<Refusal>) = synchronized(LOCK) {
+        write(read() - shown.toSet())
+    }
+
+    /** Forgets them all: a new server or token starts over. */
+    fun clear() = synchronized(LOCK) { write(emptyList()) }
+
+    private fun write(all: List<Refusal>) {
         prefs.edit()
             .putString(KEY, NudgeJson.encodeToString(LIST, all))
             .commit()
-    }
-
-    fun clear() = synchronized(LOCK) {
-        prefs.edit().remove(KEY).commit()
+        _changed.value += 1
     }
 
     private fun read(): List<Refusal> {
@@ -67,6 +78,11 @@ class Refusals(context: Context) {
         private const val KEY = "refused_changes"
         private val LIST = ListSerializer(Refusal.serializer())
         private val LOCK = Any()
+        private val _changed = MutableStateFlow(0L)
+
+        /** Counts changes to the list, so an open screen shows a
+         * refusal at once, whether or not a sync follows. */
+        val changed: StateFlow<Long> = _changed
 
         private const val CHANNEL_ID = "refused"
         private const val NOTIFICATION_ID = 0x5eed
@@ -131,11 +147,18 @@ class Refusals(context: Context) {
             } else {
                 "Change not saved"
             }
+            // On a locked screen, only that a change was not saved.
+            val public = Notification.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_notify_error)
+                .setContentTitle(title)
+                .build()
             val notification = Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_notify_error)
                 .setContentTitle(title)
                 .setContentText(line(refusal))
                 .setStyle(Notification.BigTextStyle().bigText(line(refusal)))
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(public)
                 .setAutoCancel(true)
                 .setContentIntent(open)
                 .build()
