@@ -74,7 +74,10 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     fun quickAdd(title: String, due: LocalDate?): Boolean {
         val added = Alarms.addItem(getApplication(), title, due = due) != null
         if (!added) {
-            settings.lastError = "The phone could not save the new item."
+            settings.lastError = SAVE_FAILED
+        } else if (settings.lastError == SAVE_FAILED) {
+            // Only this one: a sync's error stays until a sync clears it.
+            settings.lastError = ""
         }
         reload()
         return added
@@ -195,4 +198,8 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         } catch (e: IOException) {
             null
         }
+
+    private companion object {
+        const val SAVE_FAILED = "The phone could not save the new item."
+    }
 }
