@@ -6,14 +6,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 
 /** What POST /phone/token answers. */
 @kotlinx.serialization.Serializable
@@ -22,14 +25,15 @@ data class SignedIn(val token: String, val name: String)
 /** Why a sync did not happen, in words for the status line. */
 class SyncFailure(message: String) : Exception(message)
 
-/** What the server made of a completion sent from the phone. */
-enum class CompleteOutcome {
-    /** Completed, now or by an earlier send of the same key. */
-    Done,
+/** What the server made of a change sent from the phone. */
+sealed interface CompleteOutcome {
+    /** Done, now or by an earlier send of the same key. */
+    data object Done : CompleteOutcome
 
     /** Refused for good (already completed, deleted, not the
-     * current occurrence): the server's state stands. */
-    Refused,
+     * current occurrence): the server's state stands. [reason] is
+     * the server's own words, or its status code. */
+    data class Refused(val reason: String) : CompleteOutcome
 }
 
 /** Talks to the Nudge server with an API token. */
@@ -116,7 +120,7 @@ class NudgeClient(
                             "The server answered ${response.code}.",
                         )
 
-                        in 400..499 -> CompleteOutcome.Refused
+                        in 400..499 -> refused(response)
                         else -> throw SyncFailure(
                             "The server answered ${response.code}.",
                         )
@@ -150,6 +154,11 @@ class NudgeClient(
                     if (pending.time != null) {
                         put("time", JsonPrimitive(pending.time))
                     }
+                    // The occurrence moved, so a move made for one
+                    // completed elsewhere meanwhile is refused.
+                    if (pending.occurrence != null) {
+                        put("occurrence", JsonPrimitive(pending.occurrence))
+                    }
                 }
             }.toString()
             val json = body.toRequestBody("application/json".toMediaType())
@@ -167,7 +176,7 @@ class NudgeClient(
                             "The server answered ${response.code}.",
                         )
 
-                        in 400..499 -> CompleteOutcome.Refused
+                        in 400..499 -> refused(response)
                         else -> throw SyncFailure(
                             "The server answered ${response.code}.",
                         )
@@ -219,7 +228,7 @@ class NudgeClient(
                         "The server answered ${response.code}.",
                     )
 
-                    in 400..499 -> CompleteOutcome.Refused
+                    in 400..499 -> refused(response)
                     else -> throw SyncFailure(
                         "The server answered ${response.code}.",
                     )
@@ -230,6 +239,30 @@ class NudgeClient(
                 "No connection to the server (${e.message}).",
             )
         }
+    }
+
+    /** A refusal for good, with the reason the server gave: its
+     * problem's detail, else its first field error, else its
+     * title. */
+    private fun refused(response: Response): CompleteOutcome.Refused {
+        val problem = try {
+            response.body?.string()
+                ?.let { NudgeJson.parseToJsonElement(it) as? JsonObject }
+        } catch (e: IOException) {
+            null
+        } catch (e: SerializationException) {
+            null
+        }
+        val firstError = (problem?.get("errors") as? JsonObject)
+            ?.values
+            ?.firstNotNullOfOrNull { (it as? JsonArray)?.firstOrNull() }
+        val said = listOf(problem?.get("detail"), firstError, problem?.get("title"))
+            .firstNotNullOfOrNull {
+                (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+            }
+        return CompleteOutcome.Refused(
+            said ?: "The server answered ${response.code}.",
+        )
     }
 
     /**

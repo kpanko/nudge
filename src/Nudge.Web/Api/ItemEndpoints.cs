@@ -89,7 +89,7 @@ internal static class ItemEndpoints
             StatusCodes.Status200OK,
             EditAsync,
             hints: PatchHints);
-        api.MapWrite<DueInput, ItemView>(
+        api.MapWrite<RescheduleRequest, ItemView>(
             "PUT",
             One + "/due",
             "RescheduleItem",
@@ -383,10 +383,21 @@ internal static class ItemEndpoints
         return WriteOutcome.Ok(() => ItemView.Of(item));
     }
 
-    internal static Task<WriteOutcome<ItemView>> RescheduleAsync(
-        Write<DueInput> write)
+    /// <summary>
+    /// Moves the item to the date and time given. An occurrence, if
+    /// named, must be the current one, as for completing.
+    /// </summary>
+    internal static async Task<WriteOutcome<ItemView>> RescheduleAsync(
+        Write<RescheduleRequest> write)
     {
-        return RescheduleAsync(write, keepOmitted: false);
+        var item = await FindAsync(write);
+        if (write.Body.Occurrence is { } named)
+        {
+            CheckOccurrence(item, named, "moved");
+        }
+
+        item.SetDue(write.Body.Date, write.Body.Time);
+        return WriteOutcome.Ok(() => ItemView.Of(item));
     }
 
     // The web UI edits one field. The public PUT still replaces both.

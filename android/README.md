@@ -80,7 +80,12 @@ phone, shown at once"):
   goes (offline for more than two weeks), it hides the item until
   the server answers.
 - It is sent with an idempotency key as soon as there is a network,
-  oldest first; one the server refuses for good is dropped.
+  oldest first; one the server refuses for good is dropped, and
+  listed at the top of the main screen with the server's reason
+  (with a notification) until dismissed. Moving a repeating item
+  names the occurrence it moves, as completing and skipping do, so
+  a move made for an occurrence finished elsewhere meanwhile is
+  refused rather than dragging the next one back.
 - A sent change stays in the queue, still shown, until a sync that
   started after it is saved, so the item never flicks back to how it
   was. Showing it again on a copy that already has it changes

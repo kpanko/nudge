@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
                         ::openUpdate,
                         ::signInWithGoogle,
                         model::quickAdd,
+                        model::dismissRefused,
                     )
                 }
             }
@@ -146,6 +147,7 @@ private fun MainScreen(
     onUpdate: () -> Unit,
     onGoogle: (String) -> Unit,
     onAdd: (String, LocalDate?) -> Boolean,
+    onDismissRefused: () -> Unit,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showHealth by rememberSaveable { mutableStateOf(false) }
@@ -178,6 +180,9 @@ private fun MainScreen(
             }
         }
         state.update?.let { UpdateBar(it, onUpdate) }
+        if (state.refused.isNotEmpty()) {
+            RefusedBar(state.refused, onDismissRefused)
+        }
         if (showHealth) {
             HealthView(Modifier.weight(1f))
         } else if (showSettings || settingUp) {
@@ -450,6 +455,46 @@ private fun UpdateBar(update: LatestBuild, onUpdate: () -> Unit) {
         }
     }
 }
+
+/**
+ * Changes the server refused, newest first, so none is lost without
+ * a word. The lists already show what the server has.
+ */
+@Composable
+private fun RefusedBar(refused: List<Refusal>, onDismiss: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (refused.size == 1) {
+                    "The server did not take a change:"
+                } else {
+                    "The server did not take ${refused.size} changes:"
+                },
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onDismiss) {
+                Text("Dismiss")
+            }
+        }
+        refused.asReversed().take(SHOWN_REFUSALS).forEach {
+            Text(
+                Refusals.line(it),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+        }
+        if (refused.size > SHOWN_REFUSALS) {
+            Text(
+                "and ${refused.size - SHOWN_REFUSALS} more.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+private const val SHOWN_REFUSALS = 3
 
 @Composable
 private fun StatusLine(state: MainState) {

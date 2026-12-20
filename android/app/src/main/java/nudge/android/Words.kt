@@ -24,6 +24,8 @@ object Words {
         return if (time == null) day else "$day $time"
     }
 
+    fun day(date: LocalDate): String = date.format(dayFormat)
+
     fun instant(instant: Instant, zone: ZoneId): String {
         val local = instant.atZone(zone)
         return local.toLocalDate().format(dayFormat) + " " +
