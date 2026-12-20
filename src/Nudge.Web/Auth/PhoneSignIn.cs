@@ -43,10 +43,25 @@ public static partial class PhoneSignIn
 
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(5);
 
+    /// <summary>The longest part of a token's name taken from the
+    /// phone's own name.</summary>
+    public const int MaxLabelLength = 24;
+
     /// <param name="Code">The one-time code from the page.</param>
     /// <param name="Verifier">The app's secret whose SHA-256 was the
     /// challenge.</param>
-    public sealed record TokenRequest(string? Code, string? Verifier);
+    /// <param name="Device">What the phone calls itself, such as its
+    /// model, so that the owner can tell phones apart. Optional.
+    /// </param>
+    /// <param name="Replaces">The token the app signed in with
+    /// before, if it has one: it is signed out with this sign-in, so
+    /// one phone signing in again keeps one token. Holding it is
+    /// the proof that it is this phone's. Optional.</param>
+    public sealed record TokenRequest(
+        string? Code,
+        string? Verifier,
+        string? Device = null,
+        string? Replaces = null);
 
     /// <param name="Token">The API token, shown this once.</param>
     /// <param name="Name">Its name, to revoke it by.</param>
@@ -148,23 +163,21 @@ public static partial class PhoneSignIn
         }
 
         var now = clock.GetUtcNow();
-        var name = TokenNamePrefix
-            + now.UtcDateTime.ToString(
-                "yyyyMMdd-HHmmss",
-                System.Globalization.CultureInfo.InvariantCulture)
-            + "-"
-            + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(3));
-        // One phone, one sign-in: the tokens earlier sign-ins made
-        // are revoked with the same save that makes the new one.
-        // Tokens made by hand, under other names, are left alone.
-        var earlier = await db.ApiTokens
-            .Where(
-                row => row.Name.StartsWith(TokenNamePrefix)
-                    && row.RevokedAt == null)
-            .ToListAsync(cancellationToken);
-        foreach (var row in earlier)
+        var name = TokenName(request.Device, now);
+        // Each phone has its own sign-in; signing in on one leaves
+        // the others signed in. Only the token this phone held
+        // before, if it sent it, is signed out with the same save
+        // that makes the new one.
+        if (request.Replaces is { } replaces
+            && await PhoneTokens.FindAsync(db, replaces, cancellationToken)
+                is { } earlier)
         {
-            row.Revoke(now);
+            await PhoneTokens.SignOutAsync(
+                db,
+                earlier,
+                now,
+                save: false,
+                cancellationToken);
         }
 
         var (token, _) = await ApiTokens.CreateAsync(
@@ -173,6 +186,37 @@ public static partial class PhoneSignIn
             now,
             cancellationToken);
         return Results.Json(new TokenReply(token, name));
+    }
+
+    /// <summary>The name of a new phone token: the prefix, the
+    /// phone's name if it sent one, the time, and a random end, so
+    /// that two sign-ins in one second still get two names.</summary>
+    public static string TokenName(string? device, DateTimeOffset now)
+    {
+        var label = Label(device);
+        return TokenNamePrefix
+            + (label.Length > 0 ? label + "-" : "")
+            + now.UtcDateTime.ToString(
+                "yyyyMMdd-HHmmss",
+                System.Globalization.CultureInfo.InvariantCulture)
+            + "-"
+            + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(3));
+    }
+
+    /// <summary>A phone's name as a token's name can hold it:
+    /// letters and digits, runs of anything else made one '-', at
+    /// most <see cref="MaxLabelLength"/> characters.</summary>
+    public static string Label(string? device)
+    {
+        if (device is null)
+        {
+            return "";
+        }
+
+        var label = NotLabelPattern().Replace(device.Trim(), "-").Trim('-');
+        return label.Length <= MaxLabelLength
+            ? label
+            : label[..MaxLabelLength].TrimEnd('-');
     }
 
     /// <summary>A plain page, with the button when there is a code.
@@ -210,6 +254,9 @@ public static partial class PhoneSignIn
 
     [GeneratedRegex(@"^[A-Za-z0-9_-]+\z")]
     private static partial Regex Base64UrlPattern();
+
+    [GeneratedRegex(@"[^A-Za-z0-9]+")]
+    private static partial Regex NotLabelPattern();
 
     // RFC 7636: 43 to 128 unreserved characters.
     [GeneratedRegex(@"^[A-Za-z0-9._~-]{43,128}\z")]

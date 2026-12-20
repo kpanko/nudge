@@ -390,9 +390,17 @@ class NudgeClient(
     /**
      * Trades the one-time code from the server's sign-in page, and
      * the verifier behind its challenge, for an API token of this
-     * phone's own (POST /phone/token). Needs no token.
+     * phone's own (POST /phone/token). Needs no token. [device] names
+     * the phone on the server's Phones page; [replaces] is the token
+     * this phone signed in with before, if any, which the server signs
+     * out, so that other phones stay signed in and this one keeps one.
      */
-    suspend fun signIn(code: String, verifier: String): String =
+    suspend fun signIn(
+        code: String,
+        verifier: String,
+        device: String? = null,
+        replaces: String? = null,
+    ): String =
         withContext(Dispatchers.IO) {
             val url = base().newBuilder()
                 .addPathSegments("phone/token")
@@ -400,6 +408,12 @@ class NudgeClient(
             val body = buildJsonObject {
                 put("code", JsonPrimitive(code))
                 put("verifier", JsonPrimitive(verifier))
+                if (!device.isNullOrBlank()) {
+                    put("device", JsonPrimitive(device))
+                }
+                if (!replaces.isNullOrBlank()) {
+                    put("replaces", JsonPrimitive(replaces))
+                }
             }.toString()
             val request = Request.Builder()
                 .url(url)

@@ -104,6 +104,13 @@ public static partial class ApiTokens
         }
 
         row.Revoke(now);
+        // No more pushes to a client that can no longer sync.
+        if (await db.PushDevices.FindAsync([row.Name], cancellationToken)
+            is { } push)
+        {
+            db.PushDevices.Remove(push);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return row;
     }

@@ -38,11 +38,13 @@ internal static class PushEndpoints
                 "The phone's Firebase Cloud Messaging token, kept under"
                 + " the name of the API token the request is made with:"
                 + " one push token per API token, the latest replacing"
-                + " the one before. The server then sends it a data"
-                + " push, kind sync, after each change, and kind remind"
-                + " when a reminder it has not confirmed is 5 minutes"
-                + " overdue. Not a change: nothing here is in the change"
-                + " log or can be undone.");
+                + " the one before; the same push token left under"
+                + " another API token is forgotten there. The server"
+                + " then sends it a data push, kind sync, after each"
+                + " change, and kind remind when a reminder it has not"
+                + " confirmed is 5 minutes overdue. Not a change:"
+                + " nothing here is in the change log or can be"
+                + " undone.");
     }
 
     private static IResult Config(
@@ -81,6 +83,12 @@ internal static class PushEndpoints
             db.Source = $"api:{device}";
             db.Description = "Register for pushes";
             var now = clock.GetUtcNow();
+            // One phone, one row: a push token left under another
+            // API token is this phone's from an earlier sign-in, so
+            // it would be pushed to twice.
+            await db.PushDevices
+                .Where(d => d.Token == token && d.Device != device)
+                .ExecuteDeleteAsync(aborted);
             var known = await db.PushDevices.FindAsync([device], aborted);
             if (known is null)
             {

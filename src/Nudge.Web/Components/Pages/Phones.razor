@@ -1,0 +1,79 @@
+@page "/phones"
+@using Nudge.Web.Auth
+@inject UiQueries Queries
+@inject Nudge.Web.Data.NudgeDbContext Db
+@inject NavigationManager Navigation
+
+<PageTitle>Phones - Nudge</PageTitle>
+
+<h1>Phones</h1>
+<p class="hint">
+    The phones signed in to the Nudge app with Google. Each phone
+    signs in on its own and keeps its own copy, and every one of them
+    sounds the alarm for each reminder. Signing a phone out here stops
+    it syncing; it can sign in again from the app. Tokens made on the
+    server with the token command line are not listed.
+</p>
+
+@if (_phones.Count == 0)
+{
+    <p class="empty">No phone is signed in.</p>
+}
+else
+{
+    @* Roles spelled out as on the Changes page. *@
+    <table class="changes" role="table">
+        <thead role="rowgroup">
+            <tr role="row">
+                <th role="columnheader">Phone</th>
+                <th role="columnheader">Signed in</th>
+                <th role="columnheader"></th>
+            </tr>
+        </thead>
+        <tbody role="rowgroup">
+            @foreach (var phone in _phones)
+            {
+                <tr role="row" data-phone="@phone.Name">
+                    <td role="cell">
+                        @(phone.Label.Length > 0 ? phone.Label : "A phone")
+                        @if (!phone.TakesPushes)
+                        {
+                            @(" ")<span class="fact">no pushes yet</span>
+                        }
+                    </td>
+                    <td role="cell">
+                        @Plain.Instant(
+                            phone.SignedInAt,
+                            Queries.Zone,
+                            Queries.Today())
+                    </td>
+                    <td role="cell">
+                        <form method="post"
+                              @formname="@($"sign-out-{phone.Id:N}")"
+                              @onsubmit="() => SignOutAsync(phone.Id)"
+                              data-enhance>
+                            <AntiforgeryToken />
+                            <button type="submit">Sign out</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<SignedInPhone> _phones = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _phones = await PhoneTokens.ListAsync(Db);
+    }
+
+    private async Task SignOutAsync(Guid id)
+    {
+        // Already signed out (a form sent twice) is the same outcome.
+        await PhoneTokens.SignOutAsync(Db, id, Queries.Now());
+        Navigation.NavigateTo("/phones");
+    }
+}

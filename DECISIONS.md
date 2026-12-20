@@ -3961,3 +3961,28 @@ rather than the server's version 7, so they do not sort by creation
 time; nothing sorts by id for that. Quick add on the phone does not
 read date words in the title as the web does; it offers no date,
 today or tomorrow.
+
+## 2026-12-20 Several phones can be signed in at once
+
+**Context:** The owner wants the app on more than one phone. Since
+2026-12-14 a Google sign-in revoked every other `phone-` token, so a
+second phone signed the first one out.
+
+**Decision:** Supersedes "A phone sign-in revokes the earlier phone
+tokens". `/phone/token` no longer revokes other phones. The app
+sends the token it held before (`replaces`), and the server revokes
+that one only if it is an active `phone-` token; holding it is the
+proof it is this phone's. The app also sends `Build.MODEL`
+(`device`), which goes into the token's name. The web app's Phones
+page (Menu > Phones) lists active phone tokens and signs one out,
+which also drops its push token; `token revoke` drops it too. A push
+token left under a new API token is removed from any other row, so a
+phone that signed in again before this change is not pushed twice.
+
+**Alternatives considered:** A device id made by the app: the old
+token already identifies the phone, and needs no new column. Token
+expiry: a phone would have to sign in again now and then.
+
+**Consequences:** A token left by an uninstalled app stays active
+until signed out on the Phones page. Every signed-in phone sounds the
+alarm for each reminder; the delivery log shows each phone's reports.

@@ -70,6 +70,28 @@ class PhoneSignInTest {
     }
 
     @Test
+    fun signIn_SendsThePhonesName_AndTheTokenItReplaces() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"token":"nudge_invented","name":"phone-1"}""",
+            ),
+        )
+
+        client().signIn(
+            "invented-code",
+            "invented-verifier",
+            device = "Invented Phone",
+            replaces = "nudge_earlier",
+        )
+
+        assertEquals(
+            """{"code":"invented-code","verifier":"invented-verifier","""
+                + """"device":"Invented Phone","replaces":"nudge_earlier"}""",
+            server.takeRequest().body.readUtf8(),
+        )
+    }
+
+    @Test
     fun signIn_Refused_SaysSo() = runTest {
         server.enqueue(MockResponse().setResponseCode(400))
 
