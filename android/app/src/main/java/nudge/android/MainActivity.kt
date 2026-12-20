@@ -190,8 +190,8 @@ private fun MainScreen(
                 onGoogle = onGoogle,
             )
         } else {
-            if (state.copy != null) {
-                QuickAddBar(onAdd)
+            state.copy?.let { copy ->
+                QuickAddBar(zoneOf(copy.timeZone), onAdd)
             }
             ListsView(
                 state.copy,
@@ -296,11 +296,15 @@ private fun MissedView(
  * Inbox. Works with no signal; the item is sent when there is one.
  */
 @Composable
-private fun QuickAddBar(onAdd: (String, LocalDate?) -> Boolean) {
+private fun QuickAddBar(
+    zone: ZoneId,
+    onAdd: (String, LocalDate?) -> Boolean,
+) {
     var title by rememberSaveable { mutableStateOf("") }
     var dayChoice by rememberSaveable { mutableIntStateOf(0) }
     val add = {
-        val today = LocalDate.now()
+        // The lists' today, in the owner's zone.
+        val today = LocalDate.now(zone)
         val due = when (dayChoice) {
             1 -> today
             2 -> today.plusDays(1)
