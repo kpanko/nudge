@@ -149,6 +149,7 @@ public sealed class NavMenuTests
         await Expect(menu).ToBeHiddenAsync();
         await Button(page, "Menu").ClickAsync();
         await Expect(Link(menu, "Changes")).ToBeVisibleAsync();
+        await Expect(Link(menu, "Phones")).ToBeVisibleAsync();
         await Expect(Button(page, "Keyboard shortcuts")).ToBeVisibleAsync();
         var agent = Link(menu, "Planning agent");
         await Expect(agent).ToBeVisibleAsync();
@@ -163,6 +164,8 @@ public sealed class NavMenuTests
         await Expect(Button(page, "Menu")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Tab");
         await Expect(Link(menu, "Changes")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Tab");
+        await Expect(Link(menu, "Phones")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Tab");
         await Expect(Button(page, "Keyboard shortcuts")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Tab");
