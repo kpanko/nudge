@@ -17,7 +17,8 @@ import java.util.concurrent.TimeUnit
  * Sends the changes made on the phone, in the order made, as soon as
  * there is a network, then syncs. One that fails for now waits for
  * the next try, with those after it; one the server refuses for good
- * is dropped, and the sync then shows what the server has. One the
+ * is dropped and listed in [Refusals], with a notification, and the
+ * sync then shows what the server has. One the
  * server takes stays in the queue, marked sent, until the sync after
  * it is saved (see [Syncer]), so the copy never shows the item as it
  * was in between.
@@ -43,6 +44,10 @@ class CompleteWorker(
             .getOrNull()
             ?.let { zoneOf(it) }
             ?: ZoneId.systemDefault()
+        val titles = titles()
+        // One word per item: changes after a refused one for the
+        // same item are mostly refused for the same reason.
+        val refusedItems = mutableSetOf<String>()
         for (pending in queue.load().filter { !it.sent }) {
             try {
                 val outcome = send(client, pending)
@@ -53,6 +58,11 @@ class CompleteWorker(
                     continue
                 }
 
+                if (outcome is CompleteOutcome.Refused
+                    && refusedItems.add(pending.itemId)
+                ) {
+                    tell(pending, outcome, titles)
+                }
                 queue.remove(listOf(pending.key))
                 // A move refused for good (e.g. no later occurrence):
                 // the reminder shows in Missed rather than vanishing.
@@ -78,7 +88,7 @@ class CompleteWorker(
 
         ChangeRow.CREATE -> pending.json
             ?.let { client.createItem(it, pending.key) }
-            ?: CompleteOutcome.Refused
+            ?: UNREADABLE
 
         ChangeRow.SKIP -> client.reschedule(
             PendingReschedule(pending.itemId, skip = pending.occurrence, key = pending.key),
@@ -90,12 +100,13 @@ class CompleteWorker(
                 date = pending.date,
                 time = pending.time,
                 key = pending.key,
+                occurrence = pending.occurrence,
             ),
         )
 
         ChangeRow.EDIT -> pending.json
             ?.let { client.write("PATCH", item(pending), it, pending.key) }
-            ?: CompleteOutcome.Refused
+            ?: UNREADABLE
 
         ChangeRow.CLEAR_DUE ->
             client.write("DELETE", item(pending) + "due", null, pending.key)
@@ -109,15 +120,52 @@ class CompleteWorker(
                     pending.key,
                 )
             }
-            ?: CompleteOutcome.Refused
+            ?: UNREADABLE
 
         ChangeRow.DELETE -> client.write("DELETE", item(pending), null, pending.key)
 
         // A kind from a newer version of the app, after a downgrade.
-        else -> CompleteOutcome.Refused
+        else -> CompleteOutcome.Refused(
+            "This version of the app does not know this change.",
+        )
     }
 
     private fun item(pending: PendingChange) = listOf("api", "items", pending.itemId)
+
+    /** Every item's title the phone knows, the server's copy and the
+     * changes made here on top; empty if neither can be read. */
+    private fun titles(): Map<String, String> {
+        val read = { copy: LocalCopy? ->
+            copy?.items.orEmpty().associate { it.id to it.title }
+        }
+        val synced = runCatching { read(Syncer.store(applicationContext).load()) }
+        val shown = runCatching { read(Alarms.overlaid(applicationContext)?.copy) }
+        return synced.getOrDefault(emptyMap()) + shown.getOrDefault(emptyMap())
+    }
+
+    /** Keeps the refusal for the main screen and puts up a
+     * notification; a failure to do either does not stop the
+     * queue. */
+    private fun tell(
+        pending: PendingChange,
+        outcome: CompleteOutcome.Refused,
+        titles: Map<String, String>,
+    ) {
+        val refusal = Refusal(
+            title = Refusals.titleOf(pending, titles),
+            what = Refusals.what(pending),
+            reason = outcome.reason,
+            atMs = System.currentTimeMillis(),
+        )
+        try {
+            val refusals = Refusals(applicationContext)
+            refusals.add(refusal)
+            Refusals.notify(applicationContext, refusal, refusals.load().size)
+        } catch (e: RuntimeException) {
+            // Nothing more to do: the sync still shows the server's
+            // state.
+        }
+    }
 
     companion object {
         /** Changes that move the item's date: one refused for good
@@ -125,6 +173,9 @@ class CompleteWorker(
         private val MOVES = setOf(ChangeRow.DUE, ChangeRow.SKIP, ChangeRow.CLEAR_DUE)
 
         private const val NAME = "send-completes"
+
+        private val UNREADABLE =
+            CompleteOutcome.Refused("The phone could not read this change.")
 
         fun sendSoon(context: Context) {
             val request = OneTimeWorkRequestBuilder<CompleteWorker>()

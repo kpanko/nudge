@@ -26,6 +26,8 @@ data class MainState(
     val update: LatestBuild? = null,
     /** Where each reminder stands on this phone. */
     val firings: FiringBook = FiringBook(),
+    /** Changes the server refused, until dismissed. */
+    val refused: List<Refusal> = emptyList(),
 )
 
 class MainModel(app: Application) : AndroidViewModel(app) {
@@ -46,12 +48,26 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             Alarms.completed.collect { reload() }
         }
+        // And a change the server refused, as soon as it is kept.
+        viewModelScope.launch {
+            Refusals.changed.collect { reload() }
+        }
     }
 
     /** Reads the files again, for example after a notification
      * action changed them. */
     fun reload() {
         _state.value = read(syncing = _state.value.syncing)
+    }
+
+    /** The owner has read [shown]; any refused since stay. */
+    fun dismissRefused(shown: List<Refusal>) {
+        val refusals = Refusals(getApplication())
+        refusals.remove(shown)
+        if (refusals.load().isEmpty()) {
+            Refusals.cancelNotification(getApplication())
+        }
+        reload()
     }
 
     fun syncNow() {
@@ -175,6 +191,7 @@ class MainModel(app: Application) : AndroidViewModel(app) {
             notifications = Alarms.notificationsEnabled(getApplication()),
             update = update,
             firings = shownFirings(),
+            refused = Refusals(getApplication()).load(),
         )
     }
 
