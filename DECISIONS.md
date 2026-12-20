@@ -3937,3 +3937,27 @@ wrong order.
 
 **Consequences:** A new kind of change (quick add, edits) adds a
 kind to the table, a request in the worker and a rule in Overlay.
+
+## 2026-12-19 The phone names the items it adds
+
+**Context:** Quick add on the phone with no signal (step 5 of the
+rest of M5). The item shows at once and can be completed or moved
+before the server has it, so those changes need its id.
+
+**Decision:** `POST /api/items` takes an optional `id`. The phone
+makes a random UUID for each item it adds, and every later change
+names it. An id any item has or had (deleted ones included, as an
+undo could bring them back) is refused with 409; an empty one with
+400. Without `id` the server makes one, as before. The phone's
+change queue gains a body column (Room version 3) for the request.
+
+**Alternatives considered:** A temporary id on the phone, swapped for
+the server's when the create is sent: every waiting change, firing
+and screen would need rewriting at that moment, and a lost answer
+would leave the swap undone.
+
+**Consequences:** Items added on the phone have version 4 UUIDs
+rather than the server's version 7, so they do not sort by creation
+time; nothing sorts by id for that. Quick add on the phone does not
+read date words in the title as the web does; it offers no date,
+today or tomorrow.

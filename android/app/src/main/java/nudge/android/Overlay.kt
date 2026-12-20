@@ -19,7 +19,8 @@ data class Overlaid(
 /**
  * The changes made on the phone, shown on top of the server's copy
  * at once, before the server has them. Each one is worked out as the
- * server would, as far as the copy allows: completing an item that
+ * server would, as far as the copy allows: a new item is added;
+ * completing an item that
  * does not repeat takes it out; completing or skipping a repeating
  * one moves it to the next date the server sent for that day
  * ([NextOccurrence]); a new due date replaces the old. Relative
@@ -39,6 +40,11 @@ object Overlay {
         var shown = copy
         val hidden = mutableSetOf<String>()
         for ((index, change) in changes.withIndex()) {
+            if (change.kind == ChangeRow.CREATE) {
+                shown = create(shown, change)
+                continue
+            }
+
             val item = shown.items.find { it.id == change.itemId } ?: continue
             shown = when (change.kind) {
                 ChangeRow.COMPLETE -> complete(shown, item, change, today, hidden)
@@ -50,6 +56,25 @@ object Overlay {
         }
 
         return Overlaid(shown, hidden)
+    }
+
+    /** The new item, unless the copy has it already (the server's
+     * answer came) or its body cannot be read. */
+    private fun create(copy: LocalCopy, change: PendingChange): LocalCopy {
+        if (copy.items.any { it.id == change.itemId }) {
+            return copy
+        }
+
+        val made = change.json?.let {
+            runCatching { NudgeJson.decodeFromString(NewItem.serializer(), it) }.getOrNull()
+        } ?: return copy
+        val item = ItemView(
+            id = change.itemId,
+            title = made.title,
+            list = made.list,
+            due = made.due,
+        )
+        return copy.copy(items = copy.items + item)
     }
 
     /** A new due date, unless the copy has moved past the

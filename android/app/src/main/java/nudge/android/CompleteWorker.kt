@@ -56,7 +56,7 @@ class CompleteWorker(
                 queue.remove(listOf(pending.key))
                 // A move refused for good (e.g. no later occurrence):
                 // the reminder shows in Missed rather than vanishing.
-                if (pending.kind != ChangeRow.COMPLETE) {
+                if (pending.kind == ChangeRow.DUE || pending.kind == ChangeRow.SKIP) {
                     Alarms.rescheduleRefused(applicationContext, pending.itemId)
                 }
             } catch (e: SyncFailure) {
@@ -76,11 +76,15 @@ class CompleteWorker(
             PendingComplete(pending.itemId, pending.occurrence, pending.key),
         )
 
+        ChangeRow.CREATE -> pending.json
+            ?.let { client.createItem(it, pending.key) }
+            ?: CompleteOutcome.Refused
+
         ChangeRow.SKIP -> client.reschedule(
             PendingReschedule(pending.itemId, skip = pending.occurrence, key = pending.key),
         )
 
-        else -> client.reschedule(
+        ChangeRow.DUE -> client.reschedule(
             PendingReschedule(
                 pending.itemId,
                 date = pending.date,
@@ -88,6 +92,9 @@ class CompleteWorker(
                 key = pending.key,
             ),
         )
+
+        // A kind from a newer version of the app, after a downgrade.
+        else -> CompleteOutcome.Refused
     }
 
     companion object {

@@ -340,6 +340,53 @@ public sealed class ItemEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Create_WithAnIdOfItsOwn_KeepsIt()
+    {
+        const string id = "6f1c2a8e-3b4d-4e5f-9a0b-1c2d3e4f5a6b";
+
+        var item = await _api.CreateItemAsync(
+            $$"""{"id":"{{id}}","title":"Buy compost"}""");
+        var read = await _api.GetAsync($"/api/items/{id}");
+
+        Assert.Equal(id, Id(item));
+        Assert.Equal("Buy compost", read["title"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Create_WithTheIdOfAnItem_IsRefused(bool deleted)
+    {
+        var id = Id(await _api.CreateItemAsync("""{"title":"Buy compost"}"""));
+        if (deleted)
+        {
+            await _api.WriteAsync("DELETE", $"/api/items/{id}", null);
+        }
+
+        var before = _api.Everything();
+
+        var reply = await _api.SendAsync(
+            "POST",
+            "/api/items",
+            $$"""{"id":"{{id}}","title":"Rake the leaves"}""");
+
+        Assert.Equal(HttpStatusCode.Conflict, reply.Status);
+        Assert.Equal(before, _api.Everything());
+    }
+
+    [Fact]
+    public async Task Create_WithAnEmptyId_IsRefused()
+    {
+        var reply = await _api.SendAsync(
+            "POST",
+            "/api/items",
+            """{"id":"00000000-0000-0000-0000-000000000000","title":"Rake"}""");
+
+        Assert.Equal(HttpStatusCode.BadRequest, reply.Status);
+        Assert.Contains("id", reply.Body);
+    }
+
+    [Fact]
     public async Task Complete_ARepeatingItem_WithoutNamingTheOccurrence_IsRefused()
     {
         var id = Id(await _api.CreateWeeklyAsync());

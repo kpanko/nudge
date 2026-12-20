@@ -225,7 +225,28 @@ internal static class ItemEndpoints
         Write<ItemCreate> write)
     {
         var body = write.Body;
-        var item = Domain.Call(() => new Item(body.Title), "title");
+        Item item;
+        if (body.Id is { } id)
+        {
+            if (id == Guid.Empty)
+            {
+                throw ApiProblem.Invalid("id", "The id must not be empty.");
+            }
+
+            // Deleted items too: an undo could bring one back.
+            if (await write.Db.Items.IgnoreQueryFilters()
+                    .AnyAsync(existing => existing.Id == id))
+            {
+                throw ApiProblem.Conflict($"There is already an item {id}.");
+            }
+
+            item = Domain.Call(() => new Item(id, body.Title), "title");
+        }
+        else
+        {
+            item = Domain.Call(() => new Item(body.Title), "title");
+        }
+
         item.Notes = body.Notes ?? "";
         if (body.List is { } list)
         {

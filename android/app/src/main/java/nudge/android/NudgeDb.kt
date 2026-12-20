@@ -61,9 +61,10 @@ data class FiringStateRow(
  * in one table, so they go in the order they were made. [kind] is
  * [ChangeRow.COMPLETE] (with the [occurrence] completed), [ChangeRow.DUE]
  * (a new [date] and [time], for the [occurrence] shown when made, if
- * it repeats) or [ChangeRow.SKIP] (on from [occurrence]). Once a
- * completion or skip is sent, [date] is the day it was sent, which
- * chose where the server moved the item.
+ * it repeats), [ChangeRow.SKIP] (on from [occurrence]) or
+ * [ChangeRow.CREATE] (a new item, from [json]). Once a completion or
+ * skip is sent, [date] is the day it was sent, which chose where the
+ * server moved the item.
  */
 @Entity(
     tableName = "pending_changes",
@@ -81,11 +82,18 @@ data class ChangeRow(
     /** The server took it; it stays, still shown on the copy, until
      * a sync that started after brings the server's own answer. */
     val sent: Boolean = false,
+    /** The request's body, for a kind that has more than the
+     * columns above hold ([CREATE]). */
+    val json: String? = null,
 ) {
     companion object {
         const val COMPLETE = "complete"
         const val DUE = "due"
         const val SKIP = "skip"
+
+        /** A new item, POST /api/items with [json], which names the
+         * id the phone gave it ([itemId]). */
+        const val CREATE = "create"
     }
 }
 
@@ -258,7 +266,7 @@ abstract class QueueDao {
         ChangeRow::class,
         DeliveryRow::class,
     ],
-    version = 2,
+    version = 3,
 )
 abstract class NudgeDb : RoomDatabase() {
     abstract fun copy(): CopyDao
@@ -294,7 +302,7 @@ abstract class NudgeDb : RoomDatabase() {
 
         private fun open(context: Context): NudgeDb =
             Room.databaseBuilder(context, NudgeDb::class.java, "nudge.db")
-                .addMigrations(ONE_CHANGE_QUEUE)
+                .addMigrations(ONE_CHANGE_QUEUE, CHANGE_BODIES)
                 .allowMainThreadQueries()
                 .build()
 
@@ -328,6 +336,14 @@ abstract class NudgeDb : RoomDatabase() {
                 "DROP TABLE pending_completes",
                 "DROP TABLE pending_reschedules",
             ),
+        )
+
+        /** Version 3 gives a change a body of its own, for new items
+         * and edits. */
+        val CHANGE_BODIES: Migration = SqlMigration(
+            2,
+            3,
+            listOf("ALTER TABLE `pending_changes` ADD COLUMN `json` TEXT"),
         )
     }
 }

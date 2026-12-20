@@ -5,6 +5,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
+import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -66,6 +67,20 @@ class MainModel(app: Application) : AndroidViewModel(app) {
                 _state.value = read(syncing = false)
             }
         }
+    }
+
+    /** Adds a new item to the Inbox, shown at once and sent when
+     * there is a network. False if it could not be saved. */
+    fun quickAdd(title: String, due: LocalDate?): Boolean {
+        val added = Alarms.addItem(getApplication(), title, due = due) != null
+        if (!added) {
+            settings.lastError = SAVE_FAILED
+        } else if (settings.lastError == SAVE_FAILED) {
+            // Only this one: a sync's error stays until a sync clears it.
+            settings.lastError = ""
+        }
+        reload()
+        return added
     }
 
     /** Looks for a newer build; quietly does nothing offline. */
@@ -183,4 +198,8 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         } catch (e: IOException) {
             null
         }
+
+    private companion object {
+        const val SAVE_FAILED = "The phone could not save the new item."
+    }
 }

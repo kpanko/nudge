@@ -13,6 +13,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -571,6 +572,35 @@ object Alarms {
 
         changed(context)
         return true
+    }
+
+    /**
+     * Adds a new item made on the phone, [title] on [list], due on
+     * [due] if given: queued for the server under an id made here,
+     * and shown at once. Null if the queue cannot be saved; else the
+     * new item's id.
+     */
+    fun addItem(
+        context: Context,
+        title: String,
+        list: String = "inbox",
+        due: LocalDate? = null,
+    ): String? {
+        val item = NewItem(
+            id = UUID.randomUUID().toString(),
+            title = title.trim(),
+            list = list,
+            due = due?.let { DueView(it.toString()) },
+        )
+        try {
+            changes(context).addCreate(item)
+        } catch (e: IOException) {
+            return null
+        }
+
+        CompleteWorker.sendSoon(context)
+        _completed.value += 1
+        return item.id
     }
 
     /** Saves [change] of the book, then takes down every alarm and

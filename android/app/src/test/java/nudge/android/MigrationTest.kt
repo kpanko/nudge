@@ -66,7 +66,7 @@ class MigrationTest {
     }
 
     @Test
-    fun version1_QueuesMoveIntoTheChangeQueue_CompletionsFirst() {
+    fun version1_QueuesMoveIntoTheChangeQueue_CompletionsFirst_ThroughVersion3() {
         writeVersion1()
 
         // Room asks the context where the file is.
@@ -75,7 +75,7 @@ class MigrationTest {
         }
         val db = Room.databaseBuilder(context, NudgeDb::class.java, file.path)
             .setDriver(BundledSQLiteDriver())
-            .addMigrations(NudgeDb.ONE_CHANGE_QUEUE)
+            .addMigrations(NudgeDb.ONE_CHANGE_QUEUE, NudgeDb.CHANGE_BODIES)
             .allowMainThreadQueries()
             .build()
         try {
@@ -92,6 +92,7 @@ class MigrationTest {
             )
             assertEquals("07:00:00", changes[2].time)
             assertEquals(listOf(false), changes.map { it.sent }.distinct())
+            assertEquals(listOf(null), changes.map { it.json }.distinct())
         } finally {
             db.close()
         }

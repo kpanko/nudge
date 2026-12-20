@@ -167,6 +167,40 @@ class OverlayTest {
     }
 
     @Test
+    fun create_AddsTheItem_AndLaterChangesToItApply() {
+        val made = NewItem("n", "Rake the leaves", due = DueView("2026-11-13"))
+        val changes = listOf(
+            PendingChange(
+                ChangeRow.CREATE,
+                "n",
+                json = NudgeJson.encodeToString(NewItem.serializer(), made),
+            ),
+            PendingChange(ChangeRow.DUE, "n", date = "2026-11-14"),
+        )
+
+        val shown = Overlay.apply(copy(), changes, today)
+
+        val item = item(shown, "n")!!
+        assertEquals("Rake the leaves", item.title)
+        assertEquals("inbox", item.list)
+        assertEquals("2026-11-14", item.due!!.date)
+    }
+
+    @Test
+    fun create_AlreadyOnTheCopy_IsNotAddedTwice() {
+        val synced = copy().copy(items = copy().items + Fixtures.item("n", "Rake", list = "inbox"))
+        val create = PendingChange(
+            ChangeRow.CREATE,
+            "n",
+            json = NudgeJson.encodeToString(NewItem.serializer(), NewItem("n", "Rake")),
+        )
+
+        val shown = Overlay.apply(synced, listOf(create), today)
+
+        assertEquals(1, shown.copy.items.count { it.id == "n" })
+    }
+
+    @Test
     fun localCopy_KeepsNextDatesOfItemsNotSent_AndTakesTheNewOnes() {
         val delta = Fixtures.delta(cursor = 2, items = listOf(once))
             .copy(nextOccurrences = listOf(NextOccurrence("o", "2026-11-13", "2026-11-26", "2026-11-14")))

@@ -21,8 +21,25 @@ public sealed class Item
     private int? _duration;
 
     public Item(string title)
+        : this(Guid.CreateVersion7(), title)
     {
-        Id = Guid.CreateVersion7();
+    }
+
+    /// <summary>An item with an id chosen by the caller, such as a
+    /// phone that made the item with no signal and must name it in
+    /// the changes it makes to it before the server has it.</summary>
+    /// <exception cref="ArgumentException">The id is empty.
+    /// </exception>
+    public Item(
+        Guid id,
+        string title)
+    {
+        if (id == Guid.Empty)
+        {
+            throw new ArgumentException("The id must not be empty.", nameof(id));
+        }
+
+        Id = id;
         _title = Name.Clean(title, nameof(title));
     }
 

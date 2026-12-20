@@ -153,6 +153,21 @@ class NudgeDbTest {
     }
 
     @Test
+    fun creates_KeepTheirBody_InOrderWithOtherChanges() {
+        val changes = ChangeQueue(db, server)
+        changes.addCreate(NewItem("n", "Rake the leaves"))
+        CompleteQueue(db, server).add(PendingComplete("n", null))
+
+        val loaded = changes.load()
+
+        assertEquals(listOf("create n", "complete n"), loaded.map { "${it.kind} ${it.itemId}" })
+        assertEquals(
+            NewItem("n", "Rake the leaves"),
+            NudgeJson.decodeFromString(NewItem.serializer(), loaded[0].json!!),
+        )
+    }
+
+    @Test
     fun completes_OfAnotherOccurrence_AreBothKept() {
         val queue = CompleteQueue(db, server)
 
