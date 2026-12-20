@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -128,6 +131,7 @@ class MainActivity : ComponentActivity() {
                         tick = model::completeSoon,
                         untick = model::undoComplete,
                         completeNow = model::completeNow,
+                        dismissRefused = model::dismissRefused,
                     ),
                 )
             }
@@ -187,6 +191,7 @@ class MainActions(
     val tick: (ItemView) -> Unit,
     val untick: (String) -> Unit,
     val completeNow: (String) -> Unit,
+    val dismissRefused: (List<Refusal>) -> Unit,
 )
 
 /** The pages the top bar's menu opens over the lists. */
@@ -272,6 +277,11 @@ fun MainScreen(state: MainState, actions: MainActions) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             state.update?.let { UpdateBar(it, actions.update) }
+            if (state.refused.isNotEmpty()) {
+                RefusedBar(state.refused) {
+                    actions.dismissRefused(state.refused)
+                }
+            }
             when (shown) {
                 Page.Health -> HealthView(Modifier.weight(1f))
                 Page.Settings -> Box(Modifier.weight(1f)) {
@@ -778,6 +788,59 @@ private fun UpdateBar(update: LatestBuild, onUpdate: () -> Unit) {
         }
     }
 }
+
+/**
+ * Changes the server refused, newest first, so none is lost without
+ * a word. The lists already show what the server has.
+ */
+@Composable
+private fun RefusedBar(refused: List<Refusal>, onDismiss: () -> Unit) {
+    var all by rememberSaveable { mutableStateOf(false) }
+    val shown = if (all) refused.size else SHOWN_REFUSALS
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(max = 240.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (refused.size == 1) {
+                    "The server did not take a change:"
+                } else {
+                    "The server did not take ${refused.size} changes:"
+                },
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onDismiss) {
+                Text("Dismiss")
+            }
+        }
+        refused.asReversed().take(shown).forEach {
+            Text(
+                Refusals.line(it),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+        }
+        if (refused.size > SHOWN_REFUSALS) {
+            TextButton(onClick = { all = !all }) {
+                Text(
+                    if (all) {
+                        "Show fewer"
+                    } else {
+                        "Show ${refused.size - SHOWN_REFUSALS} more"
+                    },
+                )
+            }
+        }
+    }
+}
+
+private const val SHOWN_REFUSALS = 3
 
 @Composable
 private fun StatusLine(state: MainState) {

@@ -493,6 +493,79 @@ public sealed class ItemEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Reschedule_NamingTheCurrentOccurrence_MovesIt()
+    {
+        var id = Id(await _api.CreateWeeklyAsync());
+
+        var reply = await _api.SendAsync(
+            "PUT",
+            $"/api/items/{id}/due",
+            """{"date":"2026-11-21","occurrence":"2026-11-20"}""");
+
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
+        var data = reply.Json["data"]!;
+        Assert.Equal("2026-11-21", data["due"]!["date"]!.GetValue<string>());
+        Assert.Equal(
+            "FREQ=WEEKLY;BYDAY=FR",
+            data["repeat"]!["rule"]!.GetValue<string>());
+    }
+
+    // A move made for an occurrence completed meanwhile elsewhere
+    // must not drag the next one back.
+    [Fact]
+    public async Task Reschedule_NamingAPastOccurrence_IsRefused()
+    {
+        var id = Id(await _api.CreateWeeklyAsync());
+        await _api.WriteAsync(
+            "POST",
+            $"/api/items/{id}/complete",
+            """{"occurrence":"2026-11-20"}""");
+        var before = _api.Everything();
+
+        var reply = await _api.SendAsync(
+            "PUT",
+            $"/api/items/{id}/due",
+            """{"date":"2026-11-21","occurrence":"2026-11-20"}""");
+
+        Assert.Equal(HttpStatusCode.Conflict, reply.Status);
+        Assert.Contains("2026-11-27", reply.Body);
+        Assert.Equal(before, _api.Everything());
+    }
+
+    [Fact]
+    public async Task Reschedule_NamingAnOccurrenceOfAnItemThatDoesNotRepeat_IsRefused()
+    {
+        var id = Id(
+            await _api.CreateItemAsync(
+                """{"title":"Post a card","due":{"date":"2026-11-20"}}"""));
+        var before = _api.Everything();
+
+        var reply = await _api.SendAsync(
+            "PUT",
+            $"/api/items/{id}/due",
+            """{"date":"2026-11-21","occurrence":"2026-11-20"}""");
+
+        Assert.Equal(HttpStatusCode.Conflict, reply.Status);
+        Assert.Equal(before, _api.Everything());
+    }
+
+    [Fact]
+    public async Task Reschedule_WithoutAnOccurrence_MovesARepeatingItem()
+    {
+        var id = Id(await _api.CreateWeeklyAsync());
+
+        var reply = await _api.SendAsync(
+            "PUT",
+            $"/api/items/{id}/due",
+            """{"date":"2026-11-21"}""");
+
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
+        Assert.Equal(
+            "2026-11-21",
+            reply.Json["data"]!["due"]!["date"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Skip_AnItemThatDoesNotRepeat_IsRefused()
     {
         var id = Id(

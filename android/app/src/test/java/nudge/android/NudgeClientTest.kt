@@ -109,11 +109,11 @@ class NudgeClientTest {
         server.enqueue(MockResponse().setResponseCode(404))
 
         assertEquals(
-            CompleteOutcome.Refused,
+            CompleteOutcome.Refused("The server answered 409."),
             client().complete(PendingComplete("item-1", "2026-11-20")),
         )
         assertEquals(
-            CompleteOutcome.Refused,
+            CompleteOutcome.Refused("The server answered 404."),
             client().complete(PendingComplete("item-1", null)),
         )
     }
@@ -155,6 +155,86 @@ class NudgeClientTest {
     }
 
     @Test
+    fun reschedule_ToADay_SendsTheOccurrenceItMoves() = runTest {
+        server.enqueue(MockResponse().setBody("{}"))
+
+        client().reschedule(
+            PendingReschedule(
+                "item-1",
+                date = "2026-12-23",
+                occurrence = "2026-12-22",
+            ),
+        )
+
+        assertEquals(
+            """{"date":"2026-12-23","occurrence":"2026-12-22"}""",
+            server.takeRequest().body.readUtf8(),
+        )
+    }
+
+    // The server keeps a key only for a write it made, so a key used
+    // before with another body (an older app's wording) was done.
+    @Test
+    fun keyUsedBefore_IsDone() = runTest {
+        server.enqueue(MockResponse().setResponseCode(422))
+        server.enqueue(MockResponse().setResponseCode(422))
+        server.enqueue(MockResponse().setResponseCode(422))
+
+        assertEquals(
+            CompleteOutcome.Done,
+            client().reschedule(
+                PendingReschedule("item-1", date = "2026-12-23", occurrence = "2026-12-22"),
+            ),
+        )
+        assertEquals(
+            CompleteOutcome.Done,
+            client().complete(PendingComplete("item-1", "2026-12-22")),
+        )
+        assertEquals(
+            CompleteOutcome.Done,
+            client().write("DELETE", listOf("api", "items", "i"), null, "k"),
+        )
+    }
+
+    @Test
+    fun refused_GivesTheServersReason() = runTest {
+        val problem = "application/problem+json"
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(409)
+                .setHeader("Content-Type", problem)
+                .setBody(
+                    """{"title":"Conflict","status":409,""" +
+                        """"detail":"It may have been completed already."}""",
+                ),
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(400)
+                .setHeader("Content-Type", problem)
+                .setBody(
+                    """{"title":"Invalid","status":400,""" +
+                        """"errors":{"title":["Give the item a title."]}}""",
+                ),
+        )
+        server.enqueue(MockResponse().setResponseCode(404).setBody("not json"))
+
+        val pending = PendingComplete("item-1", null)
+        assertEquals(
+            CompleteOutcome.Refused("It may have been completed already."),
+            client().complete(pending),
+        )
+        assertEquals(
+            CompleteOutcome.Refused("Give the item a title."),
+            client().write("PATCH", listOf("api", "items", "i"), "{}", "k"),
+        )
+        assertEquals(
+            CompleteOutcome.Refused("The server answered 404."),
+            client().complete(pending),
+        )
+    }
+
+    @Test
     fun createItem_PostsTheBody_AndAConflictIsRefused() = runTest {
         server.enqueue(MockResponse().setResponseCode(201).setBody("{}"))
         server.enqueue(MockResponse().setResponseCode(409))
@@ -168,7 +248,7 @@ class NudgeClientTest {
 
         val request = server.takeRequest()
         assertEquals(CompleteOutcome.Done, created)
-        assertEquals(CompleteOutcome.Refused, again)
+        assertEquals(CompleteOutcome.Refused("The server answered 409."), again)
         assertEquals("POST", request.method)
         assertEquals("/api/items", request.path)
         assertEquals("key-9", request.getHeader("Idempotency-Key"))
@@ -189,7 +269,7 @@ class NudgeClientTest {
         val first = server.takeRequest()
         val second = server.takeRequest()
         assertEquals(CompleteOutcome.Done, put)
-        assertEquals(CompleteOutcome.Refused, delete)
+        assertEquals(CompleteOutcome.Refused("The server answered 404."), delete)
         assertEquals("PUT /api/items/i/contexts/c", "${first.method} ${first.path}")
         assertEquals(0L, first.bodySize)
         assertEquals("DELETE /api/items/i", "${second.method} ${second.path}")
@@ -217,7 +297,10 @@ class NudgeClientTest {
         server.enqueue(MockResponse().setResponseCode(503))
         val pending = PendingReschedule("item-1", skip = "2026-12-15")
 
-        assertEquals(CompleteOutcome.Refused, client().reschedule(pending))
+        assertEquals(
+            CompleteOutcome.Refused("The server answered 409."),
+            client().reschedule(pending),
+        )
         try {
             client().reschedule(pending)
             fail("no failure")

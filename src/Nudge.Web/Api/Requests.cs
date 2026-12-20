@@ -96,6 +96,25 @@ public sealed class DueInput
     public TimeOnly? Time { get; init; }
 }
 
+/// <summary>
+/// Rescheduling an item with PUT /api/items/{id}/due. For a
+/// repeating item <c>occurrence</c> may name the occurrence being
+/// moved (<c>repeat.occurrence</c> of the item as the client saw it):
+/// if it is no longer the current one, the request is refused, so a
+/// late move cannot drag a later occurrence back. Left out, the item
+/// moves whatever its occurrence.
+/// </summary>
+public sealed class RescheduleRequest
+{
+    public required DateOnly Date { get; init; }
+
+    /// <summary>Time of day; null or left out means any time that day.
+    /// </summary>
+    public TimeOnly? Time { get; init; }
+
+    public DateOnly? Occurrence { get; init; }
+}
+
 /// <summary>How an item repeats.</summary>
 public sealed class RepeatInput
 {
