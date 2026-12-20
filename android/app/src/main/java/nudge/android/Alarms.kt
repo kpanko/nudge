@@ -604,18 +604,22 @@ object Alarms {
     }
 
     /**
-     * Saves what the editor holds for [itemId], as the changes that
-     * take the item there, shown at once. A new due date puts the
+     * Saves what the editor holds for the item it [opened], as the
+     * changes from there, shown at once. A new due date puts the
      * item's firings down, as a reschedule does, and its new alarms
-     * are set from the copy. False if the item is not shown or the
-     * queue cannot be saved.
+     * are set from the copy. False if the item is not shown, has
+     * moved on to another occurrence since, or the queue cannot be
+     * read or saved.
      */
-    fun editItem(context: Context, itemId: String, draft: ItemDraft): Boolean {
+    fun editItem(context: Context, opened: ItemView, draft: ItemDraft): Boolean {
+        val itemId = opened.id
         synchronized(lock) {
             val changes = try {
-                val item = overlaid(context)?.copy?.items?.find { it.id == itemId }
+                // Only what was edited since the editor opened, and only
+                // while the item is still at the occurrence it showed.
+                shownAt(context, itemId, opened.repeat?.occurrence)
                     ?: return false
-                Edits.of(item, draft).also {
+                Edits.of(opened, draft).also {
                     if (it.isNotEmpty()) {
                         changes(context).addAll(it)
                     }

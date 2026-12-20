@@ -56,7 +56,7 @@ class CompleteWorker(
                 queue.remove(listOf(pending.key))
                 // A move refused for good (e.g. no later occurrence):
                 // the reminder shows in Missed rather than vanishing.
-                if (pending.kind == ChangeRow.DUE || pending.kind == ChangeRow.SKIP) {
+                if (pending.kind in MOVES) {
                     Alarms.rescheduleRefused(applicationContext, pending.itemId)
                 }
             } catch (e: SyncFailure) {
@@ -120,6 +120,10 @@ class CompleteWorker(
     private fun item(pending: PendingChange) = listOf("api", "items", pending.itemId)
 
     companion object {
+        /** Changes that move the item's date: one refused for good
+         * lists its reminders in Missed again. */
+        private val MOVES = setOf(ChangeRow.DUE, ChangeRow.SKIP, ChangeRow.CLEAR_DUE)
+
         private const val NAME = "send-completes"
 
         fun sendSoon(context: Context) {

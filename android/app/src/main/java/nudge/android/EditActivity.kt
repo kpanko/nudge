@@ -33,6 +33,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,11 +56,17 @@ class EditActivity : ComponentActivity() {
         } catch (e: IOException) {
             null
         }
-        val item = copy?.items?.find { it.id == itemId }
+        // After a rotation, the item as the editor first opened it:
+        // the draft's edits are measured from it.
+        val item = savedInstanceState?.getString(OPENED)
+            ?.let { runCatching { NudgeJson.decodeFromString(ItemView.serializer(), it) }.getOrNull() }
+            ?: copy?.items?.find { it.id == itemId }
         if (copy == null || item == null) {
             finish()
             return
         }
+
+        opened = item
 
         setContent {
             val colors = if (isSystemInDarkTheme()) {
@@ -74,9 +82,20 @@ class EditActivity : ComponentActivity() {
         }
     }
 
+    private var opened: ItemView? = null
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        opened?.let {
+            outState.putString(OPENED, NudgeJson.encodeToString(ItemView.serializer(), it))
+        }
+    }
+
     @Composable
     private fun Editor(item: ItemView, copy: LocalCopy) {
-        var draft by remember { mutableStateOf(ItemDraft.of(item)) }
+        var draft by rememberSaveable(stateSaver = DRAFT_SAVER) {
+            mutableStateOf(ItemDraft.of(item))
+        }
         var confirmDelete by remember { mutableStateOf(false) }
         Column(
             Modifier
@@ -158,7 +177,7 @@ class EditActivity : ComponentActivity() {
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { finish() }) { Text("Cancel") }
                 TextButton(
-                    onClick = { save(item.id, draft) },
+                    onClick = { save(item, draft) },
                     enabled = draft.title.isNotBlank(),
                 ) { Text("Save") }
             }
@@ -213,17 +232,23 @@ class EditActivity : ComponentActivity() {
         }
     }
 
-    private fun save(itemId: String, draft: ItemDraft) {
-        done(Alarms.editItem(this, itemId, draft), "Could not save the changes.")
+    private fun save(item: ItemView, draft: ItemDraft) {
+        done(
+            Alarms.editItem(this, item, draft),
+            "Could not save the changes. If it changed meanwhile, " +
+                "open it again.",
+        )
     }
 
     private fun delete(itemId: String) {
         done(Alarms.deleteItem(this, itemId), "Could not delete it.")
     }
 
+    /** Closes on success; on failure stays open, the draft kept. */
     private fun done(ok: Boolean, failure: String) {
         if (!ok) {
             Toast.makeText(applicationContext, failure, Toast.LENGTH_LONG).show()
+            return
         }
         finish()
     }
@@ -239,6 +264,31 @@ class EditActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val OPENED = "opened"
+
+        /** The draft as strings, kept across a rotation. */
+        val DRAFT_SAVER = listSaver<ItemDraft, String?>(
+            save = {
+                listOf(
+                    it.title,
+                    it.notes,
+                    it.list,
+                    it.projectId,
+                    it.due?.toString(),
+                ) + it.contextIds
+            },
+            restore = {
+                ItemDraft(
+                    title = it[0].orEmpty(),
+                    notes = it[1].orEmpty(),
+                    list = it[2].orEmpty(),
+                    projectId = it[3],
+                    contextIds = it.drop(5).filterNotNull(),
+                    due = it[4]?.let { day -> LocalDate.parse(day) },
+                )
+            },
+        )
+
         val LISTS = listOf(
             "inbox" to "Inbox",
             "nextAction" to "Next",
