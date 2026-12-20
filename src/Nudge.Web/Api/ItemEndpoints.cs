@@ -393,7 +393,7 @@ internal static class ItemEndpoints
         var item = await FindAsync(write);
         if (write.Body.Occurrence is { } named)
         {
-            CheckOccurrence(item, named, "moved");
+            CheckOccurrence(item, named, "completed, skipped or moved");
         }
 
         item.SetDue(write.Body.Date, write.Body.Time);
