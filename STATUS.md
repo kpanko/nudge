@@ -51,8 +51,8 @@ history.
 1. One-week soak (step 6), from the owner's go with APK 0.1.94 or
    later, Todoist's reminders still on: the owner answers
    reminders from the phone as usual and says if Todoist reminded
-   him of something Nudge did not. Verdict from `/deliveries`: PR
-   #95 adds a top line counting reminders shown within 2 minutes,
+   him of something Nudge did not. Verdict from `/deliveries`: since PR
+   #95 (merged 2026-12-20) its top line counts reminders shown within 2 minutes,
    late, or not shown. Pass: a week with none late or not shown.
    Then cancel Todoist.
 2. Left from the step-5 reviews, not planned: the phone reads the
