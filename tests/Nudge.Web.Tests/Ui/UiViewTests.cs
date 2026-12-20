@@ -257,6 +257,34 @@ public sealed class UiViewTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Deliveries_SumsUpHowRemindersWereShown()
+    {
+        var id = await ItemAsync(
+            "Call the plumber",
+            ""","reminders":[{"at":"2026-11-14T03:00:00Z"}]""");
+        var (_, item) = await _host.ApiAsync("GET", $"/api/items/{id}");
+        var reminder = item!["reminders"]![0]!["id"]!.GetValue<string>();
+        var (status, _) = await _host.ApiAsync(
+            "POST",
+            "/api/deliveries",
+            $$"""
+            {"deliveries":[{"id":"{{Guid.NewGuid()}}","itemId":"{{id}}",
+             "reminderId":"{{reminder}}","fireAt":"2026-11-14T03:00:00Z",
+             "kind":"shown","at":"2026-11-14T03:05:00Z"}]}
+            """);
+        Assert.Equal(HttpStatusCode.OK, status);
+
+        var page = await UiPage.OpenAsync(_host, "/deliveries");
+        var summary = page.Document
+            .QuerySelector("[data-testid=delivery-summary]")!;
+
+        Assert.Equal(
+            "1 reminder came due: 0 shown within 2 minutes, 1 shown late.",
+            summary.TextContent.Trim());
+        Assert.Contains("warn", summary.ClassList);
+    }
+
+    [Fact]
     public async Task Changes_ListsTheLatestWithTheirSource()
     {
         await ItemAsync("From the agent");

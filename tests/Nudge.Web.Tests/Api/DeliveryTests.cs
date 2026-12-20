@@ -285,4 +285,47 @@ public sealed class DeliveryTests : IDisposable
         Assert.Equal("Call the plumber", firing.Title);
         Assert.True(firing.Deleted);
     }
+
+    // The soak's verdict: each firing shown within two minutes, late,
+    // not at all, or too recent to judge.
+    [Fact]
+    public async Task Summary_CountsOnTimeLateNotShownAndJustDue()
+    {
+        var (item, reminder) = await ItemAsync();
+        var late = FireAt.AddHours(1);
+        var missed = FireAt.AddHours(2);
+        var recent = FireAt.AddHours(3);
+        _api.Clock.Now = recent.AddMinutes(5);
+        await PostAsync(
+            Entry(item, reminder, "fired", FireAt),
+            Entry(item, reminder, "shown", FireAt.AddSeconds(30)),
+            Entry(item, reminder, "shown", late.AddMinutes(3), fireAt: late),
+            Entry(item, reminder, "fired", missed, fireAt: missed),
+            Entry(item, reminder, "blocked", missed, fireAt: missed),
+            Entry(item, reminder, "fired", recent, fireAt: recent));
+
+        var summary = DeliverySummary.Of(
+            await QueryAsync(q => q.DeliveriesAsync()),
+            _api.Clock.Now);
+
+        Assert.Equal(new DeliverySummary(1, 1, 1, 1), summary);
+        Assert.Equal(4, summary.Total);
+        Assert.False(summary.AllOnTime);
+    }
+
+    [Fact]
+    public async Task Summary_AllShownOnTime_IsAllOnTime()
+    {
+        var (item, reminder) = await ItemAsync();
+        _api.Clock.Now = FireAt.AddHours(1);
+        await PostAsync(
+            Entry(item, reminder, "shown", FireAt.AddMinutes(2)));
+
+        var summary = DeliverySummary.Of(
+            await QueryAsync(q => q.DeliveriesAsync()),
+            _api.Clock.Now);
+
+        Assert.Equal(new DeliverySummary(1, 0, 0, 0), summary);
+        Assert.True(summary.AllOnTime);
+    }
 }
