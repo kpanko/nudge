@@ -5,6 +5,8 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 
 /** The copy as the phone shows it, and what it could not place. */
 data class Overlaid(
@@ -19,7 +21,8 @@ data class Overlaid(
 /**
  * The changes made on the phone, shown on top of the server's copy
  * at once, before the server has them. Each one is worked out as the
- * server would, as far as the copy allows: a new item is added;
+ * server would, as far as the copy allows: a new item is added, an
+ * edited one takes its new fields, a deleted one goes;
  * completing an item that
  * does not repeat takes it out; completing or skipping a repeating
  * one moves it to the next date the server sent for that day
@@ -51,11 +54,44 @@ object Overlay {
                 ChangeRow.SKIP -> skip(shown, item, change, today, hidden)
                 ChangeRow.DUE -> due(shown, item, change, changes.drop(index + 1))
 
+                ChangeRow.EDIT -> replace(shown, edit(item, change.json))
+                ChangeRow.CLEAR_DUE ->
+                    if (item.repeat == null) replace(shown, item.copy(due = null)) else shown
+
+                ChangeRow.ADD_CONTEXT -> change.json?.let { id ->
+                    replace(shown, item.copy(contextIds = (item.contextIds + id).distinct()))
+                } ?: shown
+
+                ChangeRow.REMOVE_CONTEXT -> change.json?.let { id ->
+                    replace(shown, item.copy(contextIds = item.contextIds - id))
+                } ?: shown
+
+                ChangeRow.DELETE -> without(shown, item.id, hidden)
+
                 else -> shown
             }
         }
 
         return Overlaid(shown, hidden)
+    }
+
+    /** [item] with the fields [json] has set, as PATCH sets them:
+     * a field left out stays, a null project clears it. */
+    fun edit(item: ItemView, json: String?): ItemView {
+        val fields = json?.let {
+            runCatching { NudgeJson.parseToJsonElement(it).jsonObject }.getOrNull()
+        } ?: return item
+        fun text(name: String): String? =
+            (fields[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        var edited = item
+        text("title")?.let { edited = edited.copy(title = it) }
+        text("notes")?.let { edited = edited.copy(notes = it) }
+        text("list")?.let { edited = edited.copy(list = it) }
+        text("priority")?.let { edited = edited.copy(priority = it) }
+        if ("projectId" in fields) {
+            edited = edited.copy(projectId = text("projectId"))
+        }
+        return edited
     }
 
     /** The new item, unless the copy has it already (the server's

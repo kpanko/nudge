@@ -603,6 +603,62 @@ object Alarms {
         return item.id
     }
 
+    /**
+     * Saves what the editor holds for the item it [opened], as the
+     * changes from there, shown at once. A new due date puts the
+     * item's firings down, as a reschedule does, and its new alarms
+     * are set from the copy. False if the item is not shown, has
+     * moved on to another occurrence since, or the queue cannot be
+     * read or saved.
+     */
+    fun editItem(context: Context, opened: ItemView, draft: ItemDraft): Boolean {
+        val itemId = opened.id
+        synchronized(lock) {
+            val changes = try {
+                // Only what was edited since the editor opened, and only
+                // while the item is still at the occurrence it showed.
+                shownAt(context, itemId, opened.repeat?.occurrence)
+                    ?: return false
+                Edits.of(opened, draft).also {
+                    if (it.isNotEmpty()) {
+                        changes(context).addAll(it)
+                    }
+                }
+            } catch (e: IOException) {
+                return false
+            }
+            if (changes.isEmpty()) {
+                return true
+            }
+
+            if (changes.any { it.kind == ChangeRow.DUE || it.kind == ChangeRow.CLEAR_DUE }) {
+                putDownQuietly(context, itemId) { book -> rescheduleItem(book, itemId) }
+            }
+        }
+
+        changed(context)
+        return true
+    }
+
+    /** Deletes [itemId]: queued, hidden at once, its alarms and
+     * notifications taken down. */
+    fun deleteItem(context: Context, itemId: String): Boolean {
+        synchronized(lock) {
+            try {
+                changes(context).add(ChangeRow.DELETE, itemId)
+            } catch (e: IOException) {
+                return false
+            }
+
+            putDownQuietly(context, itemId) { book ->
+                Firings.completeItem(book, itemId)
+            }
+        }
+
+        changed(context)
+        return true
+    }
+
     /** Saves [change] of the book, then takes down every alarm and
      * notification of the item; the refresh after sets those of its
      * new dates. */

@@ -47,6 +47,12 @@
       </intent-filter>
     </activity>
 
+    <!-- The item editor (EditActivity.kt). -->
+    <activity
+        android:name=".EditActivity"
+        android:exported="false"
+        android:windowSoftInputMode="adjustResize" />
+
     <!-- The reminder's Snooze and Reschedule sheets (Alarms.kt). -->
     <activity
         android:name=".ReminderActivity"

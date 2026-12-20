@@ -61,10 +61,10 @@ data class FiringStateRow(
  * in one table, so they go in the order they were made. [kind] is
  * [ChangeRow.COMPLETE] (with the [occurrence] completed), [ChangeRow.DUE]
  * (a new [date] and [time], for the [occurrence] shown when made, if
- * it repeats), [ChangeRow.SKIP] (on from [occurrence]) or
- * [ChangeRow.CREATE] (a new item, from [json]). Once a completion or
- * skip is sent, [date] is the day it was sent, which chose where the
- * server moved the item.
+ * it repeats), [ChangeRow.SKIP] (on from [occurrence]),
+ * [ChangeRow.CREATE] (a new item, from [json]), and the editor's
+ * kinds below. Once a completion or skip is sent, [date] is the day
+ * it was sent, which chose where the server moved the item.
  */
 @Entity(
     tableName = "pending_changes",
@@ -94,6 +94,21 @@ data class ChangeRow(
         /** A new item, POST /api/items with [json], which names the
          * id the phone gave it ([itemId]). */
         const val CREATE = "create"
+
+        /** PATCH /api/items/{id} with [json]: the fields it has. */
+        const val EDIT = "edit"
+
+        /** DELETE /api/items/{id}/due. */
+        const val CLEAR_DUE = "clearDue"
+
+        /** PUT /api/items/{id}/contexts/{[json]}. */
+        const val ADD_CONTEXT = "addContext"
+
+        /** DELETE /api/items/{id}/contexts/{[json]}. */
+        const val REMOVE_CONTEXT = "removeContext"
+
+        /** DELETE /api/items/{id}. */
+        const val DELETE = "delete"
     }
 }
 
@@ -179,6 +194,9 @@ abstract class QueueDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract fun putChange(row: ChangeRow)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract fun putChanges(rows: List<ChangeRow>)
 
     @Query("DELETE FROM pending_changes WHERE key = :key")
     abstract fun removeChange(key: String)
