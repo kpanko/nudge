@@ -71,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -224,7 +225,9 @@ fun MainScreen(state: MainState, actions: MainActions) {
         page = Page.Lists
     }
     BackHandler(
-        enabled = shown == Page.Lists && tab == PROJECTS && openProject != null,
+        enabled = shown == Page.Lists
+            && tab == PROJECTS
+            && state.copy?.projects?.any { it.id == openProject } == true,
     ) {
         openProject = null
     }
@@ -537,6 +540,7 @@ private fun tabCounts(state: MainState): List<Int> {
     return listOf(late, 0, 0, 0, missed)
 }
 private const val PROJECTS = 3
+private const val MAX_INDENT = 4
 
 /** The Projects tab: every project as a tree, with its open items
  * counted; a tap opens it. */
@@ -575,7 +579,8 @@ private fun ProjectRow(
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(
-                start = 16.dp + 20.dp * depth,
+                // Capped, so a deep project's name stays in sight.
+                start = 16.dp + 20.dp * minOf(depth, MAX_INDENT),
                 end = 16.dp,
                 top = 14.dp,
                 bottom = 14.dp,
@@ -619,48 +624,51 @@ private fun ProjectPage(
     val groups = Lists.project(copy, project.id, hidden)
     val children = Lists.projectTree(copy, hidden)
         .filter { it.project.parentId == project.id }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 88.dp),
-    ) {
-        item(key = "head") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "All projects",
+    // Each project opens at its top, not where the last one was.
+    key(project.id) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 88.dp),
+        ) {
+            item(key = "head") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "All projects",
+                        )
+                    }
+                    Text(
+                        project.name,
+                        style = MaterialTheme.typography.titleLarge,
                     )
                 }
-                Text(
-                    project.name,
-                    style = MaterialTheme.typography.titleLarge,
-                )
             }
-        }
-        if (children.isNotEmpty()) {
-            heading(Lists.Group("Projects in it", emptyList(), "children"))
-            items(children, key = { "child/" + it.project.id }) { line ->
-                ProjectRow(line.project.name, line.openItems, 0) {
-                    onOpen(line.project.id)
+            if (children.isNotEmpty()) {
+                heading(Lists.Group("Projects in it", emptyList(), "children"))
+                items(children, key = { "child/" + it.project.id }) { line ->
+                    ProjectRow(line.project.name, line.openItems, 0) {
+                        onOpen(line.project.id)
+                    }
+                    HorizontalDivider()
                 }
-                HorizontalDivider()
             }
-        }
-        for (group in groups) {
-            heading(group)
-            items(group.items, key = { group.key + "/" + it.id }) { item ->
-                row(item)
-                HorizontalDivider()
+            for (group in groups) {
+                heading(group)
+                items(group.items, key = { group.key + "/" + it.id }) { item ->
+                    row(item)
+                    HorizontalDivider()
+                }
             }
-        }
-        if (groups.isEmpty()) {
-            item(key = "empty") {
-                Text(
-                    "No open items in this project.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(24.dp),
-                )
+            if (groups.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        "No open items in this project.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(24.dp),
+                    )
+                }
             }
         }
     }
