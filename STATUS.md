@@ -28,8 +28,13 @@ history.
   (complete, move, quick add, edit, delete) goes into one queue,
   shows at once and is sent in order when there is a signal (PRs
   #91-#93). Repeat rules and reminders are still edited on the web.
-  Needs a real phone: complete or move an item, quick add and edit
-  in airplane mode, then reconnect and check the web.
+  Since PR #94 (APK 0.1.94) a change the server refuses is listed
+  at the top of the main screen with its reason, with a
+  notification, until dismissed; a move names the occurrence it
+  was made for, and `PUT /api/items/{id}/due` refuses (409) one that
+  is no longer current. Needs a real phone: complete or move an
+  item, quick add and edit in airplane mode, then reconnect and
+  check the web; and see a refusal listed.
 
 ## In progress
 - Nothing from the architecture review. Done 2026-12-14: PR #80
@@ -43,11 +48,17 @@ history.
   complete button; still left out of Overdue, Today and the count.
 
 ## Next up (M5)
-1. One-week soak with no missed reminder, then cancel Todoist.
-2. Follow-ups from the step-5 reviews: an optional `occurrence` on
-   `PUT /api/items/{id}/due` (checked like complete and skip), read
-   the item from a write's answer on the phone, and show changes the
-   server refused instead of only dropping them.
+1. One-week soak (step 6), from the owner's go with APK 0.1.94 or
+   later, Todoist's reminders still on: the owner answers
+   reminders from the phone as usual and says if Todoist reminded
+   him of something Nudge did not. Verdict from `/deliveries`: PR
+   #95 adds a top line counting reminders shown within 2 minutes,
+   late, or not shown. Pass: a week with none late or not shown.
+   Then cancel Todoist.
+2. Left from the step-5 reviews, not planned: the phone reads the
+   item back from a write's answer (the sync right after covers
+   it); occurrences are compared by date, so an after-completion
+   series completed early to the same date can't tell two apart.
 
 ## Blockers / open questions
 - Play Protect flags app updates as harmful (sideloaded, own key);
