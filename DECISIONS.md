@@ -3962,6 +3962,26 @@ time; nothing sorts by id for that. Quick add on the phone does not
 read date words in the title as the web does; it offers no date,
 today or tomorrow.
 
+## 2026-12-20 Two step-5 review points left as they are
+
+**Context:** The step-5 reviews raised two more points after the
+refused-changes list and the occurrence on moves (PR #94) were done.
+
+**Decision:** Neither is worth changing. The phone does not read the
+item back from a write's answer: the worker syncs right after
+sending, and one item alone would leave its reminder times and next
+dates stale until that sync anyway. Occurrences stay compared by
+date: an after-completion series completed early can come back on
+the same date, but a repeated Complete that day is already caught
+(completed earlier today changes nothing), so only a stale move or
+skip could land on the new occurrence, which is what the owner asked
+for on that date anyway.
+
+**Alternatives considered:** An occurrence id kept by the server for
+each occurrence; a larger change for a case not seen in use.
+
+**Consequences:** STATUS.md no longer lists them as open.
+
 ## 2026-12-20 Several phones can be signed in at once
 
 **Context:** The owner wants the app on more than one phone. Since
