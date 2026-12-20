@@ -101,4 +101,61 @@ class ListsTest {
         assertEquals("Tomorrow", Words.due(DueView("2026-11-21"), today))
         assertEquals("Wed 25 Nov", Words.due(DueView("2026-11-25"), today))
     }
+
+    @Test
+    fun agenda_GroupsOverdueTodayAndTheWeek() {
+        val copy = copyOf(
+            Fixtures.item("1", "Late", due = "2026-11-18"),
+            Fixtures.item("2", "Now", due = "2026-11-20"),
+            Fixtures.item("3", "Soon", due = "2026-11-27"),
+            Fixtures.item("4", "Too far", due = "2026-11-28"),
+            Fixtures.item("5", "Undated"),
+            Fixtures.item("6", "Maybe", due = "2026-11-22", list = "someday"),
+        )
+
+        assertEquals(
+            listOf(
+                "Overdue" to listOf("Late"),
+                "Today" to listOf("Now"),
+                "Next seven days" to listOf("Soon"),
+            ),
+            Lists.agenda(copy, today).map { g -> g.name to g.items.map { it.title } },
+        )
+    }
+
+    @Test
+    fun agenda_KeepsDeferredInTheWeekOnly_AndDropsEmptyGroups() {
+        val copy = copyOf(
+            Fixtures.item("1", "Deferred today", due = "2026-11-20", deferUntil = "2026-11-21"),
+            Fixtures.item("2", "Deferred soon", due = "2026-11-23", deferUntil = "2026-11-22"),
+        )
+
+        val groups = Lists.agenda(copy, today)
+
+        assertEquals(listOf("Next seven days"), groups.map { it.name })
+        assertEquals(listOf("Deferred soon"), groups[0].items.map { it.title })
+        assertEquals(true, Lists.deferred(groups[0].items[0], today))
+    }
+
+    @Test
+    fun nextByContext_ByNameThenNoContext_ItemUnderEach() {
+        val copy = copyOf(
+            Fixtures.item("1", "Call").copy(contextIds = listOf("c2")),
+            Fixtures.item("2", "Both").copy(contextIds = listOf("c1", "c2")),
+            Fixtures.item("3", "Loose"),
+            Fixtures.item("4", "Unknown context").copy(contextIds = listOf("gone")),
+            Fixtures.item("5", "Inbox", list = "inbox"),
+        ).copy(
+            contexts = listOf(ContextView("c2", "phone"), ContextView("c1", "Computer")),
+        )
+
+        assertEquals(
+            listOf(
+                "Computer" to listOf("Both"),
+                "phone" to listOf("Both", "Call"),
+                "No context" to listOf("Loose", "Unknown context"),
+            ),
+            Lists.nextByContext(copy, today).map { g -> g.name to g.items.map { it.title } },
+        )
+    }
 }

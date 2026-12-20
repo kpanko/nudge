@@ -8,45 +8,81 @@ import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -58,10 +94,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilterChip
-import androidx.compose.ui.text.input.ImeAction
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val model: MainModel by viewModels()
@@ -82,23 +115,21 @@ class MainActivity : ComponentActivity() {
             signedIn(intent)
         }
         setContent {
-            val colors = if (isSystemInDarkTheme()) {
-                darkColorScheme()
-            } else {
-                lightColorScheme()
-            }
-            MaterialTheme(colorScheme = colors) {
-                Surface(Modifier.fillMaxSize()) {
-                    val state by model.state.collectAsStateWithLifecycle()
-                    MainScreen(
-                        state,
-                        model::syncNow,
-                        model::saveSettings,
-                        ::openUpdate,
-                        ::signInWithGoogle,
-                        model::quickAdd,
-                    )
-                }
+            NudgeTheme {
+                val state by model.state.collectAsStateWithLifecycle()
+                MainScreen(
+                    state,
+                    MainActions(
+                        sync = model::syncNow,
+                        save = model::saveSettings,
+                        update = ::openUpdate,
+                        google = ::signInWithGoogle,
+                        add = model::quickAdd,
+                        tick = model::completeSoon,
+                        untick = model::undoComplete,
+                        completeNow = model::completeNow,
+                    ),
+                )
             }
         }
     }
@@ -136,155 +167,388 @@ class MainActivity : ComponentActivity() {
         model.syncNow()
         model.checkForUpdate()
     }
+
+    override fun onStop() {
+        // The Undo bar goes with the screen; what it offered to undo
+        // is completed now.
+        model.completeAll()
+        super.onStop()
+    }
 }
 
+/** What the main screen's controls do. */
+class MainActions(
+    val sync: () -> Unit,
+    val save: (String, String) -> Unit,
+    val update: () -> Unit,
+    val google: (String) -> Unit,
+    val add: (String, LocalDate?) -> Boolean,
+    /** Ticks an item: it leaves the lists, with an Undo offered. */
+    val tick: (ItemView) -> Unit,
+    val untick: (String) -> Unit,
+    val completeNow: (String) -> Unit,
+)
+
+/** The pages the top bar's menu opens over the lists. */
+private enum class Page { Lists, Health, Settings }
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainScreen(
+fun MainScreen(state: MainState, actions: MainActions) {
+    var page by rememberSaveable { mutableStateOf(Page.Lists) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val settingUp = !state.hasToken
+    val shown = if (settingUp) Page.Settings else page
+
+    // Back leaves Health or Settings for the lists, as a page of
+    // its own would.
+    BackHandler(enabled = shown != Page.Lists && !settingUp) {
+        page = Page.Lists
+    }
+
+    val tick = { item: ItemView ->
+        actions.tick(item)
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val answer = snackbar.showSnackbar(
+                message = "Completed: ${item.title}",
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short,
+            )
+            if (answer == SnackbarResult.ActionPerformed) {
+                actions.untick(item.id)
+            } else {
+                actions.completeNow(item.id)
+            }
+        }
+        Unit
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        when {
+                            settingUp -> "Sign in"
+                            shown == Page.Health -> "Health"
+                            shown == Page.Settings -> "Settings"
+                            else -> "Nudge"
+                        },
+                    )
+                },
+                navigationIcon = {
+                    if (shown != Page.Lists && !settingUp) {
+                        IconButton(onClick = { page = Page.Lists }) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    if (!settingUp) {
+                        MainMenu(
+                            state,
+                            onSync = actions.sync,
+                            onPage = { page = it },
+                        )
+                    }
+                },
+            )
+        },
+        floatingActionButton = {
+            if (shown == Page.Lists && state.copy != null) {
+                FloatingActionButton(onClick = { adding = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = "Add to Inbox")
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            state.update?.let { UpdateBar(it, actions.update) }
+            when (shown) {
+                Page.Health -> HealthView(Modifier.weight(1f))
+                Page.Settings -> Box(Modifier.weight(1f)) {
+                    SettingsForm(
+                        state,
+                        onSave = { url, token ->
+                            actions.save(url, token)
+                            page = Page.Lists
+                        },
+                        onGoogle = actions.google,
+                    )
+                }
+                Page.Lists -> ListsView(
+                    state,
+                    tab,
+                    onTab = { tab = it },
+                    onSync = actions.sync,
+                    onTick = tick,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            StatusLine(state)
+        }
+    }
+
+    val copy = state.copy
+    if (adding && copy != null) {
+        QuickAddSheet(
+            zoneOf(copy.timeZone),
+            // From Today, a new item is for today, as in Todoist.
+            startDay = if (tab == 0) 1 else 0,
+            onAdd = actions.add,
+            onClose = { adding = false },
+        )
+    }
+}
+
+/** The top bar's menu: Sync now, Health and Settings. */
+@Composable
+private fun MainMenu(
     state: MainState,
     onSync: () -> Unit,
-    onSave: (String, String) -> Unit,
-    onUpdate: () -> Unit,
-    onGoogle: (String) -> Unit,
-    onAdd: (String, LocalDate?) -> Boolean,
+    onPage: (Page) -> Unit,
 ) {
-    var showSettings by rememberSaveable { mutableStateOf(false) }
-    var showHealth by rememberSaveable { mutableStateOf(false) }
-    val settingUp = !state.hasToken
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Filled.MoreVert, contentDescription = "More")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = {
+                    Text(if (state.syncing) "Syncing…" else "Sync now")
+                },
+                enabled = !state.syncing,
+                onClick = {
+                    open = false
+                    onSync()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Health") },
+                onClick = {
+                    open = false
+                    onPage(Page.Health)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Settings") },
+                onClick = {
+                    open = false
+                    onPage(Page.Settings)
+                },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ListsView(
+    state: MainState,
+    tab: Int,
+    onTab: (Int) -> Unit,
+    onSync: () -> Unit,
+    onTick: (ItemView) -> Unit,
+    modifier: Modifier,
+) {
+    val copy = state.copy
+    val hidden = state.completing + state.finishing
+    val zone = copy?.let { zoneOf(it.timeZone) } ?: ZoneId.systemDefault()
+    val today by rememberToday(zone)
+    val agenda = copy?.let { Lists.agenda(it, today, hidden) }.orEmpty()
+    val missed = copy?.let {
+        missedReminders(it, state.firings, hidden, System.currentTimeMillis())
+    }.orEmpty()
+    // The Today tab counts what is late or due today, as the web
+    // app's Today link does; Missed counts its rows.
+    val counts = listOf(
+        agenda.filter { it.name != WEEK }.sumOf { it.items.size },
+        0,
+        0,
+        missed.size,
+    )
+    // Pulled down by hand: the spinner shows for that sync only,
+    // not for the one each return to the app starts.
+    var pulled by remember { mutableStateOf(false) }
+    LaunchedEffect(state.syncing) {
+        if (!state.syncing) {
+            pulled = false
+        }
+    }
+
+    Column(modifier) {
+        TabRow(selectedTabIndex = tab) {
+            TABS.forEachIndexed { index, name ->
+                Tab(
+                    selected = tab == index,
+                    onClick = { onTab(index) },
+                    text = { TabLabel(name, counts[index]) },
+                )
+            }
+        }
+        PullToRefreshBox(
+            isRefreshing = pulled && state.syncing,
+            onRefresh = {
+                pulled = true
+                onSync()
+            },
+            modifier = Modifier.fillMaxSize(),
         ) {
-            Text("Nudge", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onSync, enabled = !state.syncing) {
-                Text(if (state.syncing) "Syncing" else "Sync")
+            if (copy == null) {
+                Empty("Nothing synced yet. Pull down to sync.")
+                return@PullToRefreshBox
             }
-            TextButton(
-                onClick = {
-                    showHealth = !showHealth
-                    showSettings = false
-                },
-            ) {
-                Text(if (showHealth) "Lists" else "Health")
+
+            val projects = copy.projects.associate { it.id to it.name }
+            val row: @Composable (ItemView, String?) -> Unit = { item, first ->
+                ItemRow(item, projects[item.projectId], today, onTick, first)
             }
-            TextButton(
-                onClick = {
-                    showSettings = !showSettings
-                    showHealth = false
-                },
-            ) {
-                Text(if (showSettings) "Lists" else "Settings")
+            when (tab) {
+                0 -> Grouped(
+                    agenda,
+                    "Nothing is late, due today or due in the next " +
+                        "seven days.",
+                ) { _, item ->
+                    Box(
+                        if (Lists.deferred(item, today)) {
+                            Modifier.alpha(0.6f)
+                        } else {
+                            Modifier
+                        },
+                    ) {
+                        // Today's group says the day already.
+                        row(item, null)
+                    }
+                }
+                1 -> Grouped(
+                    listOf(Lists.Group("", Lists.inbox(copy, hidden))),
+                    "The Inbox is empty.",
+                ) { _, item -> row(item, null) }
+                2 -> Grouped(
+                    Lists.nextByContext(copy, today, hidden),
+                    "No next actions.",
+                ) { _, item -> row(item, null) }
+                else -> MissedList(missed, zone, row)
             }
         }
-        state.update?.let { UpdateBar(it, onUpdate) }
-        if (showHealth) {
-            HealthView(Modifier.weight(1f))
-        } else if (showSettings || settingUp) {
-            SettingsForm(
-                state,
-                onSave = { url, token ->
-                    onSave(url, token)
-                    showSettings = false
-                },
-                onGoogle = onGoogle,
-            )
-        } else {
-            state.copy?.let { copy ->
-                QuickAddBar(zoneOf(copy.timeZone), onAdd)
-            }
-            ListsView(
-                state.copy,
-                state.completing,
-                state.firings,
-                Modifier.weight(1f),
-            )
-        }
-        StatusLine(state)
+    }
+}
+
+private const val WEEK = "Next seven days"
+private val TABS = listOf("Today", "Inbox", "Next", "Missed")
+
+@Composable
+private fun TabLabel(name: String, count: Int) {
+    if (count == 0) {
+        Text(name)
+        return
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(name)
+        Badge { Text("$count") }
     }
 }
 
 @Composable
-private fun ListsView(
-    copy: LocalCopy?,
-    hidden: Set<String>,
-    firings: FiringBook,
-    modifier: Modifier,
-) {
-    var tab by remember { mutableIntStateOf(0) }
-    val names = listOf("Today", "Inbox", "Next", "Missed")
-    Column(modifier) {
-        TabRow(selectedTabIndex = tab) {
-            names.forEachIndexed { index, name ->
-                Tab(
-                    selected = tab == index,
-                    onClick = { tab = index },
-                    text = { Text(name) },
-                )
-            }
-        }
-        if (copy == null) {
+private fun Empty(text: String) {
+    // A list, so that an empty tab can be pulled down too.
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
             Text(
-                "Nothing synced yet.",
-                Modifier.padding(16.dp),
+                text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(24.dp),
             )
-            return@Column
         }
+    }
+}
 
-        val zone = zoneOf(copy.timeZone)
-        val today by rememberToday(zone)
-        if (tab == 3) {
-            MissedView(copy, firings, hidden, today, zone)
-            return@Column
-        }
+/** Groups under their headings; a group with no name has none. An
+ * item listed in two groups (two contexts) gets a row in each. */
+@Composable
+private fun Grouped(
+    groups: List<Lists.Group>,
+    empty: String,
+    row: @Composable (Lists.Group, ItemView) -> Unit,
+) {
+    if (groups.all { it.items.isEmpty() }) {
+        Empty(empty)
+        return
+    }
 
-        val items = when (tab) {
-            0 -> Lists.today(copy, today, hidden)
-            1 -> Lists.inbox(copy, hidden)
-            else -> Lists.nextActions(copy, today, hidden)
-        }
-        val projects = copy.projects.associate { it.id to it.name }
-        if (items.isEmpty()) {
-            Text("Nothing here.", Modifier.padding(16.dp))
-        }
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(items, key = { it.id }) { item ->
-                ItemRow(item, projects[item.projectId], today)
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        // Room under the last row for the + button.
+        contentPadding = PaddingValues(bottom = 88.dp),
+    ) {
+        for (group in groups) {
+            heading(group.name)
+            items(group.items, key = { group.name + "/" + it.id }) { item ->
+                row(group, item)
                 HorizontalDivider()
             }
         }
     }
 }
 
-/** Reminders that came due with no answer, as the web app's
- * Missed page lists them. */
-@Composable
-private fun MissedView(
-    copy: LocalCopy,
-    firings: FiringBook,
-    hidden: Set<String>,
-    today: LocalDate,
-    zone: ZoneId,
-) {
-    val missed = missedReminders(
-        copy,
-        firings,
-        hidden,
-        System.currentTimeMillis(),
-    )
-    if (missed.isEmpty()) {
-        Text("No missed reminders.", Modifier.padding(16.dp))
+private fun LazyListScope.heading(name: String) {
+    if (name.isEmpty()) {
         return
     }
 
-    val projects = copy.projects.associate { it.id to it.name }
-    LazyColumn(Modifier.fillMaxSize()) {
-        items(missed, key = { it.key }) { row ->
-            ItemRow(
-                row.item,
-                projects[row.item.projectId],
-                today,
-                "reminded " + Words.instant(Instant.ofEpochMilli(row.fireAtMs), zone),
+    item(key = "heading/$name") {
+        Text(
+            name,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = 20.dp,
+                bottom = 4.dp,
+            ),
+        )
+    }
+}
+
+/** Reminders that came due with no answer, as the web app's
+ * Missed page lists them. */
+@Composable
+private fun MissedList(
+    missed: List<MissedReminder>,
+    zone: ZoneId,
+    row: @Composable (ItemView, String?) -> Unit,
+) {
+    if (missed.isEmpty()) {
+        Empty("No missed reminders.")
+        return
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 88.dp),
+    ) {
+        items(missed, key = { it.key }) { line ->
+            row(
+                line.item,
+                "reminded " + Words.instant(
+                    Instant.ofEpochMilli(line.fireAtMs),
+                    zone,
+                ),
             )
             HorizontalDivider()
         }
@@ -292,16 +556,21 @@ private fun MissedView(
 }
 
 /**
- * Quick add: a title, and no date, today or tomorrow, into the
- * Inbox. Works with no signal; the item is sent when there is one.
+ * Quick add, in a sheet the + button opens: a title, and no date,
+ * today or tomorrow, into the Inbox. Works with no signal; the item
+ * is sent when there is one. The sheet stays open for the next one.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QuickAddBar(
+private fun QuickAddSheet(
     zone: ZoneId,
+    startDay: Int,
     onAdd: (String, LocalDate?) -> Boolean,
+    onClose: () -> Unit,
 ) {
     var title by rememberSaveable { mutableStateOf("") }
-    var dayChoice by rememberSaveable { mutableIntStateOf(0) }
+    var dayChoice by rememberSaveable { mutableIntStateOf(startDay) }
+    val focus = remember { FocusRequester() }
     val add = {
         // The lists' today, in the owner's zone.
         val today = LocalDate.now(zone)
@@ -312,46 +581,65 @@ private fun QuickAddBar(
         }
         if (title.isNotBlank() && onAdd(title, due)) {
             title = ""
-            dayChoice = 0
         }
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    ModalBottomSheet(onDismissRequest = onClose) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
                 placeholder = { Text("Add to Inbox") },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Done,
+                ),
                 keyboardActions = KeyboardActions(onDone = { add() }),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
-            TextButton(onClick = add, enabled = title.isNotBlank()) {
-                Text("Add")
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("No date", "Today", "Tomorrow").forEachIndexed { index, label ->
-                FilterChip(
-                    selected = dayChoice == index,
-                    onClick = { dayChoice = index },
-                    label = { Text(label) },
-                )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DAYS.forEachIndexed { index, label ->
+                    FilterChip(
+                        selected = dayChoice == index,
+                        onClick = { dayChoice = index },
+                        label = { Text(label) },
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Button(onClick = add, enabled = title.isNotBlank()) {
+                    Text("Add")
+                }
             }
         }
     }
+    LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
-/** One item; a tap opens its sheet (Complete, or a new date). */
+private val DAYS = listOf("No date", "Today", "Tomorrow")
+
+/**
+ * One item: the circle completes it (with Undo), a tap anywhere else
+ * opens its sheet (Complete, a new date, or Edit). A late date shows
+ * in red, and the circle takes the item's priority colour.
+ */
 @Composable
 private fun ItemRow(
     item: ItemView,
     project: String?,
     today: LocalDate,
+    onTick: (ItemView) -> Unit,
     first: String? = null,
 ) {
     val context = LocalContext.current
-    Column(
+    Row(
         Modifier
             .fillMaxWidth()
             .clickable {
@@ -360,21 +648,61 @@ private fun ItemRow(
                         .putExtra(Alarms.EXTRA_ITEM, item.id),
                 )
             }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(item.title, style = MaterialTheme.typography.bodyLarge)
-        val facts = listOfNotNull(
-            first,
-            item.due?.let { Words.due(it, today) },
-            project,
-            if (item.repeat != null) "repeats" else null,
-        )
-        if (facts.isNotEmpty()) {
-            Text(
-                facts.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-            )
+        CheckCircle(item, onTick)
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(item.title, style = MaterialTheme.typography.bodyLarge)
+            val late = item.due
+                ?.let { LocalDate.parse(it.date) < today } == true
+            val error = MaterialTheme.colorScheme.error
+            val facts = buildAnnotatedString {
+                val parts = listOfNotNull(
+                    first,
+                    item.due?.let { Words.due(it, today) },
+                    project,
+                    if (item.repeat != null) "repeats" else null,
+                )
+                parts.forEachIndexed { index, part ->
+                    if (index > 0) {
+                        append(" · ")
+                    }
+                    if (late && first == null && index == 0) {
+                        withStyle(SpanStyle(color = error)) { append(part) }
+                    } else {
+                        append(part)
+                    }
+                }
+            }
+            if (facts.isNotEmpty()) {
+                Text(
+                    facts,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
+    }
+}
+
+/** The round check box in front of an item, as Todoist and the web
+ * app draw it. */
+@Composable
+private fun CheckCircle(item: ItemView, onTick: (ItemView) -> Unit) {
+    val color = priorityColor(item.priority)
+        ?: MaterialTheme.colorScheme.outline
+    IconButton(
+        onClick = { onTick(item) },
+        modifier = Modifier.semantics {
+            contentDescription = "Complete ${item.title}"
+        },
+    ) {
+        Box(
+            Modifier
+                .size(22.dp)
+                .border(2.dp, color, CircleShape),
+        )
     }
 }
 
