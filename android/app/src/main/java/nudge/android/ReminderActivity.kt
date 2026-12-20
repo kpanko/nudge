@@ -9,7 +9,6 @@ import android.widget.Toast
 import java.io.IOException
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,8 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,12 +88,7 @@ class ReminderActivity : ComponentActivity() {
 
     @Composable
     private fun Themed(content: @Composable () -> Unit) {
-        val colors = if (isSystemInDarkTheme()) {
-            darkColorScheme()
-        } else {
-            lightColorScheme()
-        }
-        MaterialTheme(colorScheme = colors) {
+        NudgeTheme {
             Dialog(onDismissRequest = { finish() }) {
                 Surface(
                     shape = MaterialTheme.shapes.large,

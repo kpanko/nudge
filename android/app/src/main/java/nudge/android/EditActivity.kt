@@ -5,20 +5,32 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -27,8 +39,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import java.time.LocalDate
@@ -69,12 +80,7 @@ class EditActivity : ComponentActivity() {
         opened = item
 
         setContent {
-            val colors = if (isSystemInDarkTheme()) {
-                darkColorScheme()
-            } else {
-                lightColorScheme()
-            }
-            MaterialTheme(colorScheme = colors) {
+            NudgeTheme {
                 Surface(Modifier.fillMaxSize()) {
                     Editor(item, copy)
                 }
@@ -91,95 +97,128 @@ class EditActivity : ComponentActivity() {
         }
     }
 
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
     @Composable
     private fun Editor(item: ItemView, copy: LocalCopy) {
         var draft by rememberSaveable(stateSaver = DRAFT_SAVER) {
             mutableStateOf(ItemDraft.of(item))
         }
         var confirmDelete by remember { mutableStateOf(false) }
-        Column(
-            Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("Edit", style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(
-                value = draft.title,
-                onValueChange = { draft = draft.copy(title = it) },
-                label = { Text("Title") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = draft.notes,
-                onValueChange = { draft = draft.copy(notes = it) },
-                label = { Text("Notes") },
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text("List", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((value, label) in LISTS) {
-                    FilterChip(
-                        selected = draft.list == value,
-                        onClick = { draft = draft.copy(list = value) },
-                        label = { Text(label) },
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("Edit") },
+                    navigationIcon = {
+                        IconButton(onClick = { finish() }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Cancel")
+                        }
+                    },
+                    actions = {
+                        // Save stays in sight however long the form.
+                        TextButton(
+                            onClick = { save(item, draft) },
+                            enabled = draft.title.isNotBlank(),
+                        ) { Text("Save") }
+                    },
+                )
+            },
+        ) { padding ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedTextField(
+                    value = draft.title,
+                    onValueChange = { draft = draft.copy(title = it) },
+                    label = { Text("Title") },
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = draft.notes,
+                    onValueChange = { draft = draft.copy(notes = it) },
+                    label = { Text("Notes") },
+                    minLines = 3,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("List", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((value, label) in LISTS) {
+                        FilterChip(
+                            selected = draft.list == value,
+                            onClick = { draft = draft.copy(list = value) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                ProjectPicker(copy, draft.projectId) {
+                    draft = draft.copy(projectId = it)
+                }
+                if (copy.contexts.isNotEmpty()) {
+                    Text("Contexts", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val sorted = copy.contexts.sortedBy { it.name.lowercase() }
+                        for (context in sorted) {
+                            val on = context.id in draft.contextIds
+                            FilterChip(
+                                selected = on,
+                                onClick = {
+                                    draft = draft.copy(
+                                        contextIds = if (on) {
+                                            draft.contextIds - context.id
+                                        } else {
+                                            draft.contextIds + context.id
+                                        },
+                                    )
+                                },
+                                label = { Text(context.name) },
+                            )
+                        }
+                    }
+                }
+                Text("Due", style = MaterialTheme.typography.labelLarge)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val due = draft.due
+                    OutlinedButton(onClick = {
+                        pickDate(due ?: LocalDate.now()) {
+                            draft = draft.copy(due = it)
+                        }
+                    }) {
+                        Text(due?.let { ReminderChoices.dayLabel(it) } ?: "No date")
+                    }
+                    if (item.repeat == null && due != null) {
+                        TextButton(onClick = { draft = draft.copy(due = null) }) {
+                            Text("Clear")
+                        }
+                    }
+                }
+                if (item.repeat != null) {
+                    Text(
+                        "Repeats. The rule and reminders are changed on the web.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-            ProjectPicker(copy, draft.projectId) { draft = draft.copy(projectId = it) }
-            if (copy.contexts.isNotEmpty()) {
-                Text("Contexts", style = MaterialTheme.typography.labelLarge)
-                for (context in copy.contexts.sortedBy { it.name.lowercase() }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = context.id in draft.contextIds,
-                            onCheckedChange = { on ->
-                                draft = draft.copy(
-                                    contextIds = if (on) {
-                                        draft.contextIds + context.id
-                                    } else {
-                                        draft.contextIds - context.id
-                                    },
-                                )
-                            },
-                        )
-                        Text(context.name)
-                    }
-                }
-            }
-            Text("Due", style = MaterialTheme.typography.labelLarge)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val due = draft.due
-                Text(
-                    due?.let { ReminderChoices.dayLabel(it) } ?: "No date",
-                    Modifier.weight(1f),
-                )
-                TextButton(onClick = {
-                    pickDate(due ?: LocalDate.now()) { draft = draft.copy(due = it) }
-                }) { Text("Pick") }
-                if (item.repeat == null && due != null) {
-                    TextButton(onClick = { draft = draft.copy(due = null) }) {
-                        Text("Clear")
-                    }
-                }
-            }
-            if (item.repeat != null) {
-                Text(
-                    "Repeats. The rule and reminders are changed on the web.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { confirmDelete = true }) { Text("Delete") }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { finish() }) { Text("Cancel") }
+                Spacer(Modifier.height(8.dp))
                 TextButton(
-                    onClick = { save(item, draft) },
-                    enabled = draft.title.isNotBlank(),
-                ) { Text("Save") }
+                    onClick = { confirmDelete = true },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) { Text("Delete") }
             }
         }
 
@@ -208,8 +247,9 @@ class EditActivity : ComponentActivity() {
         val names = copy.projects.associate { it.id to it.name }
         Text("Project", style = MaterialTheme.typography.labelLarge)
         Box {
-            TextButton(onClick = { open = true }) {
+            OutlinedButton(onClick = { open = true }) {
                 Text(projectId?.let { names[it] } ?: "No project")
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 DropdownMenuItem(

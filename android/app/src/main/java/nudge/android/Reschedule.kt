@@ -105,7 +105,7 @@ data class Choice<T>(val label: String, val value: T)
 /** What the reminder's sheets offer, worked out from the clock. */
 object ReminderChoices {
     private val dayFormat: DateTimeFormatter
-        get() = DateTimeFormatter.ofPattern("EEE MMM d", Locale.getDefault())
+        get() = DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)
 
     /** The instant a snooze "until [time]" ends: today at that
      * time, or tomorrow if it has passed. */

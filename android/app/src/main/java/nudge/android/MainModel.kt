@@ -1,11 +1,14 @@
 package nudge.android
 
 import android.app.Application
+import android.widget.Toast
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
 import java.time.LocalDate
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -26,6 +29,9 @@ data class MainState(
     val update: LatestBuild? = null,
     /** Where each reminder stands on this phone. */
     val firings: FiringBook = FiringBook(),
+    /** Items ticked in the lists whose Undo is still offered: left
+     * out of the lists, and not completed yet. */
+    val finishing: Set<String> = emptySet(),
     /** Changes the server refused, until dismissed. */
     val refused: List<Refusal> = emptyList(),
 )
@@ -33,6 +39,8 @@ data class MainState(
 class MainModel(app: Application) : AndroidViewModel(app) {
     private val settings = Settings(app)
     private var update: LatestBuild? = null
+    private val finishing = mutableMapOf<String, Finishing>()
+    private var ticks = 0L
     private val _state = MutableStateFlow(read(syncing = false))
     val state: StateFlow<MainState> = _state
 
@@ -99,6 +107,70 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         return added
     }
 
+    /**
+     * Ticks [item] in the lists: it leaves them at once, and is
+     * completed when its Undo goes ([completeNow]) or after
+     * [UNDO_MS] at the latest.
+     */
+    fun completeSoon(item: ItemView): Long? {
+        if (item.id in finishing) {
+            return null
+        }
+
+        val occurrence = item.repeat?.occurrence
+        val tick = ++ticks
+        val job = viewModelScope.launch {
+            delay(UNDO_MS)
+            completeNow(item.id, tick)
+        }
+        finishing[item.id] = Finishing(occurrence, job, tick)
+        reload()
+        return tick
+    }
+
+    /** Puts a ticked item back, if [tick] is still waiting. */
+    fun undoComplete(itemId: String, tick: Long) {
+        if (finishing[itemId]?.tick != tick) {
+            return
+        }
+
+        finishing.remove(itemId)?.job?.cancel()
+        reload()
+    }
+
+    /** Completes a ticked item now, as the sheet's Complete does; a
+     * [tick] already settled (or a later tick of the item) is left
+     * alone. Null settles whichever tick is waiting. */
+    fun completeNow(itemId: String, tick: Long? = null) {
+        val waiting = finishing[itemId] ?: return
+        if (tick != null && waiting.tick != tick) {
+            return
+        }
+
+        val pending = finishing.remove(itemId) ?: return
+        pending.job.cancel()
+        val app = getApplication<Application>()
+        if (!Alarms.completeItem(app, itemId, pending.occurrence)) {
+            Toast.makeText(
+                app,
+                "Could not complete it. Open it again.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+        reload()
+    }
+
+    /** Completes every ticked item: the screen is going away, and
+     * its Undo with it. */
+    fun completeAll() {
+        finishing.keys.toList().forEach { completeNow(it) }
+    }
+
+    override fun onCleared() {
+        completeAll()
+        super.onCleared()
+    }
+
     /** Looks for a newer build; quietly does nothing offline. */
     fun checkForUpdate() {
         val app = getApplication<Application>()
@@ -146,6 +218,8 @@ class MainModel(app: Application) : AndroidViewModel(app) {
 
         // One try per verifier, whatever comes of it.
         settings.signInVerifier = ""
+        // Ticks are for the server they were made on.
+        completeAll()
         _state.value = read(syncing = true)
         viewModelScope.launch {
             try {
@@ -166,6 +240,8 @@ class MainModel(app: Application) : AndroidViewModel(app) {
 
     /** A new server or token starts the copy over, then syncs. */
     fun saveSettings(serverUrl: String, token: String) {
+        // Ticks are for the server they were made on.
+        completeAll()
         _state.value = read(syncing = true)
         viewModelScope.launch {
             try {
@@ -191,6 +267,7 @@ class MainModel(app: Application) : AndroidViewModel(app) {
             notifications = Alarms.notificationsEnabled(getApplication()),
             update = update,
             firings = shownFirings(),
+            finishing = finishing.keys.toSet(),
             refused = Refusals(getApplication()).load(),
         )
     }
@@ -216,7 +293,16 @@ class MainModel(app: Application) : AndroidViewModel(app) {
             null
         }
 
+    private class Finishing(
+        val occurrence: String?,
+        val job: Job,
+        val tick: Long,
+    )
+
     private companion object {
+        /** Longer than the Undo bar shows, which completes it on
+         * going; this only covers a bar that never went. */
+        const val UNDO_MS = 10_000L
         const val SAVE_FAILED = "The phone could not save the new item."
     }
 }
