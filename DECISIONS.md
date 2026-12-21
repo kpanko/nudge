@@ -3997,7 +3997,11 @@ proof it is this phone's. The app also sends `Build.MODEL`
 page (Menu > Phones) lists active phone tokens and signs one out,
 which also drops its push token; `token revoke` drops it too. A push
 token left under a new API token is removed from any other row, so a
-phone that signed in again before this change is not pushed twice.
+phone that signed in again before this change is not pushed twice. A
+phone token is told by its whole generated name (prefix, model,
+time, random end), and `token create` refuses such names, so the
+Phones page lists only phones. Pushes go only to rows whose token is
+active.
 
 **Alternatives considered:** A device id made by the app: the old
 token already identifies the phone, and needs no new column. Token
