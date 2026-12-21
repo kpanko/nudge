@@ -103,6 +103,51 @@ class ListsTest {
     }
 
     @Test
+    fun deadlineWords_HaveTheYearWhenItIsNotThisOne() {
+        fun words(day: String) = Words.deadline(LocalDate.parse(day), today)
+
+        assertEquals("deadline Today", words("2026-11-20"))
+        assertEquals("deadline Tomorrow", words("2026-11-21"))
+        assertEquals("deadline Yesterday", words("2026-11-19"))
+        assertEquals("deadline Fri 27 Nov", words("2026-11-27"))
+        assertEquals("deadline Fri 15 Jan 2027", words("2027-01-15"))
+    }
+
+    @Test
+    fun facts_HaveTheDeadlineAfterTheDueDate() {
+        val item = Fixtures.item("1", "Pay the bill", due = "2026-11-21")
+            .copy(deadline = "2026-11-27")
+
+        assertEquals(
+            listOf("Tomorrow", "deadline Fri 27 Nov", "Home"),
+            Lists.facts(item, "Home", today).map { it.text },
+        )
+        assertEquals(
+            listOf("deadline Fri 27 Nov"),
+            Lists.facts(item.copy(due = null), null, today).map { it.text },
+        )
+    }
+
+    @Test
+    fun facts_ADateGoneByIsLate_TheDeadlineOnItsOwn() {
+        fun late(due: String?, deadline: String, first: String? = null) =
+            Lists.facts(
+                Fixtures.item("1", "Pay", due = due).copy(deadline = deadline),
+                "Home",
+                today,
+                first,
+            ).filter { it.late }.map { it.text }
+
+        assertEquals(listOf("deadline Yesterday"), late("2026-11-21", "2026-11-19"))
+        assertEquals(listOf("Yesterday"), late("2026-11-19", "2026-11-20"))
+        assertEquals(emptyList<String>(), late(null, "2026-11-20"))
+        assertEquals(
+            listOf("deadline Yesterday"),
+            late("2026-11-19", "2026-11-19", first = "reminded Thu 19 Nov 08:00"),
+        )
+    }
+
+    @Test
     fun agenda_GroupsOverdueTodayAndTheWeek() {
         val copy = copyOf(
             Fixtures.item("1", "Late", due = "2026-11-18"),

@@ -775,8 +775,8 @@ private fun MissedList(
 
 /**
  * One item: the circle completes it (with Undo), a tap anywhere else
- * opens its sheet (Complete, a new date, or Edit). A late date shows
- * in red, and the circle takes the item's priority colour.
+ * opens its sheet (Complete, a new date, or Edit). A late date or
+ * deadline shows in red, and the circle takes the item's priority colour.
  */
 @Composable
 private fun ItemRow(
@@ -802,24 +802,17 @@ private fun ItemRow(
         CheckCircle(item, onTick)
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(item.title, style = MaterialTheme.typography.bodyLarge)
-            val late = item.due
-                ?.let { LocalDate.parse(it.date) < today } == true
             val error = MaterialTheme.colorScheme.error
             val facts = buildAnnotatedString {
-                val parts = listOfNotNull(
-                    first,
-                    item.due?.let { Words.due(it, today) },
-                    project,
-                    if (item.repeat != null) "repeats" else null,
-                )
+                val parts = Lists.facts(item, project, today, first)
                 parts.forEachIndexed { index, part ->
                     if (index > 0) {
                         append(" · ")
                     }
-                    if (late && first == null && index == 0) {
-                        withStyle(SpanStyle(color = error)) { append(part) }
+                    if (part.late) {
+                        withStyle(SpanStyle(color = error)) { append(part.text) }
                     } else {
-                        append(part)
+                        append(part.text)
                     }
                 }
             }

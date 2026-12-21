@@ -45,6 +45,8 @@ data class ItemView(
     val projectId: String? = null,
     val contextIds: List<String> = emptyList(),
     val deferUntil: String? = null,
+    /** The day it must be done by, apart from the due date. */
+    val deadline: String? = null,
     val due: DueView? = null,
     val repeat: RepeatView? = null,
     val reminders: List<ReminderView> = emptyList(),
