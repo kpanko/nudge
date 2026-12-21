@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-20
+**Last updated:** 2026-12-21
 
 One page on where things stand. Keep it short: replace what is out
 of date rather than adding to it. Lasting how-to notes are in
@@ -35,11 +35,16 @@ history.
   is no longer current. Needs a real phone: complete or move an
   item, quick add and edit in airplane mode, then reconnect and
   check the web; and see a refusal listed.
+  Since PR #99 several phones can be signed in at once: signing in
+  again replaces only that phone's token, and the web's Menu >
+  Phones lists signed-in phones with Sign out. Every phone rings
+  for each reminder. Needs a real second phone: sign in on both,
+  check both are listed and both sync.
 
 ## In progress
 - Nothing from the architecture review. Done 2026-12-14: PR #80
-  (sync check against restores; a new phone sign-in revokes the
-  earlier `phone-*` tokens) and PR #81 (the "Backup restore drill"
+  (sync check against restores; a phone sign-in revoked the other
+  `phone-*` tokens, replaced by per-phone sign-in in PR #99) and PR #81 (the "Backup restore drill"
   workflow, run by hand from the Actions tab). First drill run
   2026-12-14: integrity ok, the restored copy matched the live
   file's size and its newest change was the live one.
