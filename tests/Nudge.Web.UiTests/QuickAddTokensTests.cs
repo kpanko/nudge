@@ -122,5 +122,17 @@ public sealed class QuickAddTokensTests
 
         await field.FillAsync("Call #Garden");
         await Expect(page.Locator(".capture-token")).ToHaveCountAsync(0);
+
+        // A name chosen with the caret inside a word replaces all of it.
+        await field.FillAsync("Call #Wrk now");
+        await field.PressAsync("Home");
+        for (var i = 0; i < "Call #W".Length; i++)
+        {
+            await field.PressAsync("ArrowRight");
+        }
+
+        await Expect(suggestions).ToContainTextAsync(["#Work"]);
+        await field.PressAsync("Enter");
+        await Expect(field).ToHaveValueAsync("Call #Work now");
     }
 }
