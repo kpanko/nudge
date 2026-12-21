@@ -4010,3 +4010,39 @@ expiry: a phone would have to sign in again now and then.
 **Consequences:** A token left by an uninstalled app stays active
 until signed out on the Phones page. Every signed-in phone sounds the
 alarm for each reminder; the delivery log shows each phone's reports.
+
+## 2026-12-21 Capture reads Todoist's Quick Add words
+
+**Context:** The owner wants the web capture box and the phone's
+quick add to read a line as Todoist's Quick Add does: `#` and `@`
+special, `p1` for priority, and the like. Captures already read
+date words at the start or the end of the line.
+
+**Decision:** A capture reads tokens anywhere in the line, each
+starting the line or after a space or tab and ending the line or
+before one: `#name` (project), `@name` (context), `p1` to `p4`
+(high, medium, low, none, as Todoist numbers them) and `{day}`
+(deadline, with the date words a due date takes: today, tomorrow,
+a weekday, next weekday). A name may hold spaces: the longest
+project or context name that follows the mark is read. A name no
+project or context has stays in the title; nothing is created. The
+last project, priority or deadline wins; every token is cut from
+the title. The date words are then read from the line with the
+tokens cut out, so "call mom tomorrow #Home" is due tomorrow. A
+line left with no title keeps all its words. An item with a
+project goes in as a next action, as a capture on a project's page
+already did (Todoist files it in the project, not its inbox). While
+`#` or `@` is typed, the web box lists the names that fit (arrows,
+Enter or Tab, Escape). `testdata/capture-cases.json` holds cases
+the server and the Android app must both pass.
+
+**Alternatives considered:** Creating an unknown `@context` as
+Todoist creates a label: a phone with no signal cannot make one,
+and a typo would leave a stray context. Sections (`/`), assignees
+(`+`) and reminders (`!`): Nudge has no sections or assignees, and
+reminders are set in the editor. Reading date words anywhere in
+the line, and month-day dates: left for later.
+
+**Consequences:** "fix p1 bug" loses "p1" to the priority, as in
+Todoist. A dismissal (Backspace after date words) still covers only
+date words; tokens are removed by editing the text.

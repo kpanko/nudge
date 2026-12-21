@@ -219,6 +219,50 @@ public sealed class QuickAddTests : IAsyncLifetime
         Assert.Empty(await InboxAsync());
     }
 
+    // Todoist's quick-add words: the item lands in the project as a
+    // next action, with its context, priority and deadline, and the
+    // change says what was read.
+    [Fact]
+    public async Task Capture_ReadsProjectContextPriorityAndDeadline()
+    {
+        var project = await _host.CreateAsync("/api/projects", "Home Repairs");
+        var context = await _host.CreateAsync("/api/contexts", "errands");
+        var page = await UiPage.OpenAsync(_host, "/next");
+
+        var reply = await page.SubmitAsync(
+            Form,
+            ("title", "Buy caulk #home repairs @Errands p1 {tomorrow}"));
+
+        Assert.Equal(HttpStatusCode.Redirect, reply.StatusCode);
+        Assert.Empty(await InboxAsync());
+        var (_, list) = await _host.ApiAsync("GET", "/api/items?list=nextAction");
+        var item = list!.AsArray().Single()!;
+        Assert.Equal("Buy caulk", item["title"]!.GetValue<string>());
+        Assert.Equal(project.ToString(), item["projectId"]!.GetValue<string>());
+        Assert.Equal(
+            [context.ToString()],
+            item["contextIds"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Equal("high", item["priority"]!.GetValue<string>());
+        Assert.NotNull(item["deadline"]);
+        var description = _host.LastChange()!.Value.Description;
+        Assert.StartsWith(
+            "Create item 'Buy caulk', in Home Repairs, @errands,"
+                + " high priority, deadline ",
+            description,
+            StringComparison.Ordinal);
+    }
+
+    // A name no project has stays in the title.
+    [Fact]
+    public async Task Capture_KeepsAnUnknownProjectInTheTitle()
+    {
+        var page = await UiPage.OpenAsync(_host, "/next");
+
+        await page.SubmitAsync(Form, ("title", "Buy caulk #Garden"));
+
+        Assert.Equal(["Buy caulk #Garden"], await InboxAsync());
+    }
+
     [Fact]
     public async Task Capture_FromAPageWithAChange_ReplacesTheChange()
     {

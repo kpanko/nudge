@@ -234,6 +234,16 @@ public sealed class UiQueries(
                 .Where(item => item.Project?.Id == projectId));
     }
 
+    /// <summary>The projects and contexts a capture can name with #
+    /// and @: those not deleted.</summary>
+    public async Task<CaptureNames> CaptureNamesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return CaptureNames.Of(
+            await ProjectsAsync(cancellationToken),
+            await ContextsAsync(cancellationToken));
+    }
+
     public async Task<IReadOnlyList<Context>> ContextsAsync(
         CancellationToken cancellationToken = default)
     {

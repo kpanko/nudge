@@ -10,6 +10,7 @@
         Capture
         <CaptureBox @bind-Value="_title"
                     @bind-Dismissed="_dismissed"
+                    Names="_names"
                     required
                     autofocus
                     autocomplete="off"
@@ -137,6 +138,7 @@ else if (Loaded)
     private string _captureKey = WebWrites.NewKey();
     private string? _captureError;
     private CaptureBox _capture = default!;
+    private CaptureNames _names = CaptureNames.None;
     private bool _focused;
 
     /// <summary>A row's controls, as strings, as a form's fields are;
@@ -181,6 +183,7 @@ else if (Loaded)
     {
         _items = await queries.ListAsync(ItemState.Inbox);
         _projects = await queries.ProjectsAsync();
+        _names = await queries.CaptureNamesAsync();
         foreach (var gone in _organize.Keys
             .Except(_items.Select(item => item.Id))
             .ToList())
@@ -235,7 +238,8 @@ else if (Loaded)
         var captured = CapturePhrase.Read(
             CapturePhrase.Trim(sent),
             Today(),
-            _dismissed);
+            _dismissed,
+            _names);
         var result = await WriteAsync(
             () => Writes.CaptureAsync(
                 _captureKey,

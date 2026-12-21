@@ -10,8 +10,11 @@
    says they are not a date. The words dismissed are rendered back
    (data-capture-dismissed), so that a refusal or a redraw keeps
    them: on a static page in the hidden field that is posted, in place
-   in the component that holds them (Dismissed). Without the script,
-   the server still reads the words. *@
+   in the component that holds them (Dismissed). It also highlights the
+   tokens (CaptureTokens: #project, @context, p1 to p4, {deadline})
+   and offers the project and context names as # or @ is typed. The
+   date words are read from the text left once the tokens are cut
+   out. Without the script, the server still reads the words. *@
 <span class="capture-field">
     <input type="text"
            name="title"
@@ -19,6 +22,8 @@
            data-capture-pending="@CapturePhrase.PendingWords"
            data-capture-end="@CapturePhrase.EndWords"
            data-capture-dismissed="@(Blank(Dismissed) ? null : Dismissed)"
+           data-capture-projects="@NameList(Names.Projects)"
+           data-capture-contexts="@NameList(Names.Contexts)"
            @bind:get="Value"
            @bind:set="OnInputAsync"
            @bind:event="oninput"
@@ -26,6 +31,7 @@
            @attributes="Attributes" />
     <span class="capture-mirror" aria-hidden="true"></span>
     <span class="capture-status" role="status"></span>
+    <ul class="capture-suggestions" role="listbox" hidden></ul>
     <input type="hidden"
            name="@CapturePhrase.PlainField"
            value="@Dismissed" />
@@ -50,6 +56,11 @@
     [Parameter]
     public EventCallback<string?> DismissedChanged { get; set; }
 
+    /// <summary>The projects and contexts the box can name with # and
+    /// @, highlighted and offered as they are typed.</summary>
+    [Parameter]
+    public CaptureNames Names { get; set; } = CaptureNames.None;
+
     [Parameter(CaptureUnmatchedValues = true)]
     public Dictionary<string, object>? Attributes { get; set; }
 
@@ -67,6 +78,12 @@
         await DismissedChanged.InvokeAsync(words);
     }
 
+    private static string NameList(IReadOnlyList<CaptureName> names)
+    {
+        return System.Text.Json.JsonSerializer.Serialize(
+            names.Select(n => n.Name).ToList());
+    }
+
     private static bool Blank(string? text)
     {
         return string.IsNullOrWhiteSpace(text);
@@ -80,7 +97,7 @@
         Value = text ?? "";
         await ValueChanged.InvokeAsync(Value);
         if (!Blank(Dismissed)
-            && !CapturePhrase.StillDismissed(Value, Dismissed))
+            && !CapturePhrase.StillDismissed(Value, Dismissed, Names))
         {
             Dismissed = null;
             await DismissedChanged.InvokeAsync(null);
