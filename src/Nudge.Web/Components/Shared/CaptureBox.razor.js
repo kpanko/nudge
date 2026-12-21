@@ -442,7 +442,15 @@
                     return null;
                 }
 
-                return { mark: c, start: i, end: caret, fits };
+                // What is replaced runs on to the end of the word, so
+                // that a name chosen with the caret inside one is not
+                // left with its tail after it.
+                let end = caret;
+                while (end < value.length && !isBlank(value[end])) {
+                    end++;
+                }
+
+                return { mark: c, start: i, end, fits };
             }
         }
 
