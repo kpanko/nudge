@@ -304,7 +304,7 @@ object CaptureText {
                 return Captured(rest, marks = marks)
             }
             val from = end.start("words")
-            return parse(end.group("words"), trim(rest.substring(0, from)), today).copy(
+            return parse(end.group("words")!!, trim(rest.substring(0, from)), today).copy(
                 marks = (marks + dateMarks(from, end.end("words"))).sortedBy { it.start },
                 dateText = rest.substring(from, end.end("words")),
                 dateAtEnd = true,
@@ -388,7 +388,7 @@ object CaptureText {
         }
         val next = nextDay.matcher(word)
         if (next.matches()) {
-            val day = DayOfWeek.valueOf(next.group("day").uppercase())
+            val day = DayOfWeek.valueOf(next.group("day")!!.uppercase())
             return nextOnOrAfter(today.plusDays(1), day).plusDays(7)
         }
         return nextOnOrAfter(today, DayOfWeek.valueOf(word.uppercase()))
