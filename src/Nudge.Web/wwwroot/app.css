@@ -2250,6 +2250,17 @@ body {
     margin: 0;
 }
 
+.shortcuts-dialog h3 {
+    margin: 0 0 var(--space-1);
+}
+
+.shortcuts-dialog .capture-words {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0 0 var(--space-3);
+    padding-left: var(--space-3);
+}
+
 kbd {
     padding: 0 0.3em;
     border: 1px solid var(--line);
