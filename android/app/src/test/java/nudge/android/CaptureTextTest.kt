@@ -125,4 +125,17 @@ class CaptureTextTest {
         )
         assertEquals(false, CaptureText.stillDismissed("call mom", null, projects, contexts))
     }
+
+    @Test
+    fun typedName_InsideAWrittenName_ReplacesAllOfIt() {
+        val names = listOf(
+            CaptureName("r", "Home Repairs"),
+            CaptureName("o", "Home Office"),
+        )
+
+        val typed = CaptureText.typedName("call #Home Repairs now", 7, names, emptyList())!!
+
+        assertEquals(5, typed.start)
+        assertEquals(18, typed.end)
+    }
 }

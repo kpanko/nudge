@@ -476,6 +476,11 @@ object CaptureText {
                 // a name chosen inside one leaves no tail after it.
                 var end = caret
                 while (end < text.length && !isBlank(text[end])) end++
+                // A whole name already written there, spaces and all,
+                // is replaced too: "#H|ome Repairs" is one name.
+                val kind = if (c == '#') CaptureMark.Kind.PROJECT else CaptureMark.Kind.CONTEXT
+                val there = named(text, asciiLower(text), i, names, kind)
+                if (there != null) end = maxOf(end, there.end)
                 return TypedName(c, i, end, fits)
             }
         }

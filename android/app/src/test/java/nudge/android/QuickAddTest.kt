@@ -73,4 +73,18 @@ class QuickAddTest {
 
         assertEquals("call #Home Repairs now", chosen.text)
     }
+
+    @Test
+    fun choose_AnotherNameInsideOne_ReplacesTheWholeOldName() {
+        val names = listOf(
+            CaptureName("r", "Home Repairs"),
+            CaptureName("o", "Home Office"),
+        )
+        val value = TextFieldValue("call #Home Repairs now", TextRange(7))
+        val typed = CaptureText.typedName(value.text, 7, names, contexts)!!
+
+        val chosen = QuickAdd.choose(value, typed, names[1])
+
+        assertEquals("call #Home Office now", chosen.text)
+    }
 }

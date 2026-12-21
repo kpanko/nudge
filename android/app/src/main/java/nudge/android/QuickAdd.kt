@@ -92,14 +92,7 @@ object QuickAdd {
      * after the mark, and a space after it. */
     fun choose(value: TextFieldValue, typed: CaptureText.TypedName, name: CaptureName): TextFieldValue {
         val text = value.text
-        // The whole name, when it is already there, words after a
-        // space and all: "#H|ome Repairs" stays one name.
-        val whole = typed.start + 1 + name.name.length
-        val there = whole <= text.length &&
-            CaptureText.asciiLower(text).startsWith(CaptureText.asciiLower(name.name), typed.start + 1) &&
-            (whole == text.length || text[whole] == ' ' || text[whole] == '\t')
-        val end = if (there) maxOf(typed.end, whole) else typed.end
-        val after = text.substring(end)
+        val after = text.substring(typed.end)
         val space = if (after.startsWith(" ") || after.startsWith("\t")) "" else " "
         val put = typed.mark + name.name + space
         // After the space put here, or over the one already there.
