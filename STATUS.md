@@ -55,6 +55,13 @@ history.
   (web calendar, Home/End keys, Android date dialogs). "Next week"
   still means the coming Monday. Android dialogs not yet seen on a
   phone.
+- Done 2026-12-21: PRs #101 (web) and #102 (Android), the capture
+  box and the phone's + sheet read Todoist's Quick Add words:
+  `#project` (files it as a next action there), `@context`,
+  `p1`-`p4`, `{deadline}`, with names suggested after # and @.
+  Unknown names stay in the title. Shared cases in
+  `testdata/capture-cases.json`. Needs a real phone: the + sheet
+  with the keyboard (coloured words, name chips, "Date as text").
 
 ## Next up (M5)
 1. One-week soak (step 6), from the owner's go with APK 0.1.94 or
