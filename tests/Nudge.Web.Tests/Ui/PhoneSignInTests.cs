@@ -273,12 +273,9 @@ public sealed class PhoneSignInTests : IDisposable
         var names = page.Document.QuerySelectorAll("tr[data-phone]")
             .Select(row => row.GetAttribute("data-phone")!)
             .ToList();
-        var form = page.Document.Forms
-            .Select(f => f.Elements.OfType<AngleSharp.Html.Dom.IHtmlInputElement>()
-                .FirstOrDefault(i => i.Name == "_handler")?.Value)
-            .First(handler => handler?.StartsWith("sign-out-") == true)!;
+        var ids = PhoneIds(page);
 
-        var reply = await page.SubmitAsync(form);
+        var reply = await page.SubmitAsync("sign-out", ("Phone", ids[0]));
 
         Assert.Equal(HttpStatusCode.Redirect, reply.StatusCode);
         Assert.Equal(
@@ -292,6 +289,46 @@ public sealed class PhoneSignInTests : IDisposable
             after.Document.QuerySelectorAll("tr[data-phone]")
                 .Select(row => row.GetAttribute("data-phone")!)
                 .ToList());
+    }
+
+    private static List<string> PhoneIds(UiPage page)
+    {
+        return page.Document
+            .QuerySelectorAll("tr[data-phone] button[name=Phone]")
+            .Select(button => button.GetAttribute("value")!)
+            .ToList();
+    }
+
+    [Fact]
+    public async Task ThePhonesPage_SentAgainFromAnOldPage_StillGoesBack()
+    {
+        await _host.SignInAsync();
+        await PhoneTokenAsync(device: "Invented Phone A");
+        var page = await UiPage.OpenAsync(_host, "/phones");
+        var id = PhoneIds(page)[0];
+        var fields = page.Fields("sign-out");
+
+        var first = await page.SendAsync(fields, ("Phone", id));
+        var again = await page.SendAsync(fields, ("Phone", id));
+
+        Assert.Equal(HttpStatusCode.Redirect, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, again.StatusCode);
+        Assert.Equal(
+            ["No phone is signed in."],
+            (await UiPage.OpenAsync(_host, "/phones")).Texts("p.empty"));
+    }
+
+    [Fact]
+    public async Task ThePhonesPage_LeavesOutAHandMadePhoneName()
+    {
+        await _host.SignInAsync();
+        var byHand = await _host.CreateTokenAsync("phone-invented-manual");
+
+        var page = await UiPage.OpenAsync(_host, "/phones");
+        await PhoneTokenAsync(replaces: byHand);
+
+        Assert.Equal(["No phone is signed in."], page.Texts("p.empty"));
+        Assert.Equal(HttpStatusCode.OK, (await SyncWithAsync(byHand)).StatusCode);
     }
 
     [Fact]

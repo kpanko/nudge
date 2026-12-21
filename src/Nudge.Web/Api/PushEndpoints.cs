@@ -83,6 +83,12 @@ internal static class PushEndpoints
             db.Source = $"api:{device}";
             db.Description = "Register for pushes";
             var now = clock.GetUtcNow();
+            // One transaction (SQLite's BEGIN IMMEDIATE, so one
+            // writer at a time): the stale rows go only if the new
+            // one is saved, and two registrations of the same push
+            // token cannot both keep it.
+            await using var transaction = await db.Database
+                .BeginTransactionAsync(aborted);
             // One phone, one row: a push token left under another
             // API token is this phone's from an earlier sign-in, so
             // it would be pushed to twice.
@@ -113,6 +119,7 @@ internal static class PushEndpoints
                 await db.SaveChangesAsync(aborted);
             }
 
+            await transaction.CommitAsync(aborted);
             return TypedResults.Ok(new PushRegistered(device));
         }
         catch (ApiProblem problem)

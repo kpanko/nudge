@@ -25,7 +25,9 @@ public sealed record SignedInPhone(
 /// The phones signed in with Google, and signing one out. Any number
 /// of phones can be signed in at once, each with a token of its own;
 /// tokens made by hand with the <c>token</c> command line are not
-/// phones and are left alone here.
+/// phones and are left alone here. A phone's token is told by its
+/// whole name, as <see cref="PhoneSignIn.TokenName"/> makes it, not
+/// by the prefix alone, which a name made by hand can share.
 /// </summary>
 public static partial class PhoneTokens
 {
@@ -41,6 +43,7 @@ public static partial class PhoneTokens
                 row => row.Name.StartsWith(PhoneSignIn.TokenNamePrefix)
                     && row.RevokedAt == null)
             .ToListAsync(cancellationToken);
+        tokens = tokens.Where(row => IsPhoneToken(row.Name)).ToList();
         var pushes = await db.PushDevices
             .AsNoTracking()
             .Select(device => device.Device)
@@ -59,26 +62,35 @@ public static partial class PhoneTokens
             .ToList();
     }
 
+    /// <summary>Whether a token's name is one a phone sign-in
+    /// made.</summary>
+    public static bool IsPhoneToken(string tokenName)
+    {
+        return Match(tokenName).Success;
+    }
+
     /// <summary>The phone's name as its token's name holds it, with
     /// spaces for the dashes; empty if the phone sent none.</summary>
     public static string LabelOf(string tokenName)
     {
-        if (!tokenName.StartsWith(
-                PhoneSignIn.TokenNamePrefix,
-                StringComparison.Ordinal))
-        {
-            return "";
-        }
-
-        var match = NameEndPattern()
-            .Match(tokenName[PhoneSignIn.TokenNamePrefix.Length..]);
+        var match = Match(tokenName);
         return match.Success
             ? match.Groups["label"].Value.Replace('-', ' ')
             : "";
     }
 
+    private static Match Match(string tokenName)
+    {
+        return tokenName.StartsWith(
+                PhoneSignIn.TokenNamePrefix,
+                StringComparison.Ordinal)
+            ? NameEndPattern()
+                .Match(tokenName[PhoneSignIn.TokenNamePrefix.Length..])
+            : System.Text.RegularExpressions.Match.Empty;
+    }
+
     /// <summary>The active phone token this is, tracked, or null if
-    /// it is not one.</summary>
+    /// it is not one (or was signed out meanwhile).</summary>
     public static async Task<ApiToken?> FindAsync(
         NudgeDbContext db,
         string token,
@@ -88,12 +100,13 @@ public static partial class PhoneTokens
             db,
             token,
             cancellationToken);
-        return found is { } active
-            && active.Name.StartsWith(
-                PhoneSignIn.TokenNamePrefix,
-                StringComparison.Ordinal)
-                ? await db.ApiTokens.FindAsync([active.Id], cancellationToken)
-                : null;
+        if (found is not { } active || !IsPhoneToken(active.Name))
+        {
+            return null;
+        }
+
+        var row = await db.ApiTokens.FindAsync([active.Id], cancellationToken);
+        return row is { RevokedAt: null } ? row : null;
     }
 
     /// <summary>Signs out the signed-in phone with this token id.
@@ -108,10 +121,7 @@ public static partial class PhoneTokens
         var row = await db.ApiTokens.SingleOrDefaultAsync(
             token => token.Id == id && token.RevokedAt == null,
             cancellationToken);
-        if (row is null
-            || !row.Name.StartsWith(
-                PhoneSignIn.TokenNamePrefix,
-                StringComparison.Ordinal))
+        if (row is null || !IsPhoneToken(row.Name))
         {
             return false;
         }

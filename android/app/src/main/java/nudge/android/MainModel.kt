@@ -224,9 +224,12 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         _state.value = read(syncing = true)
         viewModelScope.launch {
             try {
-                // Sent only to the server it was made for.
-                val earlier = settings.token
-                    .takeIf { settings.serverUrl == server }
+                // Sent only to the server it was made for, compared
+                // as NudgeClient reads an address.
+                val earlier = settings.token.takeIf {
+                    settings.serverUrl.trim().trimEnd('/') ==
+                        server.trim().trimEnd('/')
+                }
                 val token = NudgeClient(server, "").signIn(
                     code,
                     verifier,

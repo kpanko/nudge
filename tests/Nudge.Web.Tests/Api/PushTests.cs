@@ -307,6 +307,28 @@ public sealed class PushTests : IDisposable
     }
 
     [Fact]
+    public async Task Sync_SkipsARowWhoseTokenIsNotActive()
+    {
+        await RegisterAsync("push-token-1");
+        using (var scope = _api.Services.CreateScope())
+        {
+            // As a registration that raced its phone's sign-out
+            // leaves it: a row under a name no active token has.
+            var db = scope.ServiceProvider.GetRequiredService<NudgeDbContext>();
+            db.PushDevices.Add(
+                new PushDevice("phone-invented-gone", "push-token-2", FireAt));
+            await db.SaveChangesAsync();
+        }
+
+        await _api.CreateItemAsync("""{"title":"Buy stamps"}""");
+        var sender = new FakeSender();
+
+        await WorkAsync(sender, work => work.SyncIfChangedAsync(0, default));
+
+        Assert.Equal(("push-token-1", "sync"), Assert.Single(sender.Sent));
+    }
+
+    [Fact]
     public async Task Sync_ForgetsAPhoneFirebaseNoLongerKnows()
     {
         await RegisterAsync("push-token-1");

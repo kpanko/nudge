@@ -15,65 +15,80 @@
     server with the token command line are not listed.
 </p>
 
-@if (_phones.Count == 0)
-{
-    <p class="empty">No phone is signed in.</p>
-}
-else
-{
-    @* Roles spelled out as on the Changes page. *@
-    <table class="changes" role="table">
-        <thead role="rowgroup">
-            <tr role="row">
-                <th role="columnheader">Phone</th>
-                <th role="columnheader">Signed in</th>
-                <th role="columnheader"></th>
-            </tr>
-        </thead>
-        <tbody role="rowgroup">
-            @foreach (var phone in _phones)
-            {
-                <tr role="row" data-phone="@phone.Name">
-                    <td role="cell">
-                        @(phone.Label.Length > 0 ? phone.Label : "A phone")
-                        @if (!phone.TakesPushes)
-                        {
-                            @(" ")<span class="fact">no pushes yet</span>
-                        }
-                    </td>
-                    <td role="cell">
-                        @Plain.Instant(
-                            phone.SignedInAt,
-                            Queries.Zone,
-                            Queries.Today())
-                    </td>
-                    <td role="cell">
-                        <form method="post"
-                              @formname="@($"sign-out-{phone.Id:N}")"
-                              @onsubmit="() => SignOutAsync(phone.Id)"
-                              data-enhance>
-                            <AntiforgeryToken />
-                            <button type="submit">Sign out</button>
-                        </form>
-                    </td>
+@* One form for every row, rendered even with no phone left, so that
+   a sign-out sent again from a page left open still finds it. *@
+<form method="post"
+      @formname="sign-out"
+      @onsubmit="SignOutAsync"
+      data-enhance>
+    <AntiforgeryToken />
+    @if (_phones.Count == 0)
+    {
+        <p class="empty">No phone is signed in.</p>
+    }
+    else
+    {
+        @* Roles spelled out as on the Changes page. *@
+        <table class="changes" role="table">
+            <thead role="rowgroup">
+                <tr role="row">
+                    <th role="columnheader">Phone</th>
+                    <th role="columnheader">Signed in</th>
+                    <th role="columnheader"></th>
                 </tr>
-            }
-        </tbody>
-    </table>
-}
+            </thead>
+            <tbody role="rowgroup">
+                @foreach (var phone in _phones)
+                {
+                    <tr role="row" data-phone="@phone.Name">
+                        <td role="cell">
+                            @(phone.Label.Length > 0 ? phone.Label : "A phone")
+                            @if (!phone.TakesPushes)
+                            {
+                                @(" ")<span class="fact">no pushes yet</span>
+                            }
+                        </td>
+                        <td role="cell">
+                            @Plain.Instant(
+                                phone.SignedInAt,
+                                Queries.Zone,
+                                Queries.Today())
+                        </td>
+                        <td role="cell">
+                            <button type="submit"
+                                    name="Phone"
+                                    value="@phone.Id">
+                                Sign out
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</form>
 
 @code {
     private List<SignedInPhone> _phones = [];
+
+    /// <summary>The token id of the phone to sign out, from the
+    /// button pressed.</summary>
+    [SupplyParameterFromForm(FormName = "sign-out")]
+    private Guid? Phone { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
         _phones = await PhoneTokens.ListAsync(Db);
     }
 
-    private async Task SignOutAsync(Guid id)
+    private async Task SignOutAsync()
     {
         // Already signed out (a form sent twice) is the same outcome.
-        await PhoneTokens.SignOutAsync(Db, id, Queries.Now());
+        if (Phone is { } id)
+        {
+            await PhoneTokens.SignOutAsync(Db, id, Queries.Now());
+        }
+
         Navigation.NavigateTo("/phones");
     }
 }
