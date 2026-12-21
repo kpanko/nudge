@@ -118,6 +118,15 @@ public static class TokenCommand
             switch (args)
             {
                 case ["create", var name]:
+                    // Names a phone sign-in makes are its own, so the
+                    // Phones page lists only phones.
+                    if (PhoneTokens.IsPhoneToken(name))
+                    {
+                        throw new TokenException(
+                            $"{name} is named as a phone sign-in names"
+                            + " its token. Choose another name.");
+                    }
+
                     var (token, row) = await ApiTokens.CreateAsync(
                         db,
                         name,

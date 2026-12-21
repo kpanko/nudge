@@ -140,8 +140,15 @@ public sealed class PushWork(
         IReadOnlyDictionary<string, string> data,
         CancellationToken cancellationToken)
     {
+        // Only phones still signed in: a row left by a token that
+        // was revoked (a registration that raced its sign-out, or a
+        // sign-in before sign-outs dropped rows) gets nothing.
         var devices = await db.PushDevices
             .AsNoTracking()
+            .Where(
+                device => db.ApiTokens.Any(
+                    token => token.Name == device.Device
+                        && token.RevokedAt == null))
             .ToListAsync(cancellationToken);
         var gone = new List<PushDevice>();
         foreach (var device in devices)

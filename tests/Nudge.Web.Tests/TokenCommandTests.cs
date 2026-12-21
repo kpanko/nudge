@@ -233,6 +233,27 @@ public sealed class TokenCommandTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("phone-20260101-123456-abcdef")]
+    [InlineData("phone-Invented-20260101-123456-abcdef")]
+    public async Task Create_RefusesAPhoneSignInsName(string name)
+    {
+        var (exit, output, error) = await RunAsync("create", name);
+
+        Assert.NotEqual(0, exit);
+        Assert.Equal("", output);
+        Assert.Contains("phone sign-in", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Create_AllowsOtherPhoneNames()
+    {
+        Assert.StartsWith(
+            "nudge_",
+            await CreateAsync("phone-invented-manual"),
+            StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Create_StoresOnlyTheHash()
     {

@@ -192,9 +192,12 @@ allowing only the owner's account), then a page that names the
 account with a **Sign in this phone** button. The button hands a
 one-time code to this app by package name; the app trades it, with
 a verifier it never sent anywhere else, for an API token of its own
-named `phone-<date>-<time>-<random>` (see `PhoneSignIn` on both
-sides). A lost phone is handled with `token list` and
-`token revoke <name>` on the server.
+named `phone-<model>-<date>-<time>-<random>` (see `PhoneSignIn` on
+both sides). Any number of phones can be signed in at once; signing
+in again on one phone signs out only that phone's earlier token. The
+web app's **Menu > Phones** lists the signed-in phones, each with a
+**Sign out** button, for a lost or retired phone. Every signed-in
+phone sounds the alarm for each reminder.
 
 An API token made by hand still works: **Use an API token instead**
 in Settings.

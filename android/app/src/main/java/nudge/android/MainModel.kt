@@ -1,6 +1,7 @@
 package nudge.android
 
 import android.app.Application
+import android.os.Build
 import android.widget.Toast
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.AndroidViewModel
@@ -223,7 +224,18 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         _state.value = read(syncing = true)
         viewModelScope.launch {
             try {
-                val token = NudgeClient(server, "").signIn(code, verifier)
+                // Sent only to the server it was made for, compared
+                // as NudgeClient reads an address.
+                val earlier = settings.token.takeIf {
+                    settings.serverUrl.trim().trimEnd('/') ==
+                        server.trim().trimEnd('/')
+                }
+                val token = NudgeClient(server, "").signIn(
+                    code,
+                    verifier,
+                    device = Build.MODEL,
+                    replaces = earlier,
+                )
                 Syncer.changeServer(getApplication(), server, token)
                 Syncer.run(getApplication())
             } catch (e: SyncFailure) {

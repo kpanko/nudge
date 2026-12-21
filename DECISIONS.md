@@ -3981,3 +3981,32 @@ for on that date anyway.
 each occurrence; a larger change for a case not seen in use.
 
 **Consequences:** STATUS.md no longer lists them as open.
+
+## 2026-12-20 Several phones can be signed in at once
+
+**Context:** The owner wants the app on more than one phone. Since
+2026-12-14 a Google sign-in revoked every other `phone-` token, so a
+second phone signed the first one out.
+
+**Decision:** Supersedes "A phone sign-in revokes the earlier phone
+tokens". `/phone/token` no longer revokes other phones. The app
+sends the token it held before (`replaces`), and the server revokes
+that one only if it is an active `phone-` token; holding it is the
+proof it is this phone's. The app also sends `Build.MODEL`
+(`device`), which goes into the token's name. The web app's Phones
+page (Menu > Phones) lists active phone tokens and signs one out,
+which also drops its push token; `token revoke` drops it too. A push
+token left under a new API token is removed from any other row, so a
+phone that signed in again before this change is not pushed twice. A
+phone token is told by its whole generated name (prefix, model,
+time, random end), and `token create` refuses such names, so the
+Phones page lists only phones. Pushes go only to rows whose token is
+active.
+
+**Alternatives considered:** A device id made by the app: the old
+token already identifies the phone, and needs no new column. Token
+expiry: a phone would have to sign in again now and then.
+
+**Consequences:** A token left by an uninstalled app stays active
+until signed out on the Phones page. Every signed-in phone sounds the
+alarm for each reminder; the delivery log shows each phone's reports.
