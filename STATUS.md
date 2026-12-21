@@ -64,13 +64,13 @@ history.
   with the keyboard (coloured words, name chips, "Date as text").
 
 ## Next up (M5)
-1. One-week soak (step 6), from the owner's go with APK 0.1.94 or
-   later, Todoist's reminders still on: the owner answers
+1. Phone trial (step 6), with APK 0.1.94 or later and Todoist's
+   reminders still on. No fixed length: the owner tests for as long
+   as he feels he needs to (his choice, 2026-12-21). He answers
    reminders from the phone as usual and says if Todoist reminded
-   him of something Nudge did not. Verdict: the top line of
-   `/deliveries` (PR #95) counts reminders shown within 2 minutes,
-   late, or not shown. Pass: a week with none late or not shown.
-   Then cancel Todoist.
+   him of something Nudge did not. The top line of `/deliveries`
+   (PR #95) counts reminders shown within 2 minutes, late, or not
+   shown. When he is satisfied, cancel Todoist.
 
 ## Blockers / open questions
 - Play Protect flags app updates as harmful (sideloaded, own key);

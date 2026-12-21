@@ -190,7 +190,8 @@ export for history" and "Todoist importer design".)
 - [ ] Server backup push when a due reminder is unconfirmed
 - [ ] Health page: last sync, alarm, notification and battery
       permissions
-- [ ] One-week soak on the phone with no missed reminder
+- [ ] Phone trial with no missed reminder, for as long as the owner
+      wants (no fixed length; his choice, 2026-12-21)
 
 **First release: reminders (owner's choice, 2026-12-12).** Enough
 for the phone to take over reminders from Todoist, before offline
