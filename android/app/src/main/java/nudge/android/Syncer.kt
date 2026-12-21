@@ -1,6 +1,7 @@
 package nudge.android
 
 import android.content.Context
+import androidx.core.content.pm.PackageInfoCompat
 import java.io.IOException
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
@@ -44,6 +45,19 @@ object Syncer {
 
     /** Margin left after a cut-short call, for what follows it. */
     const val DEADLINE_MARGIN_MS = 1_000L
+
+    /**
+     * Whether to ask for the whole copy again: once a day, and once
+     * after each update of the app. An older version drops the
+     * fields it does not know when it saves an item, and a delta
+     * would leave them missing until the item next changes.
+     */
+    fun needsWhole(
+        lastDay: String,
+        today: String?,
+        lastBuild: Long,
+        build: Long,
+    ): Boolean = lastDay != today || lastBuild != build
 
     /**
      * A client whose calls end by [deadlineMs], connect to last byte,
@@ -117,9 +131,18 @@ object Syncer {
             val sent = changes.load().filter { it.sent }.map { it.key }
             // Once a day the copy comes whole: a delta sends only the
             // items that changed, and the next dates of the others
-            // cover only so many days from when they were sent.
+            // cover only so many days from when they were sent. After
+            // an update it does too: see [needsWhole].
             val today = copy?.let { LocalDate.now(zoneOf(it.timeZone)).toString() }
-            val whole = copy == null || settings.lastFullSyncDay != today
+            val build = PackageInfoCompat.getLongVersionCode(
+                context.packageManager.getPackageInfo(context.packageName, 0),
+            )
+            val whole = copy == null || needsWhole(
+                settings.lastFullSyncDay,
+                today,
+                settings.lastFullSyncBuild,
+                build,
+            )
             // Worked out just before the call, after everything else.
             val http = if (deadlineMs == null) {
                 NudgeClient.defaultHttp
@@ -146,6 +169,7 @@ object Syncer {
             if (answer.full) {
                 settings.lastFullSyncDay =
                     LocalDate.now(zoneOf(answer.timeZone)).toString()
+                settings.lastFullSyncBuild = build
             }
             settings.lastSyncAt = System.currentTimeMillis()
             settings.lastError = ""

@@ -128,6 +128,32 @@ object Lists {
         }.filter { it.items.isNotEmpty() }
     }
 
+    /**
+     * What a row says under its title: [first] if given, the due
+     * date, the deadline, [project] and whether it repeats, in the
+     * web app's order. A due date gone by is late unless [first]
+     * leads the row; a deadline gone by always is.
+     */
+    fun facts(
+        item: ItemView,
+        project: String?,
+        today: LocalDate,
+        first: String? = null,
+    ): List<Fact> = listOfNotNull(
+        first?.let { Fact(it) },
+        item.due?.let {
+            Fact(Words.due(it, today), late = first == null && day(it.date) < today)
+        },
+        item.deadline?.let { day(it) }?.let {
+            Fact(Words.deadline(it, today), late = it < today)
+        },
+        project?.let { Fact(it) },
+        if (item.repeat != null) Fact("repeats") else null,
+    )
+
+    /** One of a row's facts; a [late] one is drawn in red. */
+    data class Fact(val text: String, val late: Boolean = false)
+
     /** True if [item] is deferred past [today]: not actionable yet. */
     fun deferred(item: ItemView, today: LocalDate): Boolean =
         !notDeferred(item, today)
