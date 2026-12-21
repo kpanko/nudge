@@ -197,7 +197,7 @@ class OverlayTest {
             priority = "high",
             projectId = "p",
             contextIds = listOf("c"),
-            repeat = NewRepeat(rule = "FREQ=WEEKLY;BYDAY=FR", start = "2026-11-13"),
+            repeat = NewRepeat(rule = "FREQ=WEEKLY;BYDAY=FR", mode = "fixedSchedule", start = "2026-11-13"),
         )
         val create = PendingChange(
             ChangeRow.CREATE,

@@ -66,7 +66,7 @@ object QuickAdd {
             contextIds = captured.contexts.map { it.id }.ifEmpty { null },
             deadline = captured.deadline?.toString(),
             repeat = captured.repeatRule?.let { rule ->
-                NewRepeat(rule = rule, start = captured.repeatStart.toString())
+                NewRepeat(rule = rule, mode = "fixedSchedule", start = captured.repeatStart.toString())
             },
         )
     }
@@ -168,12 +168,16 @@ fun QuickAddSheet(
         SpanStyle(color = colors.primary, fontWeight = FontWeight.Bold, background = Color.Transparent),
     )
     val add = {
+        // Read again against today as it is now, in case the sheet
+        // stayed open past midnight.
+        val now = LocalDate.now(zone)
+        val sent = CaptureText.read(field.text, now, projects, contexts, dismissed)
         val chosen = when (dayChoice) {
-            1 -> today
-            2 -> today.plusDays(1)
+            1 -> now
+            2 -> now.plusDays(1)
             else -> null
         }
-        if (captured.title.isNotBlank() && onAdd(captured, chosen)) {
+        if (sent.title.isNotBlank() && onAdd(sent, chosen)) {
             field = TextFieldValue("")
             dismissed = null
         }
@@ -189,7 +193,8 @@ fun QuickAddSheet(
                 value = field,
                 onValueChange = {
                     field = it
-                    if (it.text.isBlank()) {
+                    // Over once its words are no longer where they were.
+                    if (!CaptureText.stillDismissed(it.text, dismissed, projects, contexts)) {
                         dismissed = null
                     }
                 },

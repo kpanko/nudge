@@ -130,6 +130,56 @@ object CaptureText {
         contexts: List<CaptureName>,
         dismissed: String? = null,
     ): Captured {
+        val cut = cut(typed, today, projects, contexts)
+        val tokens = cut.tokens
+        val lead = cut.lead
+        if (tokens.isEmpty()) {
+            return readDates(cut.rest, cut.map, today, dismissed, lead, emptyList())
+        }
+
+        var project: CaptureName? = null
+        var priority: String? = null
+        var deadline: LocalDate? = null
+        val named = mutableListOf<CaptureName>()
+        for (token in tokens) {
+            when (token.kind) {
+                CaptureMark.Kind.PROJECT -> project = token.name
+                CaptureMark.Kind.CONTEXT ->
+                    if (named.none { it.id == token.name!!.id }) named += token.name!!
+                CaptureMark.Kind.PRIORITY -> priority = token.priority
+                CaptureMark.Kind.DEADLINE -> deadline = token.deadline
+                CaptureMark.Kind.DATE -> {}
+            }
+        }
+
+        val marks = tokens.map { CaptureMark(it.kind, it.start + lead, it.end + lead) }
+        return readDates(cut.rest, cut.map, today, dismissed, lead, marks).copy(
+            project = project,
+            contexts = named,
+            priority = priority,
+            deadline = deadline,
+        )
+    }
+
+    /** A trimmed line, its tokens, and the text left once they are
+     * cut out (trimmed), with [map] giving the place in [text] of
+     * each of its characters; [lead] is the blanks trimmed off the
+     * front of the line as typed. A line that would be left with no
+     * title keeps all its words, with no tokens. */
+    private class Cut(
+        val text: String,
+        val lead: Int,
+        val tokens: List<Token>,
+        val rest: String,
+        val map: List<Int>,
+    )
+
+    private fun cut(
+        typed: String,
+        today: LocalDate,
+        projects: List<CaptureName>,
+        contexts: List<CaptureName>,
+    ): Cut {
         val lead = typed.length - typed.trimStart(' ', '\t').length
         val text = trim(typed)
         val lowered = asciiLower(text)
@@ -149,9 +199,8 @@ object CaptureText {
             }
         }
 
-        // The text left once the tokens are cut out, each with the
-        // blanks after it or, at the end, before it; map gives the
-        // place in [text] of each of its characters.
+        // Each token goes with the blanks after it or, at the end,
+        // before it.
         val keep = BooleanArray(text.length) { true }
         for (token in tokens) {
             var start = token.start
@@ -162,46 +211,21 @@ object CaptureText {
             }
             for (k in start until end) keep[k] = false
         }
-        val restBuilder = StringBuilder()
+        val kept = StringBuilder()
         val map = mutableListOf<Int>()
         for (k in text.indices) {
             if (keep[k]) {
-                restBuilder.append(text[k])
+                kept.append(text[k])
                 map += k
             }
         }
-        var rest = restBuilder.toString()
-        var restMap: List<Int> = map
-        val restLead = rest.length - rest.trimStart(' ', '\t').length
-        rest = trim(rest)
-        restMap = restMap.subList(restLead, restLead + rest.length)
-
-        if (tokens.isNotEmpty() && rest.isEmpty()) {
-            return readDates(text, text.indices.toList(), today, dismissed, lead, emptyList())
+        val all = kept.toString()
+        val restLead = all.length - all.trimStart(' ', '\t').length
+        val rest = trim(all)
+        if (tokens.isEmpty() || rest.isEmpty()) {
+            return Cut(text, lead, emptyList(), text, text.indices.toList())
         }
-
-        var project: CaptureName? = null
-        var priority: String? = null
-        var deadline: LocalDate? = null
-        val named = mutableListOf<CaptureName>()
-        for (token in tokens) {
-            when (token.kind) {
-                CaptureMark.Kind.PROJECT -> project = token.name
-                CaptureMark.Kind.CONTEXT ->
-                    if (named.none { it.id == token.name!!.id }) named += token.name!!
-                CaptureMark.Kind.PRIORITY -> priority = token.priority
-                CaptureMark.Kind.DEADLINE -> deadline = token.deadline
-                CaptureMark.Kind.DATE -> {}
-            }
-        }
-
-        val marks = tokens.map { CaptureMark(it.kind, it.start + lead, it.end + lead) }
-        return readDates(rest, restMap, today, dismissed, lead, marks).copy(
-            project = project,
-            contexts = named,
-            priority = priority,
-            deadline = deadline,
-        )
+        return Cut(text, lead, tokens, rest, map.subList(restLead, restLead + rest.length))
     }
 
     private fun tokenAt(
@@ -322,6 +346,24 @@ object CaptureText {
         return Captured(rest, marks = marks)
     }
 
+    /** Whether [dismissed] still names date words at their end of
+     * [typed] once its tokens are cut out, as the web's box checks
+     * (CapturePhrase.StillDismissed). False when there is none. */
+    fun stillDismissed(
+        typed: String,
+        dismissed: String?,
+        projects: List<CaptureName>,
+        contexts: List<CaptureName>,
+    ): Boolean {
+        if (dismissed == null) {
+            return false
+        }
+        // Whether a word is a token does not hang on the day.
+        return dismissal(cut(typed, ANYDAY, projects, contexts).rest, dismissed) != null
+    }
+
+    private val ANYDAY: LocalDate = LocalDate.of(2000, 1, 3)
+
     /** As CapturePhrase.Dismissal: false if the words dismissed are
      * still at the start, true at the end, null if neither. */
     private fun dismissal(text: String, dismissed: String?): Boolean? {
@@ -430,7 +472,11 @@ object CaptureText {
                 if (fits.isEmpty() || (fits.size == 1 && asciiLower(fits[0].name) == query)) {
                     return null
                 }
-                return TypedName(c, i, caret, fits)
+                // What is replaced runs on to the end of the word, so
+                // a name chosen inside one leaves no tail after it.
+                var end = caret
+                while (end < text.length && !isBlank(text[end])) end++
+                return TypedName(c, i, end, fits)
             }
         }
         return null

@@ -186,8 +186,9 @@ data class NewItem(
 data class NewRepeat(
     /** RRULE text. */
     val rule: String,
-    /** fixedSchedule or afterCompletion. */
-    val mode: String = "fixedSchedule",
+    /** fixedSchedule or afterCompletion. No default: the server
+     * requires it, and a default would be left out of the JSON. */
+    val mode: String,
     /** The first day, an ISO day. */
     val start: String,
 )

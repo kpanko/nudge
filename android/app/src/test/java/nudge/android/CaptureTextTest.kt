@@ -104,4 +104,25 @@ class CaptureTextTest {
         assertNull(CaptureText.typedName(typed, typed.length, projects, contexts))
         assertNull(CaptureText.typedName("email bob@ph", 12, projects, contexts))
     }
+
+    @Test
+    fun typedName_InsideAWord_ReplacesToItsEnd() {
+        val name = CaptureText.typedName("call #Hme now", 7, projects, contexts)!!
+
+        assertEquals(5, name.start)
+        assertEquals(9, name.end)
+    }
+
+    @Test
+    fun stillDismissed_EndsWhenTheWordsChange() {
+        assertEquals(
+            true,
+            CaptureText.stillDismissed("tomorrow call mom #Home", "tomorrow", projects, contexts),
+        )
+        assertEquals(
+            false,
+            CaptureText.stillDismissed("today call mom", "tomorrow", projects, contexts),
+        )
+        assertEquals(false, CaptureText.stillDismissed("call mom", null, projects, contexts))
+    }
 }

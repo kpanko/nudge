@@ -5,6 +5,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The new item a quick-add line makes. Invented data. */
@@ -46,6 +47,9 @@ class QuickAddTest {
         assertNull(item.due)
         assertEquals("FREQ=WEEKLY;BYDAY=FR", item.repeat!!.rule)
         assertEquals("2026-11-27", item.repeat!!.start)
+        // The server requires the mode, so it is always in the JSON.
+        val json = NudgeJson.encodeToString(NewItem.serializer(), item)
+        assertTrue(json, json.contains("\"mode\":\"fixedSchedule\""))
     }
 
     @Test
