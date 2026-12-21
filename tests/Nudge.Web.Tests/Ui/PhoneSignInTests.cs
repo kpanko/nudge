@@ -377,6 +377,29 @@ public sealed class PhoneSignInTests : IDisposable
     }
 
     [Fact]
+    public async Task OnePushToken_SentUnderTwoTokensAtOnce_IsKeptOnce()
+    {
+        await _host.SignInAsync();
+        var tokens = new List<string>();
+        for (var i = 0; i < 4; i++)
+        {
+            tokens.Add(await PhoneTokenAsync());
+        }
+
+        for (var round = 0; round < 5; round++)
+        {
+            var push = $"invented-push-{round}";
+            var replies = await Task.WhenAll(
+                tokens.Select(token => RegisterPushAsync(token, push)));
+
+            Assert.All(
+                replies,
+                reply => Assert.Equal(HttpStatusCode.OK, reply.StatusCode));
+            Assert.Equal(1, _host.Count("PushDevices"));
+        }
+    }
+
+    [Fact]
     public async Task OnePushToken_UnderANewSignIn_IsKeptOnce()
     {
         await _host.SignInAsync();
