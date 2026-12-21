@@ -192,7 +192,7 @@
 
         const from = parse(target.dataset.day);
         const to = new Date(from);
-        const weekday = (from.getDay() + 6) % 7;
+        const weekday = from.getDay();
         switch (e.key) {
             case 'ArrowLeft': to.setDate(from.getDate() - 1); break;
             case 'ArrowRight': to.setDate(from.getDate() + 1); break;

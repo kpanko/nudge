@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import java.time.LocalDate
+import java.util.Calendar
 
 /**
  * The item editor: title, notes, list, project, contexts and due
@@ -294,13 +295,15 @@ class EditActivity : ComponentActivity() {
     }
 
     private fun pickDate(start: LocalDate, then: (LocalDate) -> Unit) {
-        DatePickerDialog(
+        val dialog = DatePickerDialog(
             this,
             { _, year, month, day -> then(LocalDate.of(year, month + 1, day)) },
             start.year,
             start.monthValue - 1,
             start.dayOfMonth,
-        ).show()
+        )
+        dialog.datePicker.firstDayOfWeek = Calendar.SUNDAY
+        dialog.show()
     }
 
     private companion object {

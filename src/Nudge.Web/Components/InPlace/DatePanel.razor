@@ -7,7 +7,7 @@
 @* What a date picker holds, after Todoist's scheduler: a box for
    typed date words (see DateText), read on Enter; the quick choices
    with their days; No date, where the field may be cleared; and a
-   month calendar, Monday first. It sits in a popover (see DateField
+   month calendar, Sunday first. It sits in a popover (see DateField
    and DateMenu), which each choice closes as it is made. The arrow
    keys move about the calendar (see pickers.js). *@
 <div class="date-panel">
@@ -109,7 +109,7 @@
 
 @code {
     private static readonly string[] WeekdayNames =
-        ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+        ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
     private DateOnly _today;
     private DateOnly _month;
@@ -191,7 +191,7 @@
 
     private static int Lead(DateOnly month)
     {
-        return ((int)month.DayOfWeek + 6) % 7;
+        return (int)month.DayOfWeek;
     }
 
     private static IEnumerable<DateOnly> Days(DateOnly month)
