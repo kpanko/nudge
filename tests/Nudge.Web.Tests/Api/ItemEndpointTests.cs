@@ -648,6 +648,53 @@ public sealed class ItemEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, missing.Status);
     }
 
+    // A phone names the reminders it adds with no signal, so their
+    // alarms keep their id once the server has them.
+    [Fact]
+    public async Task Reminder_WithAnIdOfItsOwn_KeepsIt()
+    {
+        const string Own = "7c0a4f0e-52f5-4c61-9b0e-0d6f4f1f2a11";
+        var id = Id(await _api.CreateItemAsync("""{"title":"Post a card"}"""));
+        var path = $"/api/items/{id}/reminders";
+
+        var added = await _api.SendAsync(
+            "POST",
+            path,
+            $$"""{"id":"{{Own}}","offsetMinutes":540}""");
+        Assert.Equal(HttpStatusCode.Created, added.Status);
+        Assert.Equal(
+            Own,
+            added.Json["data"]!["reminders"]![0]!["id"]!.GetValue<string>());
+
+        var taken = await _api.SendAsync(
+            "POST",
+            path,
+            $$"""{"id":"{{Own}}","offsetMinutes":600}""");
+        Assert.Equal(HttpStatusCode.Conflict, taken.Status);
+
+        var empty = await _api.SendAsync(
+            "POST",
+            path,
+            $$"""{"id":"{{Guid.Empty}}","offsetMinutes":600}""");
+        Assert.Equal("The id must not be empty.", empty.Error("body.id"));
+
+        var twice = await _api.SendAsync(
+            "POST",
+            "/api/items",
+            """
+            {
+              "title": "Post a parcel",
+              "reminders": [
+                { "id": "7c0a4f0e-52f5-4c61-9b0e-0d6f4f1f2a12", "offsetMinutes": 0 },
+                { "id": "7c0a4f0e-52f5-4c61-9b0e-0d6f4f1f2a12", "offsetMinutes": 5 }
+              ]
+            }
+            """);
+        Assert.Equal(
+            "Two reminders have the same id.",
+            twice.Error("reminders"));
+    }
+
     [Fact]
     public async Task Reminders_AreAddedAndRemoved()
     {

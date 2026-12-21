@@ -100,6 +100,10 @@ class Refusals(context: Context) {
             ChangeRow.EDIT -> "Edit"
             ChangeRow.ADD_CONTEXT -> "Add a context"
             ChangeRow.REMOVE_CONTEXT -> "Remove a context"
+            ChangeRow.REPEAT -> "Change how it repeats"
+            ChangeRow.STOP_REPEAT -> "Stop repeating"
+            ChangeRow.ADD_REMINDER -> "Add a reminder"
+            ChangeRow.REMOVE_REMINDER -> "Remove a reminder"
             ChangeRow.DELETE -> "Delete"
             else -> "Change"
         }
