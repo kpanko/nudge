@@ -18,6 +18,8 @@ data class ItemDraft(
     /** Null if it does not repeat; one that does has a [due]. */
     val repeat: RepeatDraft? = null,
     val reminders: List<ReminderView> = emptyList(),
+    /** Apart from [due]; null if none. */
+    val deadline: LocalDate? = null,
 ) {
     companion object {
         fun of(item: ItemView) = ItemDraft(
@@ -29,6 +31,7 @@ data class ItemDraft(
             due = item.due?.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
             repeat = item.repeat?.let { RepeatDraft(it.rule, it.mode) },
             reminders = item.reminders,
+            deadline = item.deadline?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
         )
     }
 }
@@ -51,6 +54,9 @@ object Edits {
             }
             if (draft.projectId != before.projectId) {
                 put("projectId", draft.projectId?.let { JsonPrimitive(it) } ?: JsonNull)
+            }
+            if (draft.deadline != before.deadline) {
+                put("deadline", draft.deadline?.let { JsonPrimitive(it.toString()) } ?: JsonNull)
             }
         }
         if (fields.isNotEmpty()) {

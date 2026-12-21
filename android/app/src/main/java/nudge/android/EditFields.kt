@@ -43,9 +43,33 @@ import java.time.ZoneId
 import java.util.UUID
 
 /*
- * The editor's Repeat and Reminders sections. Both only change the
- * draft; Save queues it.
+ * The editor's Deadline, Repeat and Reminders sections. They only
+ * change the draft; Save queues it.
  */
+
+/** The day it must be done by, apart from the due date. */
+@Composable
+internal fun DeadlineSection(
+    deadline: LocalDate?,
+    today: LocalDate,
+    onPick: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Text("Deadline", style = MaterialTheme.typography.labelLarge)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedButton(onClick = onPick) {
+            Text(deadline?.let { Words.deadlineDay(it, today) } ?: "No deadline")
+        }
+        if (deadline != null) {
+            TextButton(onClick = onClear) {
+                Text("Clear")
+            }
+        }
+    }
+}
 
 /** How often the item repeats, and from what it counts. [due] is the
  * draft's due date, which the rule starts from; [first] the day a

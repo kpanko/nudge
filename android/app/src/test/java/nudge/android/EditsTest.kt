@@ -52,6 +52,22 @@ class EditsTest {
     }
 
     @Test
+    fun theDeadline_IsSet_AndCleared_InTheEdit() {
+        val day = LocalDate.parse("2026-11-27")
+        val with = item.copy(deadline = "2026-11-27")
+        val set = Edits.of(item, ItemDraft.of(item).copy(deadline = day))
+        val clear = Edits.of(with, ItemDraft.of(with).copy(deadline = null))
+
+        assertEquals(listOf("""edit {"deadline":"2026-11-27"}"""), describe(set))
+        assertEquals(listOf("""edit {"deadline":null}"""), describe(clear))
+        assertEquals("2026-11-27", show(item, set).copy.items.single().deadline)
+        assertNull(show(with, clear).copy.items.single().deadline)
+        // An edit of something else leaves it.
+        val other = Edits.of(with, ItemDraft.of(with).copy(notes = "Two bags"))
+        assertEquals("2026-11-27", show(with, other).copy.items.single().deadline)
+    }
+
+    @Test
     fun clearingTheDate_OfARepeatingItem_IsLeftOut() {
         val repeating = item.copy(repeat = RepeatView("FREQ=DAILY", "fixedSchedule", "2026-11-20", "2026-11-20"))
 

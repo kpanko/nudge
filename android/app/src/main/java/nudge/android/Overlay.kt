@@ -87,7 +87,7 @@ object Overlay {
     }
 
     /** [item] with the fields [json] has set, as PATCH sets them:
-     * a field left out stays, a null project clears it. */
+     * a field left out stays, a null project or deadline clears it. */
     fun edit(item: ItemView, json: String?): ItemView {
         val fields = json?.let {
             runCatching { NudgeJson.parseToJsonElement(it).jsonObject }.getOrNull()
@@ -101,6 +101,9 @@ object Overlay {
         text("priority")?.let { edited = edited.copy(priority = it) }
         if ("projectId" in fields) {
             edited = edited.copy(projectId = text("projectId"))
+        }
+        if ("deadline" in fields) {
+            edited = edited.copy(deadline = text("deadline"))
         }
         return edited
     }

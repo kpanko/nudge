@@ -62,8 +62,8 @@ reaches the server can name it.
 Tapping an item in Today, Inbox, Next or Missed opens the same
 sheet as a reminder's Reschedule, with Complete at the top and
 Edit at the bottom. The editor changes the title, notes, list,
-project, contexts, due date, repeat rule and reminders, or deletes
-the item. Saving queues one change per request (`PATCH
+project, contexts, due date, deadline, repeat rule and reminders, or
+deletes the item. Saving queues one change per request (`PATCH
 /api/items/{id}` for the fields, the contexts, due date, repeat and
 reminders endpoints for the rest). A new repeat rule starts from the
 due date. The rules the editor makes (the web app's choices, or every
