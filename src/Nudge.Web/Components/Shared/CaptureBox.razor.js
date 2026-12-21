@@ -522,7 +522,14 @@
         }
 
         const value = input.value;
-        const after = value.slice(typed.end);
+        // The whole name, when it is already there, words after a
+        // space and all: "#H|ome Repairs" stays one name.
+        const whole = typed.start + 1 + name.length;
+        const end = asciiLower(value).startsWith(asciiLower(name), typed.start + 1)
+            && endsWord(value, whole)
+            ? Math.max(typed.end, whole)
+            : typed.end;
+        const after = value.slice(end);
         const space = isBlank(after[0] ?? "") ? "" : " ";
         const text = typed.mark + name + space;
         input.value = value.slice(0, typed.start) + text + after;
