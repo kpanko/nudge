@@ -1,0 +1,149 @@
+{
+  "about": [
+    "Quick-add capture cases shared by the server (CapturePhrase and",
+    "CaptureTokens, Nudge.Web) and the Android app (CaptureText.kt).",
+    "Both must pass every case. text is the line as typed; the",
+    "expected values are what it is read as. today is a Monday.",
+    "due is a one-off due date; repeat and repeatStart a fixed-",
+    "schedule rule (RRULE text) and its first day. project and",
+    "contexts are names from the lists below; priority is p1 to p4",
+    "(p1 high, p2 medium, p3 low, p4 none); deadline is an ISO day.",
+    "A key left out means nothing is read for it.",
+    "dismissed, when given, is the date words the owner said are not",
+    "a date (after 'end:' for words at the end)."
+  ],
+  "today": "2026-11-23",
+  "projects": ["Home", "Home Repairs", "Work", "Kevin's Car"],
+  "contexts": ["phone", "errands", "at computer"],
+  "cases": [
+    { "text": "buy milk", "title": "buy milk" },
+    { "text": "buy milk #Home", "title": "buy milk", "project": "Home" },
+    { "text": "#home buy milk", "title": "buy milk", "project": "Home" },
+    { "text": "buy #Home milk", "title": "buy milk", "project": "Home" },
+    {
+      "text": "fix the gutter #Home Repairs",
+      "title": "fix the gutter",
+      "project": "Home Repairs"
+    },
+    {
+      "text": "oil change #kevin's car p2",
+      "title": "oil change",
+      "project": "Kevin's Car",
+      "priority": "p2"
+    },
+    { "text": "buy milk #Garden", "title": "buy milk #Garden" },
+    { "text": "buy milk #Homework", "title": "buy milk #Homework" },
+    { "text": "email bob@phone.com", "title": "email bob@phone.com" },
+    { "text": "issue#Home", "title": "issue#Home" },
+    {
+      "text": "call bob @phone",
+      "title": "call bob",
+      "contexts": ["phone"]
+    },
+    {
+      "text": "call bob @phone @errands @PHONE",
+      "title": "call bob",
+      "contexts": ["phone", "errands"]
+    },
+    {
+      "text": "file taxes @at computer",
+      "title": "file taxes",
+      "contexts": ["at computer"]
+    },
+    { "text": "call bob @office", "title": "call bob @office" },
+    { "text": "pay rent p1", "title": "pay rent", "priority": "p1" },
+    { "text": "P3 pay rent", "title": "pay rent", "priority": "p3" },
+    { "text": "pay rent p4", "title": "pay rent", "priority": "p4" },
+    { "text": "pay rent p1 p2", "title": "pay rent", "priority": "p2" },
+    { "text": "pay rent p5", "title": "pay rent p5" },
+    { "text": "pay rent p12", "title": "pay rent p12" },
+    { "text": "fix p1-bug", "title": "fix p1-bug" },
+    { "text": "p1", "title": "p1" },
+    { "text": "#Home", "title": "#Home" },
+    { "text": "#Home p1 @phone", "title": "#Home p1 @phone" },
+    {
+      "text": "send report {friday}",
+      "title": "send report",
+      "deadline": "2026-11-27"
+    },
+    {
+      "text": "send report { Next Friday }",
+      "title": "send report",
+      "deadline": "2026-12-04"
+    },
+    {
+      "text": "send report {tomorrow} p1",
+      "title": "send report",
+      "priority": "p1",
+      "deadline": "2026-11-24"
+    },
+    { "text": "send report {march 30}", "title": "send report {march 30}" },
+    { "text": "send report {friday}!", "title": "send report {friday}!" },
+    {
+      "text": "call mom tomorrow #Home p1",
+      "title": "call mom",
+      "due": "2026-11-24",
+      "project": "Home",
+      "priority": "p1"
+    },
+    {
+      "text": "call mom #Home tomorrow",
+      "title": "call mom",
+      "due": "2026-11-24",
+      "project": "Home"
+    },
+    {
+      "text": "#Home tomorrow call mom",
+      "title": "call mom",
+      "due": "2026-11-24",
+      "project": "Home"
+    },
+    {
+      "text": "take out trash every friday #Home @errands",
+      "title": "take out trash",
+      "repeat": "FREQ=WEEKLY;BYDAY=FR",
+      "repeatStart": "2026-11-27",
+      "project": "Home",
+      "contexts": ["errands"]
+    },
+    {
+      "text": "every weekday stand-up #Work",
+      "title": "stand-up",
+      "repeat": "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR",
+      "repeatStart": "2026-11-23",
+      "project": "Work"
+    },
+    {
+      "text": "call mom next friday",
+      "title": "call mom",
+      "due": "2026-12-04"
+    },
+    {
+      "text": "tomorrow call mom",
+      "title": "call mom",
+      "due": "2026-11-24"
+    },
+    {
+      "text": "Shop Black Friday p2",
+      "title": "Shop Black Friday",
+      "priority": "p2"
+    },
+    {
+      "text": "call mom tomorrow #Home",
+      "dismissed": "end:tomorrow",
+      "title": "call mom tomorrow",
+      "project": "Home"
+    },
+    {
+      "text": "tomorrow call mom p1",
+      "dismissed": "tomorrow",
+      "title": "tomorrow call mom",
+      "priority": "p1"
+    },
+    {
+      "text": "  buy\tmilk  #Home\t ",
+      "title": "buy\tmilk",
+      "project": "Home"
+    }
+  ]
+}

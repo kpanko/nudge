@@ -1,5 +1,6 @@
 @inject WebWrites Writes
 @inject UiQueries Queries
+@inject IServiceScopeFactory Scopes
 
 @* Capture from any view: the same form and write as the inbox's, and
    back to this page with the notice. Never autofocused, so that a
@@ -9,6 +10,7 @@
 <ActionForm Name="@FormName" Action="CaptureAsync" Class="quick-add">
     <CaptureBox Value="@_refused"
                 Dismissed="@_refusedDismissed"
+                Names="@_names"
                 required
                 autocomplete="off"
                 aria-label="Capture to inbox"
@@ -22,6 +24,7 @@
 
     private static readonly object GoneKey = new();
 
+    private CaptureNames _names = CaptureNames.None;
     private string? _refused;
     private string? _refusedDismissed;
 
@@ -51,6 +54,25 @@
         navigation.NotFound();
     }
 
+    protected override async Task OnInitializedAsync()
+    {
+        _names = await ReadNamesAsync();
+    }
+
+    /// <summary>In a scope of its own, so that the header and the
+    /// page never share a database context.</summary>
+    private Task<CaptureNames> ReadNamesAsync()
+    {
+        return Task.Run(
+            async () =>
+            {
+                await using var scope = Scopes.CreateAsyncScope();
+                return await scope.ServiceProvider
+                    .GetRequiredService<UiQueries>()
+                    .CaptureNamesAsync();
+            });
+    }
+
     private async Task<WebWriteResult> CaptureAsync(
         IFormCollection form,
         string key)
@@ -59,7 +81,7 @@
         var today = Queries.Today();
         var result = await Writes.CaptureAsync(
             key,
-            CapturePhrase.FromForm(form, today),
+            CapturePhrase.FromForm(form, today, await ReadNamesAsync()),
             today);
         if (result.Error is not null)
         {

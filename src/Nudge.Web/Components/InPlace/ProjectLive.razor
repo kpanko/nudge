@@ -56,6 +56,7 @@ else if (Loaded && !_items.Any(i => i.State == ItemState.NextAction))
         New item
         <CaptureBox @bind-Value="_title"
                     @bind-Dismissed="_dismissed"
+                    Names="_names"
                     required
                     autocomplete="off"
                     disabled="@(!RendererInfo.IsInteractive || !Loaded)" />
@@ -128,10 +129,13 @@ else if (Loaded && !_items.Any(i => i.State == ItemState.NextAction))
             .ToList()
         : Children;
 
+    private CaptureNames _names = CaptureNames.None;
+
     protected override async Task LoadAsync(UiQueries queries)
     {
         _items = await queries.ProjectItemsAsync(ProjectId);
         _tree = await queries.ProjectTreeAsync();
+        _names = await queries.CaptureNamesAsync();
         _self = _tree.SingleOrDefault(line => line.Project.Id == ProjectId);
     }
 
@@ -242,7 +246,8 @@ else if (Loaded && !_items.Any(i => i.State == ItemState.NextAction))
         var captured = CapturePhrase.Read(
             CapturePhrase.Trim(sent),
             Today(),
-            _dismissed);
+            _dismissed,
+            _names);
         var result = await WriteAsync(
             () => Writes.CaptureIntoProjectAsync(
                 _captureKey,

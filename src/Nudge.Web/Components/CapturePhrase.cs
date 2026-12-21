@@ -4,13 +4,33 @@ using Nudge.Web.Api;
 
 namespace Nudge.Web.Components;
 
-/// <summary>What a captured line asks for: its title, and the due
-/// date or repeat its date words gave, if any.</summary>
+/// <summary>What a captured line asks for: its title, the due date
+/// or repeat its date words gave, if any, and what its tokens
+/// (<see cref="CaptureTokens"/>) gave.</summary>
 public sealed record CapturedText(
     string Title,
     DueInput? Due,
     RepeatInput? Repeat)
 {
+    /// <summary>The project #name named, or null.</summary>
+    public CaptureName? Project { get; init; }
+
+    /// <summary>The contexts @name named, each once.</summary>
+    public IReadOnlyList<CaptureName> Contexts { get; init; } = [];
+
+    /// <summary>The priority p1 to p4 gave, or null.</summary>
+    public Priority? Priority { get; init; }
+
+    /// <summary>The deadline {day} gave, or null.</summary>
+    public DateOnly? Deadline { get; init; }
+
+    /// <summary>Whether any token was read.</summary>
+    public bool HasTokens =>
+        Project is not null
+        || Contexts.Count > 0
+        || Priority is not null
+        || Deadline is not null;
+
     /// <summary>A line with no date words: the title alone.</summary>
     public static CapturedText Plain(string title)
     {
@@ -166,12 +186,36 @@ public static class CapturePhrase
     /// plain title if the owner dismissed its date words.</summary>
     public static CapturedText FromForm(
         IFormCollection form,
-        DateOnly today)
+        DateOnly today,
+        CaptureNames names)
     {
         return Read(
             Trim(form["title"].ToString()),
             today,
-            form[PlainField].ToString());
+            form[PlainField].ToString(),
+            names);
+    }
+
+    /// <summary>The text the date words are read from: the capture
+    /// with its tokens cut out.</summary>
+    public static string Rest(
+        string text,
+        CaptureNames names)
+    {
+        // Whether a word is a token does not hang on the day.
+        return CaptureTokens.Find(Trim(text), names, Anyday).Rest;
+    }
+
+    private static readonly DateOnly Anyday = new(2000, 1, 3);
+
+    /// <summary>The day that day words name: today, tomorrow, a
+    /// weekday, "on" a weekday or "next" and a weekday; lowered from
+    /// A to Z.</summary>
+    public static DateOnly Day(
+        string words,
+        DateOnly today)
+    {
+        return DayOf(OnDay.Replace(words, ""), today);
     }
 
     /// <summary>A capture as both sides read it: spaces and tabs
@@ -211,6 +255,16 @@ public static class CapturePhrase
         string? dismissed)
     {
         return Dismissal(text, dismissed) is not null;
+    }
+
+    /// <summary>As <see cref="StillDismissed(string, string?)"/>, in
+    /// the text left once the tokens are cut out.</summary>
+    public static bool StillDismissed(
+        string text,
+        string? dismissed,
+        CaptureNames names)
+    {
+        return StillDismissed(Rest(text, names), dismissed);
     }
 
     /// <summary>The end whose words are still dismissed: false for
@@ -257,6 +311,61 @@ public static class CapturePhrase
         string? dismissed)
     {
         return ReadOne(text, today, Dismissal(text, dismissed));
+    }
+
+    /// <summary>Reads a trimmed captured line with its tokens: the
+    /// date words and title from what is left once they are cut out.
+    /// </summary>
+    public static CapturedText Read(
+        string text,
+        DateOnly today,
+        string? dismissed,
+        CaptureNames names)
+    {
+        var cut = CaptureTokens.Find(text, names, today);
+        var read = ReadOne(
+            cut.Rest,
+            today,
+            Dismissal(cut.Rest, dismissed));
+        if (cut.Tokens.Count == 0)
+        {
+            return read;
+        }
+
+        CaptureName? project = null;
+        Priority? priority = null;
+        DateOnly? deadline = null;
+        var contexts = new List<CaptureName>();
+        foreach (var token in cut.Tokens)
+        {
+            switch (token.Kind)
+            {
+                case CaptureTokenKind.Project:
+                    project = token.Name;
+                    break;
+                case CaptureTokenKind.Context:
+                    if (!contexts.Any(c => c.Id == token.Name!.Id))
+                    {
+                        contexts.Add(token.Name!);
+                    }
+
+                    break;
+                case CaptureTokenKind.Priority:
+                    priority = token.Priority;
+                    break;
+                case CaptureTokenKind.Deadline:
+                    deadline = token.Deadline;
+                    break;
+            }
+        }
+
+        return read with
+        {
+            Project = project,
+            Contexts = contexts,
+            Priority = priority,
+            Deadline = deadline,
+        };
     }
 
     /// <summary>Reads a trimmed captured line.</summary>

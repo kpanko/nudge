@@ -294,7 +294,8 @@ a {
     position: relative;
 }
 
-.capture-field.has-date input[type="text"] {
+.capture-field.has-date input[type="text"],
+.capture-field.has-marks input[type="text"] {
     color: transparent;
     caret-color: var(--text);
 }
@@ -322,6 +323,45 @@ a {
     -webkit-text-stroke: 0;
     text-decoration: underline dotted var(--accent);
     text-underline-offset: 0.2em;
+}
+
+/* A token: #project, @context, p1 to p4 or {deadline}. A background,
+   not padding, which would move the caret. */
+.capture-token {
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: 3px;
+}
+
+/* The names offered while # or @ is typed. */
+.capture-suggestions {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 20;
+    min-width: 12rem;
+    max-width: 100%;
+    margin: 2px 0 0;
+    padding: var(--space-1) 0;
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--surface-2);
+    border-radius: 6px;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.18);
+}
+
+.capture-suggestions li {
+    padding: var(--space-1) var(--space-2);
+    color: var(--text);
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.capture-suggestions li[aria-selected="true"] {
+    background: var(--accent-soft);
+    color: var(--accent);
 }
 
 .capture-status {
@@ -2208,6 +2248,17 @@ body {
 
 .shortcuts-dialog dd {
     margin: 0;
+}
+
+.shortcuts-dialog h3 {
+    margin: 0 0 var(--space-1);
+}
+
+.shortcuts-dialog .capture-words {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0 0 var(--space-3);
+    padding-left: var(--space-3);
 }
 
 kbd {

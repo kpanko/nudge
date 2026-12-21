@@ -29,6 +29,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Shared with the Android app's quick add. -->
+    <None Include="..\..\testdata\capture-cases.json"
+          Link="testdata\capture-cases.json"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Nudge.Web\Nudge.Web.csproj" />
   </ItemGroup>
 

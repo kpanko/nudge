@@ -133,47 +133,86 @@ public sealed class WebWrites(
                 _ => ChangeWords.Captured));
     }
 
-    /// <summary>Captures a line its date words were read from: the
-    /// change names the title and due date, so that words read as a
-    /// date by mistake are seen in the Undo bar or notice.</summary>
+    /// <summary>Captures a line its date words and tokens were read
+    /// from: the change names the title, due date, project, contexts,
+    /// priority and deadline, so that words read by mistake are seen
+    /// in the Undo bar or notice. A line that names a project goes
+    /// into it as a next action, as Todoist files a task with a
+    /// #project there and not in its inbox.</summary>
     public Task<WebWriteResult> CaptureAsync(
         string key,
         CapturedText captured,
         DateOnly today)
     {
-        if (captured.Due is null && captured.Repeat is null)
+        if (captured.Due is null
+            && captured.Repeat is null
+            && !captured.HasTokens)
         {
             return CaptureAsync(key, captured.Title);
         }
 
-        return RunAsync<ItemCreate, ItemView>(
-            key,
-            "POST",
-            "/api/items",
-            new ItemCreate
-            {
-                Title = captured.Title,
-                Due = captured.Due,
-                Repeat = captured.Repeat,
-            },
-            ["title", "due", "repeat"],
-            [],
-            Described<ItemCreate, ItemView>(
-                ItemEndpoints.CreateAsync,
-                _ => CaptureDescription(captured, today)));
+        return CreateAsync(key, captured, today, captured.Project?.Id);
     }
 
     /// <summary>Captures a line into a project, as a next action: an
     /// item added on a project's page is already sorted, as Todoist
     /// files a task added there in the project, not its inbox. Its
-    /// date words are read as in the inbox.</summary>
+    /// date words and tokens are read as in the inbox; a #project
+    /// in it files the item there instead.</summary>
     public Task<WebWriteResult> CaptureIntoProjectAsync(
         string key,
         CapturedText captured,
         DateOnly today,
         Guid projectId)
     {
-        var dated = captured.Due is not null || captured.Repeat is not null;
+        return CreateAsync(
+            key,
+            captured,
+            today,
+            captured.Project?.Id ?? projectId);
+    }
+
+    private Task<WebWriteResult> CreateAsync(
+        string key,
+        CapturedText captured,
+        DateOnly today,
+        Guid? projectId)
+    {
+        var present = new List<string> { "title" };
+        if (projectId is not null)
+        {
+            present.Add("list");
+            present.Add("projectId");
+        }
+
+        if (captured.Due is not null)
+        {
+            present.Add("due");
+        }
+
+        if (captured.Repeat is not null)
+        {
+            present.Add("repeat");
+        }
+
+        if (captured.Contexts.Count > 0)
+        {
+            present.Add("contextIds");
+        }
+
+        if (captured.Priority is not null)
+        {
+            present.Add("priority");
+        }
+
+        if (captured.Deadline is not null)
+        {
+            present.Add("deadline");
+        }
+
+        var described = captured.Due is not null
+            || captured.Repeat is not null
+            || captured.HasTokens;
         return RunAsync<ItemCreate, ItemView>(
             key,
             "POST",
@@ -181,22 +220,28 @@ public sealed class WebWrites(
             new ItemCreate
             {
                 Title = captured.Title,
-                List = ItemState.NextAction,
+                List = projectId is null ? null : ItemState.NextAction,
                 ProjectId = projectId,
                 Due = captured.Due,
                 Repeat = captured.Repeat,
+                ContextIds = captured.Contexts.Count > 0
+                    ? captured.Contexts.Select(c => c.Id).ToList()
+                    : null,
+                Priority = captured.Priority,
+                Deadline = captured.Deadline,
             },
-            ["title", "list", "projectId", "due", "repeat"],
+            present,
             [],
             Described<ItemCreate, ItemView>(
                 ItemEndpoints.CreateAsync,
-                _ => dated
+                _ => described
                     ? CaptureDescription(captured, today)
                     : ChangeWords.Captured));
     }
 
     /// <summary>"Create item 'meeting notes', due Mon 7 Dec", and the
-    /// repeat in words when there is one.</summary>
+    /// repeat in words when there is one, then the project, contexts,
+    /// priority and deadline its tokens named.</summary>
     public static string CaptureDescription(
         CapturedText captured,
         DateOnly today)
@@ -213,6 +258,26 @@ public sealed class WebWrites(
                 is { Length: > 0 } words)
         {
             text += ", " + char.ToLowerInvariant(words[0]) + words[1..];
+        }
+
+        if (captured.Project is { } project)
+        {
+            text += $", in {project.Name}";
+        }
+
+        foreach (var context in captured.Contexts)
+        {
+            text += $", @{context.Name}";
+        }
+
+        if (captured.Priority is { } priority)
+        {
+            text += ", " + Words.Priority(priority).ToLowerInvariant();
+        }
+
+        if (captured.Deadline is { } deadline)
+        {
+            text += $", deadline {Plain.Absolute(deadline, today)}";
         }
 
         return text;
