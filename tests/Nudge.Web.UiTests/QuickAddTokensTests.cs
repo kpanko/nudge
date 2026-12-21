@@ -134,5 +134,17 @@ public sealed class QuickAddTokensTests
         await Expect(suggestions).ToContainTextAsync(["#Work"]);
         await field.PressAsync("Enter");
         await Expect(field).ToHaveValueAsync("Call #Work now");
+
+        // So does one with a space in it, already typed out.
+        await field.FillAsync("Call #Home Repairs now");
+        await field.PressAsync("Home");
+        for (var i = 0; i < "Call #H".Length; i++)
+        {
+            await field.PressAsync("ArrowRight");
+        }
+
+        await Expect(suggestions).ToContainTextAsync(["#Home Repairs"]);
+        await field.PressAsync("Enter");
+        await Expect(field).ToHaveValueAsync("Call #Home Repairs now");
     }
 }
