@@ -62,4 +62,15 @@ class QuickAddTest {
         assertEquals("call #Home ", chosen.text)
         assertEquals(TextRange(11), chosen.selection)
     }
+
+    @Test
+    fun choose_InsideANameWithASpace_ReplacesAllOfIt() {
+        val names = listOf(CaptureName("r", "Home Repairs"))
+        val value = TextFieldValue("call #Home Repairs now", TextRange(7))
+        val typed = CaptureText.typedName(value.text, 7, names, contexts)!!
+
+        val chosen = QuickAdd.choose(value, typed, names[0])
+
+        assertEquals("call #Home Repairs now", chosen.text)
+    }
 }
