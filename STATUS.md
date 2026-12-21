@@ -51,6 +51,10 @@ history.
 - Done 2026-12-14: PR #83, deferred items ("Defer until") show
   dimmed in Today's "Next seven days" with "from <day>" and no
   complete button; still left out of Overdue, Today and the count.
+- Done 2026-12-21: PR #100, date pickers start the week on Sunday
+  (web calendar, Home/End keys, Android date dialogs). "Next week"
+  still means the coming Monday. Android dialogs not yet seen on a
+  phone.
 
 ## Next up (M5)
 1. One-week soak (step 6), from the owner's go with APK 0.1.94 or
