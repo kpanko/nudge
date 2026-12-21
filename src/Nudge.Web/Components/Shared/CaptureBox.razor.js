@@ -445,9 +445,16 @@
                 // What is replaced runs on to the end of the word, so
                 // that a name chosen with the caret inside one is not
                 // left with its tail after it.
+                // It also covers a whole name already written there,
+                // words after a space and all: "#H|ome Repairs".
                 let end = caret;
                 while (end < value.length && !isBlank(value[end])) {
                     end++;
+                }
+
+                const there = named(value, asciiLower(value), i, list);
+                if (there) {
+                    end = Math.max(end, i + 1 + there.lower.length);
                 }
 
                 return { mark: c, start: i, end, fits };
@@ -522,14 +529,7 @@
         }
 
         const value = input.value;
-        // The whole name, when it is already there, words after a
-        // space and all: "#H|ome Repairs" stays one name.
-        const whole = typed.start + 1 + name.length;
-        const end = asciiLower(value).startsWith(asciiLower(name), typed.start + 1)
-            && endsWord(value, whole)
-            ? Math.max(typed.end, whole)
-            : typed.end;
-        const after = value.slice(end);
+        const after = value.slice(typed.end);
         const space = isBlank(after[0] ?? "") ? "" : " ";
         const text = typed.mark + name + space;
         input.value = value.slice(0, typed.start) + text + after;

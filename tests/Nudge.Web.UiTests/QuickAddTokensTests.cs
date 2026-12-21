@@ -143,8 +143,20 @@ public sealed class QuickAddTokensTests
             await field.PressAsync("ArrowRight");
         }
 
-        await Expect(suggestions).ToContainTextAsync(["#Home Repairs"]);
+        await Expect(suggestions).ToContainTextAsync(["#Home Repairs", "#House"]);
         await field.PressAsync("Enter");
         await Expect(field).ToHaveValueAsync("Call #Home Repairs now");
+
+        // And another name chosen there takes its place whole.
+        await field.PressAsync("Home");
+        for (var i = 0; i < "Call #H".Length; i++)
+        {
+            await field.PressAsync("ArrowRight");
+        }
+
+        await Expect(suggestions).ToContainTextAsync(["#House"]);
+        await field.PressAsync("ArrowDown");
+        await field.PressAsync("Enter");
+        await Expect(field).ToHaveValueAsync("Call #House now");
     }
 }
