@@ -107,6 +107,20 @@ data class ChangeRow(
         /** DELETE /api/items/{id}/contexts/{[json]}. */
         const val REMOVE_CONTEXT = "removeContext"
 
+        /** PUT /api/items/{id}/repeat with [json], a [RepeatDraft]:
+         * the series starts from the due date. */
+        const val REPEAT = "repeat"
+
+        /** DELETE /api/items/{id}/repeat. */
+        const val STOP_REPEAT = "stopRepeat"
+
+        /** POST /api/items/{id}/reminders with [json], a
+         * [ReminderView] with the id the phone gave it. */
+        const val ADD_REMINDER = "addReminder"
+
+        /** DELETE /api/items/{id}/reminders/{[json]}. */
+        const val REMOVE_REMINDER = "removeReminder"
+
         /** DELETE /api/items/{id}. */
         const val DELETE = "delete"
     }

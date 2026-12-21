@@ -122,6 +122,28 @@ class CompleteWorker(
             }
             ?: UNREADABLE
 
+        ChangeRow.REPEAT -> pending.json
+            ?.let { client.write("PUT", item(pending) + "repeat", it, pending.key) }
+            ?: UNREADABLE
+
+        ChangeRow.STOP_REPEAT ->
+            client.write("DELETE", item(pending) + "repeat", null, pending.key)
+
+        ChangeRow.ADD_REMINDER -> pending.json
+            ?.let { client.write("POST", item(pending) + "reminders", it, pending.key) }
+            ?: UNREADABLE
+
+        ChangeRow.REMOVE_REMINDER -> pending.json
+            ?.let {
+                client.write(
+                    "DELETE",
+                    item(pending) + listOf("reminders", it),
+                    null,
+                    pending.key,
+                )
+            }
+            ?: UNREADABLE
+
         ChangeRow.DELETE -> client.write("DELETE", item(pending), null, pending.key)
 
         // A kind from a newer version of the app, after a downgrade.
