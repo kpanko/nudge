@@ -104,11 +104,18 @@ object Overlay {
         val made = change.json?.let {
             runCatching { NudgeJson.decodeFromString(NewItem.serializer(), it) }.getOrNull()
         } ?: return copy
+        val repeat = made.repeat?.let {
+            RepeatView(rule = it.rule, mode = it.mode, start = it.start, occurrence = it.start)
+        }
         val item = ItemView(
             id = change.itemId,
             title = made.title,
             list = made.list,
-            due = made.due,
+            priority = made.priority ?: "none",
+            projectId = made.projectId,
+            contextIds = made.contextIds ?: emptyList(),
+            due = made.due ?: repeat?.let { DueView(it.start) },
+            repeat = repeat,
         )
         return copy.copy(items = copy.items + item)
     }
