@@ -130,16 +130,16 @@ public sealed class PickerTests : IDisposable
     }
 
     [Fact]
-    public void TheCalendar_StartsOnMonday_MarksTodayAndTheChosenDay()
+    public void TheCalendar_StartsOnSunday_MarksTodayAndTheChosenDay()
     {
         var field = Date("2026-12-24");
 
         Assert.Equal("December 2026", Shown(field));
         Assert.Equal(
-            ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+            ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"],
             field.FindAll(".weekday").Select(w => w.TextContent));
-        // 1 Dec 2026 is a Tuesday: one empty cell before it.
-        Assert.Single(field.FindAll(".calendar-grid .blank"));
+        // 1 Dec 2026 is a Tuesday: two empty cells before it.
+        Assert.Equal(2, field.FindAll(".calendar-grid .blank").Count);
         Assert.Equal(31, field.FindAll("[data-day]").Count);
 
         var today = field.Find("[data-day='2026-12-09']");
@@ -173,7 +173,7 @@ public sealed class PickerTests : IDisposable
         field.Find(".month-step[data-step='1']").Click();
         Assert.Equal("January 2027", Shown(field));
         // 1 Jan 2027 is a Friday.
-        Assert.Equal(4, field.FindAll(".calendar-grid .blank").Count);
+        Assert.Equal(5, field.FindAll(".calendar-grid .blank").Count);
         field.Find("[data-day='2027-01-05']").Click();
 
         Assert.Equal(["2027-01-05"], _saved);

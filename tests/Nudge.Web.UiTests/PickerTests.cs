@@ -184,21 +184,22 @@ public sealed class PickerTests
         await page.Keyboard.PressAsync("ArrowDown");
         await Expect(picker.Locator("[data-day='2099-03-10']"))
             .ToBeFocusedAsync();
+        // Weeks run Sunday to Saturday.
         await page.Keyboard.PressAsync("End");
-        await Expect(picker.Locator("[data-day='2099-03-15']"))
+        await Expect(picker.Locator("[data-day='2099-03-14']"))
             .ToBeFocusedAsync();
         await page.Keyboard.PressAsync("ArrowDown");
-        await Expect(picker.Locator("[data-day='2099-03-22']"))
+        await Expect(picker.Locator("[data-day='2099-03-21']"))
             .ToBeFocusedAsync();
         // Into the next month, turned over by its own button.
         await page.Keyboard.PressAsync("PageDown");
         await Expect(picker.Locator(".calendar-head .month"))
             .ToHaveTextAsync("April 2099");
-        await Expect(picker.Locator("[data-day='2099-04-22']"))
+        await Expect(picker.Locator("[data-day='2099-04-21']"))
             .ToBeFocusedAsync();
         await page.Keyboard.PressAsync("ArrowLeft");
         await page.Keyboard.PressAsync("Home");
-        await Expect(picker.Locator("[data-day='2099-04-20']"))
+        await Expect(picker.Locator("[data-day='2099-04-19']"))
             .ToBeFocusedAsync();
         Assert.Equal(
             new DateOnly(2099, 3, 2),
@@ -210,8 +211,8 @@ public sealed class PickerTests
         var saved = await SavedAsync(
             host,
             item.Id,
-            i => i.DueDate == new DateOnly(2099, 4, 20));
-        Assert.Equal(new DateOnly(2099, 4, 20), saved.DueDate);
+            i => i.DueDate == new DateOnly(2099, 4, 19));
+        Assert.Equal(new DateOnly(2099, 4, 19), saved.DueDate);
     }
 
     [PlaywrightFact]

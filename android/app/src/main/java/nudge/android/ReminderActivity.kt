@@ -25,6 +25,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.Calendar
 
 /**
  * The Snooze and Reschedule sheets that a reminder's buttons open,
@@ -285,6 +286,7 @@ class ReminderActivity : ComponentActivity() {
             start.monthValue - 1,
             start.dayOfMonth,
         )
+        dialog.datePicker.firstDayOfWeek = Calendar.SUNDAY
         // The picker reads its bound in the phone's zone.
         dialog.datePicker.minDate = today
             .atStartOfDay(ZoneId.systemDefault())
