@@ -7,10 +7,12 @@ on:
     branches: [main]
     paths:
       - 'android/**'
+      - 'testdata/capture-cases.json'
       - '.github/workflows/android.yml'
   pull_request:
     paths:
       - 'android/**'
+      - 'testdata/capture-cases.json'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 

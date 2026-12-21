@@ -94,10 +94,11 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Adds a new item to the Inbox, shown at once and sent when
-     * there is a network. False if it could not be saved. */
-    fun quickAdd(title: String, due: LocalDate?): Boolean {
-        val added = Alarms.addItem(getApplication(), title, due = due) != null
+    /** Adds a new item, shown at once and sent when there is a
+     * network: to the Inbox, or as a next action in the project the
+     * line named. False if it could not be saved. */
+    fun quickAdd(captured: Captured, due: LocalDate?): Boolean {
+        val added = Alarms.addItem(getApplication(), QuickAdd.newItem(captured, due)) != null
         if (!added) {
             settings.lastError = SAVE_FAILED
         } else if (settings.lastError == SAVE_FAILED) {

@@ -585,13 +585,19 @@ object Alarms {
         title: String,
         list: String = "inbox",
         due: LocalDate? = null,
-    ): String? {
-        val item = NewItem(
+    ): String? = addItem(
+        context,
+        NewItem(
             id = UUID.randomUUID().toString(),
             title = title.trim(),
             list = list,
             due = due?.let { DueView(it.toString()) },
-        )
+        ),
+    )
+
+    /** Adds [item], as [addItem] does; null if it could not be
+     * saved. */
+    fun addItem(context: Context, item: NewItem): String? {
         try {
             changes(context).addCreate(item)
         } catch (e: IOException) {

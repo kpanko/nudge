@@ -186,6 +186,35 @@ class OverlayTest {
         assertEquals("2026-11-14", item.due!!.date)
     }
 
+    // A quick add's project, contexts, priority and repeat show at
+    // once, the repeat's first day as the due date.
+    @Test
+    fun create_ShowsWhatTheQuickAddRead() {
+        val made = NewItem(
+            "n",
+            "Take out trash",
+            list = "nextAction",
+            priority = "high",
+            projectId = "p",
+            contextIds = listOf("c"),
+            repeat = NewRepeat(rule = "FREQ=WEEKLY;BYDAY=FR", start = "2026-11-13"),
+        )
+        val create = PendingChange(
+            ChangeRow.CREATE,
+            "n",
+            json = NudgeJson.encodeToString(NewItem.serializer(), made),
+        )
+
+        val item = item(Overlay.apply(copy(), listOf(create), today), "n")!!
+
+        assertEquals("nextAction", item.list)
+        assertEquals("high", item.priority)
+        assertEquals("p", item.projectId)
+        assertEquals(listOf("c"), item.contextIds)
+        assertEquals("2026-11-13", item.due!!.date)
+        assertEquals("2026-11-13", item.repeat!!.occurrence)
+    }
+
     @Test
     fun create_AlreadyOnTheCopy_IsNotAddedTwice() {
         val synced = copy().copy(items = copy().items + Fixtures.item("n", "Rake", list = "inbox"))

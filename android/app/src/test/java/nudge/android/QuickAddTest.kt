@@ -1,0 +1,61 @@
+package nudge.android
+
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** The new item a quick-add line makes. Invented data. */
+class QuickAddTest {
+    private val today = LocalDate.parse("2026-11-23")
+    private val projects = listOf(CaptureName("p", "Home"))
+    private val contexts = listOf(CaptureName("c", "phone"))
+
+    private fun read(text: String) = CaptureText.read(text, today, projects, contexts)
+
+    @Test
+    fun aProject_MakesANextActionWithEverythingRead() {
+        val item = QuickAdd.newItem(read("call mom tomorrow #Home @phone p1 {friday}"), null)
+
+        assertEquals("call mom", item.title)
+        assertEquals("nextAction", item.list)
+        assertEquals("2026-11-24", item.due!!.date)
+        assertEquals("p", item.projectId)
+        assertEquals(listOf("c"), item.contextIds)
+        assertEquals("high", item.priority)
+        assertEquals("2026-11-27", item.deadline)
+    }
+
+    @Test
+    fun noDateWords_TakeTheChosenDay_AndStayInTheInbox() {
+        val item = QuickAdd.newItem(read("buy milk"), today)
+
+        assertEquals("inbox", item.list)
+        assertEquals("2026-11-23", item.due!!.date)
+        assertNull(item.projectId)
+        assertNull(item.contextIds)
+        assertNull(item.priority)
+    }
+
+    @Test
+    fun aRepeat_IsSentAsOne_AndTheChosenDayIsNotUsed() {
+        val item = QuickAdd.newItem(read("every friday take out trash"), today)
+
+        assertNull(item.due)
+        assertEquals("FREQ=WEEKLY;BYDAY=FR", item.repeat!!.rule)
+        assertEquals("2026-11-27", item.repeat!!.start)
+    }
+
+    @Test
+    fun choose_PutsTheNameAndASpace() {
+        val value = TextFieldValue("call #ho", TextRange(8))
+        val typed = CaptureText.typedName(value.text, 8, projects, contexts)!!
+
+        val chosen = QuickAdd.choose(value, typed, projects[0])
+
+        assertEquals("call #Home ", chosen.text)
+        assertEquals(TextRange(11), chosen.selection)
+    }
+}

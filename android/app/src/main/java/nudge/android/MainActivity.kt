@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -31,8 +30,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
@@ -47,13 +44,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -82,16 +77,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -194,7 +185,7 @@ class MainActions(
     val save: (String, String) -> Unit,
     val update: () -> Unit,
     val google: (String) -> Unit,
-    val add: (String, LocalDate?) -> Boolean,
+    val add: (Captured, LocalDate?) -> Boolean,
     /** Ticks an item: it leaves the lists, with an Undo offered. */
     val tick: (ItemView) -> Long?,
     val untick: (String, Long) -> Unit,
@@ -365,6 +356,8 @@ fun MainScreen(state: MainState, actions: MainActions) {
     if (adding && copy != null) {
         QuickAddSheet(
             zoneOf(copy.timeZone),
+            projects = copy.projects.map { CaptureName(it.id, it.name) },
+            contexts = copy.contexts.map { CaptureName(it.id, it.name) },
             // From Today, a new item is for today, as in Todoist.
             startDay = if (tab == 0) 1 else 0,
             onAdd = actions.add,
@@ -779,76 +772,6 @@ private fun MissedList(
         }
     }
 }
-
-/**
- * Quick add, in a sheet the + button opens: a title, and no date,
- * today or tomorrow, into the Inbox. Works with no signal; the item
- * is sent when there is one. The sheet stays open for the next one.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun QuickAddSheet(
-    zone: ZoneId,
-    startDay: Int,
-    onAdd: (String, LocalDate?) -> Boolean,
-    onClose: () -> Unit,
-) {
-    var title by rememberSaveable { mutableStateOf("") }
-    var dayChoice by rememberSaveable { mutableIntStateOf(startDay) }
-    val focus = remember { FocusRequester() }
-    val add = {
-        // The lists' today, in the owner's zone.
-        val today = LocalDate.now(zone)
-        val due = when (dayChoice) {
-            1 -> today
-            2 -> today.plusDays(1)
-            else -> null
-        }
-        if (title.isNotBlank() && onAdd(title, due)) {
-            title = ""
-        }
-    }
-    ModalBottomSheet(onDismissRequest = onClose) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                placeholder = { Text("Add to Inbox") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                    imeAction = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(onDone = { add() }),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DAYS.forEachIndexed { index, label ->
-                    FilterChip(
-                        selected = dayChoice == index,
-                        onClick = { dayChoice = index },
-                        label = { Text(label) },
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Button(onClick = add, enabled = title.isNotBlank()) {
-                    Text("Add")
-                }
-            }
-        }
-    }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-}
-
-private val DAYS = listOf("No date", "Today", "Tomorrow")
 
 /**
  * One item: the circle completes it (with Undo), a tap anywhere else

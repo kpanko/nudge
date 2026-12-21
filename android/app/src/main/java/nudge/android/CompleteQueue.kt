@@ -172,4 +172,22 @@ data class NewItem(
     /** inbox, nextAction, waitingFor or someday. */
     val list: String = "inbox",
     val due: DueView? = null,
+    /** high, medium, low or none; left out for none. */
+    val priority: String? = null,
+    val projectId: String? = null,
+    val contextIds: List<String>? = null,
+    /** An ISO day, apart from the due date. */
+    val deadline: String? = null,
+    val repeat: NewRepeat? = null,
+)
+
+/** A repeat for a new item, as POST /api/items takes it. */
+@Serializable
+data class NewRepeat(
+    /** RRULE text. */
+    val rule: String,
+    /** fixedSchedule or afterCompletion. */
+    val mode: String = "fixedSchedule",
+    /** The first day, an ISO day. */
+    val start: String,
 )
