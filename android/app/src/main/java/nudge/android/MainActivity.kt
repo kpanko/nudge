@@ -1196,7 +1196,7 @@ private fun StatusLine(state: MainState) {
  * screen resumes and at each midnight in that zone while it shows.
  */
 @Composable
-private fun rememberToday(zone: ZoneId): State<LocalDate> {
+internal fun rememberToday(zone: ZoneId): State<LocalDate> {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     return produceState(LocalDate.now(zone), zone, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {

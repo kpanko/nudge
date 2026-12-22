@@ -17,6 +17,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -53,10 +54,15 @@ class ReminderActivity : ComponentActivity() {
 
         val item = showing.second
         val title = item?.title ?: "Reminder"
+        val zone = try {
+            Alarms.overlaid(this)?.copy?.let { zoneOf(it.timeZone) }
+        } catch (e: IOException) {
+            null
+        } ?: ZoneId.systemDefault()
         setContent {
             Themed {
                 if (sheet == Alarms.SHEET_RESCHEDULE) {
-                    RescheduleSheet(key, title, item)
+                    RescheduleSheet(key, title, item, zone)
                 } else {
                     SnoozeSheet(key, title)
                 }
@@ -78,11 +84,9 @@ class ReminderActivity : ComponentActivity() {
             return
         }
 
-        // The lists' today, in the owner's zone, not the phone's.
-        val today = LocalDate.now(zoneOf(copy.timeZone))
         setContent {
             Themed {
-                ItemSheet(item, today)
+                ItemSheet(item, zoneOf(copy.timeZone))
             }
         }
     }
@@ -102,7 +106,9 @@ class ReminderActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ItemSheet(item: ItemView, today: LocalDate) {
+    private fun ItemSheet(item: ItemView, zone: ZoneId) {
+        // The lists' today, in the owner's zone, not the phone's.
+        val today by rememberToday(zone)
         // Each choice is for the occurrence shown; one a sync moved
         // on meanwhile is refused, to be opened again.
         val occurrence = item.repeat?.occurrence
@@ -168,8 +174,13 @@ class ReminderActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun RescheduleSheet(key: String, title: String, item: ItemView?) {
-        val today = LocalDate.now()
+    private fun RescheduleSheet(
+        key: String,
+        title: String,
+        item: ItemView?,
+        zone: ZoneId,
+    ) {
+        val today by rememberToday(zone)
         val due = item?.due?.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         Sheet("Reschedule", title) {
             if (item?.repeat != null) {
