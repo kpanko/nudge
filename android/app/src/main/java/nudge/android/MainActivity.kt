@@ -137,6 +137,9 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             signedIn(intent)
             opening = Shortcuts.projectOf(intent)
+        } else {
+            // Not from the intent again: it may be handled already.
+            opening = savedInstanceState.getString(KEY_OPENING)
         }
         // Android's own "Update this app?", shown when it wants the
         // owner's yes; only from the open screen may it be opened.
@@ -176,6 +179,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_OPENING, opening)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -235,6 +243,10 @@ class MainActivity : ComponentActivity() {
         model.completeAll()
         super.onStop()
     }
+
+    private companion object {
+        const val KEY_OPENING = "opening"
+    }
 }
 
 /** What the main screen's controls do. */
@@ -284,7 +296,10 @@ fun MainScreen(
         ?.find { it.id == openProject }
         ?.takeIf { tab == PROJECTS }
     val context = LocalContext.current
-    LaunchedEffect(opening) {
+    // Counts the shortcuts opened, so that each starts at No date.
+    var openings by rememberSaveable { mutableIntStateOf(0) }
+    // Waits for the first sync if there is no copy yet.
+    LaunchedEffect(opening, state.copy == null) {
         val projects = state.copy?.projects
         if (opening != null && projects != null) {
             val there = projects.any { it.id == opening }
@@ -292,6 +307,7 @@ fun MainScreen(
             tab = PROJECTS
             openProject = opening.takeIf { there }
             adding = there
+            openings++
             if (!there) {
                 Toast.makeText(
                     context,
@@ -299,8 +315,6 @@ fun MainScreen(
                     Toast.LENGTH_LONG,
                 ).show()
             }
-        }
-        if (opening != null) {
             onOpened()
         }
     }
@@ -467,6 +481,7 @@ fun MainScreen(
             into = inProject?.let { CaptureName(it.id, it.name) },
             // From Today, a new item is for today, as in Todoist.
             startDay = if (tab == 0) 1 else 0,
+            opening = openings,
             onAdd = { captured, due ->
                 actions.add(
                     captured,

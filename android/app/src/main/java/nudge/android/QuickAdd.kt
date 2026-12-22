@@ -145,7 +145,9 @@ private class Marks(
  * is typed. With no date words, the day chips give the date. Works
  * with no signal; the item is sent when there is one. The sheet
  * stays open for the next one. A line that names no project goes
- * into [into], or the Inbox if that is null.
+ * into [into], or the Inbox if that is null; the field's label always
+ * says which. The day chips go back to [startDay] when [opening]
+ * changes, as it does at each tap of a shortcut on the app icon.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -155,6 +157,7 @@ fun QuickAddSheet(
     contexts: List<CaptureName>,
     into: CaptureName?,
     startDay: Int,
+    opening: Int,
     onAdd: (Captured, LocalDate?) -> Boolean,
     onClose: () -> Unit,
 ) {
@@ -162,9 +165,7 @@ fun QuickAddSheet(
         mutableStateOf(TextFieldValue(""))
     }
     var dismissed by rememberSaveable { mutableStateOf<String?>(null) }
-    // Starts over if a shortcut on the app icon turns the open sheet
-    // to another project; what is typed stays.
-    var dayChoice by rememberSaveable(startDay, into?.id) { mutableIntStateOf(startDay) }
+    var dayChoice by rememberSaveable(startDay, opening) { mutableIntStateOf(startDay) }
     val focus = remember { FocusRequester() }
     // The lists' today, in the owner's zone.
     val today = LocalDate.now(zone)
@@ -222,7 +223,7 @@ fun QuickAddSheet(
                         dismissed = null
                     }
                 },
-                placeholder = { Text("Add to ${into?.name ?: "Inbox"}") },
+                label = { Text("Add to ${into?.name ?: "Inbox"}") },
                 singleLine = true,
                 visualTransformation = marks,
                 keyboardOptions = KeyboardOptions(
