@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -101,6 +102,10 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val model: MainModel by viewModels()
 
+    /** The project a shortcut on the app icon asked for, until the
+     * screen has opened it. */
+    private var opening by mutableStateOf<String?>(null)
+
     private val askNotifications = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { model.reload() }
@@ -115,6 +120,7 @@ class MainActivity : ComponentActivity() {
         }
         if (savedInstanceState == null) {
             signedIn(intent)
+            opening = Shortcuts.projectOf(intent)
         }
         setContent {
             NudgeTheme {
@@ -131,7 +137,10 @@ class MainActivity : ComponentActivity() {
                         untick = model::undoComplete,
                         completeNow = model::completeNow,
                         dismissRefused = model::dismissRefused,
+                        toggleOnIcon = model::toggleOnIcon,
                     ),
+                    opening,
+                    onOpened = { opening = null },
                 )
             }
         }
@@ -141,6 +150,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         signedIn(intent)
+        Shortcuts.projectOf(intent)?.let { opening = it }
     }
 
     /** The server's sign-in page handing back its one-time code. */
@@ -185,20 +195,29 @@ class MainActions(
     val save: (String, String) -> Unit,
     val update: () -> Unit,
     val google: (String) -> Unit,
-    val add: (Captured, LocalDate?) -> Boolean,
+    val add: (Captured, LocalDate?, CaptureName?) -> Boolean,
     /** Ticks an item: it leaves the lists, with an Undo offered. */
     val tick: (ItemView) -> Long?,
     val untick: (String, Long) -> Unit,
     val completeNow: (String, Long) -> Unit,
     val dismissRefused: (List<Refusal>) -> Unit,
+    /** Puts a project on the app icon's long-press menu, or off. */
+    val toggleOnIcon: (ProjectView) -> Unit,
 )
 
 /** The pages the top bar's menu opens over the lists. */
 private enum class Page { Lists, Health, Settings }
 
+/** The app's one screen. [opening] is a project to open ready to add
+ * to, from a shortcut on the app icon; [onOpened] says it is done. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(state: MainState, actions: MainActions) {
+fun MainScreen(
+    state: MainState,
+    actions: MainActions,
+    opening: String? = null,
+    onOpened: () -> Unit = {},
+) {
     var page by rememberSaveable { mutableStateOf(Page.Lists) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -209,6 +228,31 @@ fun MainScreen(state: MainState, actions: MainActions) {
     val scope = rememberCoroutineScope()
     val settingUp = !state.hasToken
     val shown = if (settingUp) Page.Settings else page
+    // The project page that shows, if one does: what + adds to.
+    val inProject = state.copy?.projects
+        ?.find { it.id == openProject }
+        ?.takeIf { tab == PROJECTS }
+    val context = LocalContext.current
+    LaunchedEffect(opening) {
+        val projects = state.copy?.projects
+        if (opening != null && projects != null) {
+            val there = projects.any { it.id == opening }
+            page = Page.Lists
+            tab = PROJECTS
+            openProject = opening.takeIf { there }
+            adding = there
+            if (!there) {
+                Toast.makeText(
+                    context,
+                    "That project is no longer in Nudge.",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+        if (opening != null) {
+            onOpened()
+        }
+    }
 
     // Back leaves Health or Settings for the lists, as a page of
     // its own would.
@@ -216,9 +260,7 @@ fun MainScreen(state: MainState, actions: MainActions) {
         page = Page.Lists
     }
     BackHandler(
-        enabled = shown == Page.Lists
-            && tab == PROJECTS
-            && state.copy?.projects?.any { it.id == openProject } == true,
+        enabled = shown == Page.Lists && inProject != null,
     ) {
         openProject = null
     }
@@ -313,7 +355,7 @@ fun MainScreen(state: MainState, actions: MainActions) {
         floatingActionButton = {
             if (shown == Page.Lists && state.copy != null) {
                 FloatingActionButton(onClick = { adding = true }) {
-                    Icon(Icons.Filled.Add, contentDescription = "Add to Inbox")
+                    Icon(Icons.Filled.Add, contentDescription = "Add to ${inProject?.name ?: "Inbox"}")
                 }
             }
         },
@@ -345,6 +387,7 @@ fun MainScreen(state: MainState, actions: MainActions) {
                     onOpenProject = { openProject = it },
                     onSync = actions.sync,
                     onTick = tick,
+                    onToggleOnIcon = actions.toggleOnIcon,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -358,9 +401,16 @@ fun MainScreen(state: MainState, actions: MainActions) {
             zoneOf(copy.timeZone),
             projects = copy.projects.map { CaptureName(it.id, it.name) },
             contexts = copy.contexts.map { CaptureName(it.id, it.name) },
+            into = inProject?.let { CaptureName(it.id, it.name) },
             // From Today, a new item is for today, as in Todoist.
             startDay = if (tab == 0) 1 else 0,
-            onAdd = actions.add,
+            onAdd = { captured, due ->
+                actions.add(
+                    captured,
+                    due,
+                    inProject?.let { CaptureName(it.id, it.name) },
+                )
+            },
             onClose = { adding = false },
         )
     }
@@ -416,6 +466,7 @@ private fun ListsView(
     onOpenProject: (String?) -> Unit,
     onSync: () -> Unit,
     onTick: (ItemView) -> Unit,
+    onToggleOnIcon: (ProjectView) -> Unit,
     modifier: Modifier,
 ) {
     val copy = state.copy
@@ -493,6 +544,8 @@ private fun ListsView(
                             hidden,
                             onOpen = onOpenProject,
                             onClose = { onOpenProject(null) },
+                            onIcon = shown.id in state.onIcon,
+                            onToggleOnIcon = { onToggleOnIcon(shown) },
                         ) { item ->
                             // Every row is in this project; none names it.
                             ItemRow(item, null, today, onTick)
@@ -612,6 +665,8 @@ private fun ProjectPage(
     hidden: Set<String>,
     onOpen: (String) -> Unit,
     onClose: () -> Unit,
+    onIcon: Boolean,
+    onToggleOnIcon: () -> Unit,
     row: @Composable (ItemView) -> Unit,
 ) {
     val groups = Lists.project(copy, project.id, hidden)
@@ -634,7 +689,11 @@ private fun ProjectPage(
                     Text(
                         project.name,
                         style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f),
                     )
+                    TextButton(onClick = onToggleOnIcon) {
+                        Text(if (onIcon) "Take off app icon" else "Put on app icon")
+                    }
                 }
             }
             if (children.isNotEmpty()) {

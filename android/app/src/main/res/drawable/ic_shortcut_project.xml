@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A project on the app icon's long-press menu: a plus on a round
+     grey background, in the size Android asks for (24 in 48). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+  <path
+      android:fillColor="#F5F5F5"
+      android:pathData="M24,2A22,22 0,1 1,24 46A22,22 0,1 1,24 2Z" />
+  <path
+      android:fillColor="#1B5AB8"
+      android:pathData="M31,25.5L25.5,25.5L25.5,31L22.5,31L22.5,25.5
+          L17,25.5L17,22.5L22.5,22.5L22.5,17L25.5,17L25.5,22.5L31,22.5Z" />
+</vector>

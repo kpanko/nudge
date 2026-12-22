@@ -27,11 +27,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -46,23 +49,31 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import kotlinx.coroutines.flow.first
 
 /** The new item a quick-add line makes. */
 object QuickAdd {
     /**
      * [captured], with [chosen] (the sheet's day chips) as its due
      * date when the line has no date words. A line that names a
-     * project goes into it as a next action, as on the web.
+     * project goes into it as a next action, as on the web; one that
+     * names none goes into [into], the project the sheet was opened
+     * from, the same way.
      */
-    fun newItem(captured: Captured, chosen: LocalDate?): NewItem {
+    fun newItem(
+        captured: Captured,
+        chosen: LocalDate?,
+        into: CaptureName? = null,
+    ): NewItem {
+        val project = captured.project ?: into
         val due = captured.due ?: chosen.takeIf { !captured.hasDate }
         return NewItem(
             id = UUID.randomUUID().toString(),
             title = captured.title.trim(),
-            list = if (captured.project != null) "nextAction" else "inbox",
+            list = if (project != null) "nextAction" else "inbox",
             due = due?.let { DueView(it.toString()) },
             priority = captured.priority?.takeIf { it != "none" },
-            projectId = captured.project?.id,
+            projectId = project?.id,
             contextIds = captured.contexts.map { it.id }.ifEmpty { null },
             deadline = captured.deadline?.toString(),
             repeat = captured.repeatRule?.let { rule ->
@@ -133,7 +144,8 @@ private class Marks(
  * friday") at the start or the end. Names are offered while # or @
  * is typed. With no date words, the day chips give the date. Works
  * with no signal; the item is sent when there is one. The sheet
- * stays open for the next one.
+ * stays open for the next one. A line that names no project goes
+ * into [into], or the Inbox if that is null.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -141,6 +153,7 @@ fun QuickAddSheet(
     zone: ZoneId,
     projects: List<CaptureName>,
     contexts: List<CaptureName>,
+    into: CaptureName?,
     startDay: Int,
     onAdd: (Captured, LocalDate?) -> Boolean,
     onClose: () -> Unit,
@@ -149,7 +162,9 @@ fun QuickAddSheet(
         mutableStateOf(TextFieldValue(""))
     }
     var dismissed by rememberSaveable { mutableStateOf<String?>(null) }
-    var dayChoice by rememberSaveable { mutableIntStateOf(startDay) }
+    // Starts over if a shortcut on the app icon turns the open sheet
+    // to another project; what is typed stays.
+    var dayChoice by rememberSaveable(startDay, into?.id) { mutableIntStateOf(startDay) }
     val focus = remember { FocusRequester() }
     // The lists' today, in the owner's zone.
     val today = LocalDate.now(zone)
@@ -183,6 +198,15 @@ fun QuickAddSheet(
         }
     }
     ModalBottomSheet(onDismissRequest = onClose) {
+        // Here, for the sheet's own window: opened from the app icon
+        // it has no focus yet, and the keyboard shows only once it has.
+        val window = LocalWindowInfo.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        LaunchedEffect(Unit) {
+            focus.requestFocus()
+            snapshotFlow { window.isWindowFocused }.first { it }
+            keyboard?.show()
+        }
         Column(
             Modifier
                 .fillMaxWidth()
@@ -198,7 +222,7 @@ fun QuickAddSheet(
                         dismissed = null
                     }
                 },
-                placeholder = { Text("Add to Inbox") },
+                placeholder = { Text("Add to ${into?.name ?: "Inbox"}") },
                 singleLine = true,
                 visualTransformation = marks,
                 keyboardOptions = KeyboardOptions(
@@ -256,7 +280,6 @@ fun QuickAddSheet(
             }
         }
     }
-    LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
 private val DAYS = listOf("No date", "Today", "Tomorrow")

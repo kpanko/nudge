@@ -4046,3 +4046,30 @@ the line, and month-day dates: left for later.
 **Consequences:** "fix p1 bug" loses "p1" to the priority, as in
 Todoist. A dismissal (Backspace after date words) still covers only
 date words; tokens are removed by editing the text.
+
+---
+
+## 2026-12-22 Projects on the phone's app icon
+
+**Context:** The owner adds to a grocery list in Todoist by
+long-pressing the app icon, picking the project and typing, with no
+due date to set or clear. The phone's + always added to the Inbox,
+and chose Today when opened from the Today tab.
+
+**Decision:** Any project can be put on the app icon with a button
+on its page, up to four (about what launchers show). They are
+Android dynamic shortcuts named by project id, and Android's list is
+the only record of them. Tapping one opens the project with the add
+sheet up, "No date" chosen. The sheet adds to the project whose page
+it was opened from, shortcut or +, as a next action, as the web's
+project page does; a `#project` in the line still wins. Each sync
+gives the shortcuts new names and drops those of deleted projects.
+
+**Alternatives considered:** A shortcut fixed to a project called
+Grocery: it breaks on a rename and puts one list's name in the code.
+Offering recently used projects by itself: the list would shift from
+day to day. A choice kept on the server for every phone: more to
+build, for a setting made once per phone.
+
+**Consequences:** Each phone has its own set, and a reinstall loses
+it. Groceries are next actions, so they also show under Next.
