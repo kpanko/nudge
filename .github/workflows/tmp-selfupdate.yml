@@ -1,0 +1,54 @@
+name: Temporary self-update check
+on:
+  push:
+    branches: [claude/selfupdate-check]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [31, 35]
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: '17'}
+      - uses: android-actions/setup-android@v4
+        with: {packages: "platforms;android-35 build-tools;35.0.0 platform-tools emulator system-images;android-${{ matrix.api }};google_apis;x86_64"}
+      - name: Build
+        working-directory: android
+        env:
+          KEYSTORE_B64: ${{ secrets.NUDGE_ANDROID_KEYSTORE_B64 }}
+          NUDGE_KEYSTORE_PASSWORD: ${{ secrets.NUDGE_ANDROID_KEYSTORE_PASSWORD }}
+          NUDGE_KEY_ALIAS: ${{ secrets.NUDGE_ANDROID_KEY_ALIAS }}
+          NUDGE_KEY_PASSWORD: ${{ secrets.NUDGE_ANDROID_KEY_PASSWORD }}
+        run: |
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nudge.jks"
+          export NUDGE_KEYSTORE="$RUNNER_TEMP/nudge.jks"
+          sed -i 's/android:allowBackup="false"/android:allowBackup="false" android:usesCleartextTraffic="true"/' app/src/main/AndroidManifest.xml
+          sed -i 's#"https://github.com/kpanko/nudge/releases/download/android-latest"#"http://10.0.2.2:8000"#' app/src/main/java/nudge/android/Updates.kt
+          git diff --stat; O=app/build/outputs/apk/release/app-release.apk
+          mkdir -p /tmp/www
+          ./gradlew assembleRelease -PnudgeVersionCode=2; cp $O /tmp/www/nudge.apk
+          echo '{"versionCode":2,"versionName":"0.1.2"}' > /tmp/www/latest.json
+          ./gradlew assembleRelease -PnudgeVersionCode=1
+      - name: Emulator
+        env:
+          API: ${{ matrix.api }}
+        run: |
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n t -k "system-images;android-$API;google_apis;x86_64" -d pixel_5
+          nohup emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > emu.log 2>&1 &
+          sleep 20; pgrep -f qemu || { cat emu.log; exit 1; }
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emu.log; exit 1; }
+          (cd /tmp/www && nohup python3 -m http.server 8000 >/dev/null 2>&1 &)
+          bash .github/selfupdate.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: {name: "shots-${{ matrix.api }}", path: shots}
