@@ -88,6 +88,9 @@ history.
 - Done 2026-12-22: PR #108 (APK 0.1.137), the phone's reschedule
   menus offer Today above Tomorrow, unless the item is due today.
   Not yet seen on a real phone.
+- Done 2026-12-22: PR #109 (APK 0.1.138), "Put on app icon" moved
+  into a menu behind a gear on the project's page. Not yet seen on
+  a real phone.
 
 ## Next up (M5)
 1. Phone trial (step 6), with APK 0.1.94 or later and Todoist's
