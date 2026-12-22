@@ -123,7 +123,7 @@ object ReminderChoices {
         return day.plusDays(2).atTime(time).atZone(now.zone)
     }
 
-    /** Tomorrow; the same weekday a week after the item's due date
+    /** Today, unless it is due today already; tomorrow; the same weekday a week after the item's due date
      * (a week from today if that has passed); next Monday. Without
      * a due date, a week from today. */
     fun reschedules(due: LocalDate?, today: LocalDate): List<Choice<LocalDate>> {
@@ -131,7 +131,9 @@ object ReminderChoices {
         val weekLater = (due ?: today).plusWeeks(1)
             .let { if (it.isAfter(today)) it else today.plusWeeks(1) }
         val monday = today.with(TemporalAdjusters.next(DayOfWeek.MONDAY))
-        return listOf(
+        return listOfNotNull(
+            Choice("Today (${today.format(dayFormat)})", today)
+                .takeIf { due != today },
             Choice("Tomorrow (${tomorrow.format(dayFormat)})", tomorrow),
             Choice("A week later (${weekLater.format(dayFormat)})", weekLater),
             Choice("Next Monday (${monday.format(dayFormat)})", monday),

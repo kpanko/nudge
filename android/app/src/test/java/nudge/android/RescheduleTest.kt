@@ -31,7 +31,7 @@ class RescheduleTest {
     }
 
     @Test
-    fun reschedules_OfferTomorrow_AWeekAfterTheDueDate_AndNextMonday() {
+    fun reschedules_DueToday_OfferTomorrow_AWeekLater_AndNextMonday() {
         val today = now.toLocalDate()
 
         val days = ReminderChoices.reschedules(today, today).map { it.value }
@@ -44,6 +44,19 @@ class RescheduleTest {
             ),
             days,
         )
+    }
+
+    @Test
+    fun reschedules_NotDueToday_OfferTodayAboveTomorrow() {
+        val today = now.toLocalDate()
+
+        for (due in listOf(null, today.minusDays(3), today.plusDays(2))) {
+            val choices = ReminderChoices.reschedules(due, today)
+
+            assertEquals("Today (Tue 15 Dec)", choices[0].label)
+            assertEquals(today, choices[0].value)
+            assertEquals(today.plusDays(1), choices[1].value)
+        }
     }
 
     @Test
@@ -64,8 +77,10 @@ class RescheduleTest {
         val days = ReminderChoices.reschedules(null, sunday).map { it.value }
 
         assertEquals(days.distinct(), days)
-        assertEquals(LocalDate.of(2026, 12, 21), days.first())
-        assertEquals(2, days.size)
+        assertEquals(
+            listOf(sunday, LocalDate.of(2026, 12, 21), LocalDate.of(2026, 12, 27)),
+            days,
+        )
     }
 
     @Test

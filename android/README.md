@@ -47,8 +47,8 @@ A reminder's notification has three buttons (DECISIONS.md,
   picked on the clock. Only that alarm moves; the item and its other
   reminders stay as they are.
 - **Reschedule** opens a sheet: the next time it repeats (repeating
-  items only, `POST /api/items/{id}/skip`), tomorrow, a week later,
-  next Monday, or a date picked on the calendar
+  items only, `POST /api/items/{id}/skip`), today (unless it is due
+  today), tomorrow, a week later, next Monday, or a date picked on the calendar
   (`PUT /api/items/{id}/due`, at the item's due time). Either way the
   repeat rule is kept.
 
