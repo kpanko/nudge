@@ -35,6 +35,8 @@ data class MainState(
     val finishing: Set<String> = emptySet(),
     /** Changes the server refused, until dismissed. */
     val refused: List<Refusal> = emptyList(),
+    /** Ids of the projects on the app icon's long-press menu. */
+    val onIcon: Set<String> = emptySet(),
 )
 
 class MainModel(app: Application) : AndroidViewModel(app) {
@@ -96,10 +98,11 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Adds a new item, shown at once and sent when there is a
-     * network: to the Inbox, or as a next action in the project the
-     * line named. False if it could not be saved. */
-    fun quickAdd(captured: Captured, due: LocalDate?): Boolean {
-        val added = Alarms.addItem(getApplication(), QuickAdd.newItem(captured, due)) != null
+     * network: as a next action in the project the line named or
+     * else [into], or to the Inbox. False if it could not be saved. */
+    fun quickAdd(captured: Captured, due: LocalDate?, into: CaptureName?): Boolean {
+        val item = QuickAdd.newItem(captured, due, into)
+        val added = Alarms.addItem(getApplication(), item) != null
         if (!added) {
             settings.lastError = SAVE_FAILED
         } else if (settings.lastError == SAVE_FAILED) {
@@ -108,6 +111,24 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         }
         reload()
         return added
+    }
+
+    /** Puts [project] on the app icon's long-press menu, or takes it
+     * off. */
+    fun toggleOnIcon(project: ProjectView) {
+        val app = getApplication<Application>()
+        val said = when {
+            project.id in Shortcuts.projects(app) -> {
+                Shortcuts.remove(app, project.id)
+                "${project.name} is off the app icon."
+            }
+            Shortcuts.add(app, project) ->
+                "Long-press the Nudge icon to add to ${project.name}."
+            else ->
+                "The app icon has room for ${Shortcuts.MOST} projects. Take one off first."
+        }
+        Toast.makeText(app, said, Toast.LENGTH_LONG).show()
+        reload()
     }
 
     /**
@@ -300,6 +321,7 @@ class MainModel(app: Application) : AndroidViewModel(app) {
             firings = shownFirings(),
             finishing = finishing.keys.toSet(),
             refused = Refusals(getApplication()).load(),
+            onIcon = Shortcuts.projects(getApplication()),
         )
     }
 

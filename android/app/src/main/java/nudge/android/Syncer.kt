@@ -174,6 +174,7 @@ object Syncer {
             settings.lastSyncAt = System.currentTimeMillis()
             settings.lastError = ""
             Alarms.refresh(context)
+            Shortcuts.refresh(context, next.projects)
             true
         } catch (e: SyncFailure) {
             settings.lastError = e.message ?: "Sync failed."

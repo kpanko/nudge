@@ -41,6 +41,24 @@ class QuickAddTest {
     }
 
     @Test
+    fun addedFromAProject_GoesIntoItWithNoDate() {
+        val item = QuickAdd.newItem(read("milk"), null, CaptureName("g", "Grocery"))
+
+        assertEquals("milk", item.title)
+        assertEquals("g", item.projectId)
+        // As a capture on a project's page of the web app does.
+        assertEquals("nextAction", item.list)
+        assertNull(item.due)
+    }
+
+    @Test
+    fun aProjectNamedInTheLine_WinsOverTheOneAddedFrom() {
+        val item = QuickAdd.newItem(read("soap #Home"), null, CaptureName("g", "Grocery"))
+
+        assertEquals("p", item.projectId)
+    }
+
+    @Test
     fun aRepeat_IsSentAsOne_AndTheChosenDayIsNotUsed() {
         val item = QuickAdd.newItem(read("every friday take out trash"), today)
 

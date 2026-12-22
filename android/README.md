@@ -59,6 +59,14 @@ today or tomorrow. The phone picks the new item's id (the server
 takes it in `POST /api/items`), so changes made to it before it
 reaches the server can name it.
 
+On a project's page (the Projects tab) the + button adds to that
+project instead, as a next action. **Put on app icon** there adds the
+project to the menu a long press on the app icon opens (DECISIONS.md,
+2026-12-22 "Projects on the phone's app icon"): tapping it opens the
+project with the add sheet up and no date chosen, so a list such as
+groceries takes a tap, the words and Done for each item. Up to four
+projects fit.
+
 Tapping an item in Today, Inbox, Next or Missed opens the same
 sheet as a reminder's Reschedule, with Complete at the top and
 Edit at the bottom. The editor changes the title, notes, list,
