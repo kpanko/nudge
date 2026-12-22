@@ -3,8 +3,10 @@
 #   scripts/move-region.sh <app> <from> <to>
 # The old machine is stopped before its volume is copied, so nothing
 # written is missed and two machines never write to the one backup.
-# If a step fails before the new machine answers, the old one is
-# started again. The old volume is always kept, as the way back.
+# If a step fails before the new machine passes its health check, the
+# old one is started again. After that the new one may hold changes
+# the old one lacks, so nothing is undone and a failure is left to be
+# looked at by hand. The old volume is always kept.
 set -euo pipefail
 
 app=$1 from=$2 to=$3
@@ -22,6 +24,14 @@ undo() {
         exit "$code"
     fi
     set +e
+    # Fly sends requests only to a machine that passes its checks, so
+    # one that never did has taken no changes.
+    if ! list=$(machines) || jq -e --arg r "$to" 'any(.[];
+        .region == $r and any(.checks[]?; .status == "passing"))' \
+        <<<"$list" > /dev/null; then
+        echo "::error::A machine in $to may be in use. Nothing was undone."
+        exit 1
+    fi
     echo "Going back to the machine in $from."
     # By region, as a failed clone may not have given its id. The old
     # machine is started only when no new one is left to write.
@@ -35,13 +45,16 @@ undo() {
         fail "A machine may be left in $to: remove it, then" \
             "uncordon and start $old by hand."
     fi
-    flyctl machine uncordon "$old" -a "$app"
-    flyctl machine start "$old" -a "$app"
-    echo "::error::The move failed; the machine in $from was started."
-    exit 1
+    if flyctl machine uncordon "$old" -a "$app" \
+        && flyctl machine start "$old" -a "$app"; then
+        fail "The move failed; the machine in $from was started."
+    fi
+    fail "The move failed, and $old did not start:" \
+        "uncordon and start it by hand."
 }
 trap undo EXIT
 
+[ "$from" != "$to" ] || fail "The two regions are the same."
 list=$(machines)
 [ "$(jq length <<<"$list")" = 1 ] || fail "Expected exactly one machine."
 [ "$(jq -r '.[0].region' <<<"$list")" = "$from" ] \
@@ -69,20 +82,23 @@ for _ in $(seq 60); do
 done
 [ "$state" = created ] || fail "The new volume is $state, not ready."
 
-# Waits for the health check.
+# Waits for the health check. From here the new machine is the live one.
 flyctl machine clone "$old" -a "$app" --attach-volume "$copy:$path"
+done=yes
 new=$(machines | jq -r --arg r "$to" '.[] | select(.region == $r) | .id')
 [ -n "$new" ] || fail "There is no machine in $to."
-flyctl machine uncordon "$new" -a "$app"
+# In case the clone was made cordoned; the site check decides.
+flyctl machine uncordon "$new" -a "$app" || true
 
+answers=""
 for _ in $(seq 24); do
     if curl -fsS --max-time 10 "$url"; then
-        done=yes
+        answers=yes
         break
     fi
     sleep "$pause"
 done
-[ -n "$done" ] || fail "The site does not answer."
+[ -n "$answers" ] || fail "The site does not answer. Nothing was undone."
 echo
 
 flyctl machine destroy "$old" -a "$app"
