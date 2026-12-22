@@ -82,8 +82,12 @@ history.
   project's page in the phone app: a long press on the Nudge icon
   lists up to four projects, and a tap opens one with the add sheet
   up and no date. The + on a project's page adds to that project.
-  Needs a real phone: the long-press menu, and the keyboard coming
-  up by itself.
+  The owner has it working on his phone (2026-12-22). Not checked:
+  that the shortcuts stay after an app update and a restart (an
+  emulator run never got as far as adding one).
+- Done 2026-12-22: PR #108 (APK 0.1.137), the phone's reschedule
+  menus offer Today above Tomorrow, unless the item is due today.
+  Not yet seen on a real phone.
 
 ## Next up (M5)
 1. Phone trial (step 6), with APK 0.1.94 or later and Todoist's
