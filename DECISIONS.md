@@ -4187,8 +4187,10 @@ woke it is pushed too.
 does not work with swap. Longer than an hour between syncs: a missed
 push would go unnoticed for longer.
 
-**Consequences:** The first page or sync after a quiet spell waits a
-few seconds. The backup push for a reminder no phone confirmed is
+**Consequences:** The first page or sync after a quiet spell waits
+for the machine to start: 14 seconds when first measured, so the app
+is now compiled ahead of time (ReadyToRun), which took a third off
+the start in a test. The backup push for a reminder no phone confirmed is
 late, by about an hour at most, if the server is asleep when it falls
 due. If Android puts the phone's syncs off, it waits longer, and after
 a day with no request at all it is not sent. A web page left
