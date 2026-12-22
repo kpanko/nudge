@@ -3,16 +3,16 @@
 #   scripts/move-region.sh <app> <from> <to>
 # The old machine is stopped before its volume is copied, so nothing
 # written is missed and two machines never write to the one backup.
-# If a step fails before there is a machine in the new region, the old
-# one is started again. After that the new one may hold changes the old
-# one lacks, so nothing is undone and a failure is left to be looked at
-# by hand. The old volume is always kept.
+# If a step fails before the new machine is asked for, the old one is
+# started again. After that the new one may exist and hold changes the
+# old one lacks, so nothing is undone and a failure is left to be looked
+# at by hand. The old volume is always kept.
 set -euo pipefail
 
 app=$1 from=$2 to=$3
 url=${HEALTH_URL:-https://$app.fly.dev/healthz}
 pause=${PAUSE:-5}
-old="" new="" stopped="" done=""
+old="" new="" stopped=""
 
 machines() { flyctl machine list -a "$app" --json; }
 volumes() { flyctl volumes list -a "$app" --json; }
@@ -20,15 +20,8 @@ fail() { echo "::error::$*"; exit 1; }
 
 undo() {
     local code=$?
-    if [ -n "$done" ] || [ -z "$stopped" ]; then
-        exit "$code"
-    fi
+    [ -n "$stopped" ] || exit "$code"
     set +e
-    if ! list=$(machines) || jq -e --arg r "$to" \
-        'any(.[]; .region == $r)' <<<"$list" > /dev/null; then
-        fail "There may be a machine in $to. Nothing was undone:" \
-            "check it, and keep $old stopped while it runs."
-    fi
     echo "Going back to the machine in $from."
     if flyctl machine uncordon "$old" -a "$app" \
         && flyctl machine start "$old" -a "$app"; then
@@ -68,8 +61,10 @@ done
 [ "$state" = created ] || fail "The new volume is $state, not ready."
 
 # Waits for the health check.
-flyctl machine clone "$old" -a "$app" --attach-volume "$copy:$path"
-done=yes
+trap - EXIT
+flyctl machine clone "$old" -a "$app" --attach-volume "$copy:$path" \
+    || fail "The clone failed. Look for a machine in $to: start $old" \
+        "again only if there is none."
 new=$(machines | jq -r --arg r "$to" '.[] | select(.region == $r) | .id')
 [ -n "$new" ] || fail "There is no machine in $to."
 # In case the clone was made cordoned; the site check decides.
