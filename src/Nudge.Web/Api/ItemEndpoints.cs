@@ -315,9 +315,24 @@ internal static class ItemEndpoints
         }
 
         var reminders = body.Reminders ?? [];
+        var reminderIds = reminders
+            .Where(reminder => reminder.Id is not null)
+            .Select(reminder => reminder.Id)
+            .ToList();
+        if (reminderIds.Distinct().Count() != reminderIds.Count)
+        {
+            throw ApiProblem.Invalid(
+                "reminders",
+                "Two reminders have the same id.");
+        }
+
         for (var i = 0; i < reminders.Count; i++)
         {
-            item.AddReminder(MakeReminder(reminders[i], $"reminders[{i}]"));
+            item.AddReminder(
+                await MakeReminderAsync(
+                    write.Db,
+                    reminders[i],
+                    $"reminders[{i}]"));
         }
 
         write.Db.Items.Add(item);
@@ -598,7 +613,8 @@ internal static class ItemEndpoints
         Write<ReminderInput> write)
     {
         var item = await FindAsync(write);
-        item.AddReminder(MakeReminder(write.Body, "body"));
+        item.AddReminder(
+            await MakeReminderAsync(write.Db, write.Body, "body"));
         return WriteOutcome.Created(() => ItemView.Of(item));
     }
 
@@ -666,15 +682,33 @@ internal static class ItemEndpoints
             prefix + "rule");
     }
 
-    private static Reminder MakeReminder(
+    private static async Task<Reminder> MakeReminderAsync(
+        NudgeDbContext db,
         ReminderInput input,
         string field)
     {
+        if (input.Id is { } id)
+        {
+            if (id == Guid.Empty)
+            {
+                throw ApiProblem.Invalid(
+                    field + ".id",
+                    "The id must not be empty.");
+            }
+
+            if (await db.Set<Reminder>().AnyAsync(r => r.Id == id))
+            {
+                throw ApiProblem.Conflict($"There is already a reminder {id}.");
+            }
+        }
+
         return (input.At, input.OffsetMinutes) switch
         {
-            ({ } at, null) => Reminder.AtInstant(at),
+            ({ } at, null) => Reminder.AtInstant(at, input.Id),
             (null, { } minutes) => Domain.Call(
-                () => Reminder.FromDue(TimeSpan.FromMinutes(minutes)),
+                () => Reminder.FromDue(
+                    TimeSpan.FromMinutes(minutes),
+                    input.Id),
                 field + ".offsetMinutes"),
             _ => throw ApiProblem.Invalid(
                 field,
