@@ -20,7 +20,7 @@ cursor of the last answer and get only what changed. The copy is kept
 in the app's Room database (`nudge.db`, see "The phone's database"),
 replaced whole in one transaction on each save so that a crash cannot
 leave half of it. A sync runs
-when the app opens, from the Sync button, and every 15 minutes in
+when the app opens, from the Sync button, and every hour in
 the background while there is a network (WorkManager). Changing the
 server or the token starts the copy over.
 
@@ -147,17 +147,19 @@ through FCM, settings from the server"):
 
 - **sync**, a few seconds after any change on the server (web UI,
   API, MCP, import, undo), so a reminder added on the web reaches
-  the phone at once instead of at the next 15-minute sync;
+  the phone at once instead of at the next hourly sync;
 - **remind**, once per firing, when a reminder came due 5 minutes
   ago and no phone has logged it as fired, shown or answered. The
-  delivery log shows it as "the server sent a backup push".
+  delivery log shows it as "the server sent a backup push". The
+  server sleeps when idle, so this can wait for its next request, up
+  to about an hour with the phone's syncs.
 
 Either way the phone syncs, sets its alarms again and shows what is
 due. The app gets the Firebase settings from `GET /api/push/config`
 and starts Firebase in code, so there is no `google-services.json`
 in the repository; it leaves its push token at
 `POST /api/push/devices`. Without push on the server, the app syncs
-every 15 minutes as before.
+every hour.
 
 Setting it up, once: make a Firebase project, add an Android app
 with package `nudge.android`, download its `google-services.json`,

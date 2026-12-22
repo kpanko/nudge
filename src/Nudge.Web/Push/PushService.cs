@@ -6,8 +6,10 @@ namespace Nudge.Web.Push;
 /// unconfirmed reminders every <see cref="BackupEvery"/>. Looking
 /// at the change log, rather than being told of each save, catches
 /// every way a change is made: the web UI, the API, MCP, an import
-/// and an undo. Fly keeps the machine running, so the loop does
-/// too.
+/// and an undo. Fly stops the machine when it has had no requests
+/// for a few minutes, and the loop with it: any change comes in a
+/// request, so its push still goes, but a backup push waits for the
+/// next request, such as a phone's hourly sync.
 /// </summary>
 public sealed class PushService(
     IServiceScopeFactory scopes,
@@ -16,13 +18,38 @@ public sealed class PushService(
     public static readonly TimeSpan SyncEvery = TimeSpan.FromSeconds(3);
     public static readonly TimeSpan BackupEvery = TimeSpan.FromMinutes(1);
 
+    /// <summary>The last change when the app started, if it could
+    /// be read then.</summary>
+    private long? _atStart;
+
+    /// <summary>
+    /// Reads where to start before the app takes requests, since
+    /// the request that woke the machine may itself be a change.
+    /// </summary>
+    public override async Task StartAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            _atStart = await RunAsync(
+                (work, ct) => work.LastChangeAsync(ct),
+                cancellationToken);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Tried again in the background.
+            log.LogWarning(e, "Push: the change log could not be read.");
+        }
+
+        await base.StartAsync(cancellationToken);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stopping)
     {
         // Where to start: the change log as it stands, so nothing
         // from before the start is pushed. Tried until it works.
-        long seen;
+        var seen = _atStart ?? 0;
         var wait = TimeSpan.FromSeconds(5);
-        while (true)
+        while (_atStart is null)
         {
             try
             {

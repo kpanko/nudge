@@ -6,7 +6,7 @@ namespace Nudge.Web.Push;
 /// <summary>
 /// The two pushes the server sends. "sync" after anything changes,
 /// so the phone catches up in seconds rather than at its next
-/// 15-minute sync. "remind" when a reminder came due
+/// hourly sync. "remind" when a reminder came due
 /// <see cref="BackupAfter"/> ago and no phone has said anything
 /// about it since: its alarm may not have been set or may not have
 /// gone off, and the push wakes the phone, which syncs and shows

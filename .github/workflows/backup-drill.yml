@@ -24,6 +24,12 @@ jobs:
 
       - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6 (node24)
 
+      # It sleeps when idle, and only a web request wakes it.
+      - name: Wake the machine
+        run: >-
+          curl -fsS --retry 5 --retry-all-errors --max-time 60
+          "https://$APP.fly.dev/healthz"
+
       # The machine has the bucket's settings; the restore goes to
       # a scratch path, never over /data/nudge.db.
       - name: Restore into a scratch file on the machine
