@@ -4189,7 +4189,8 @@ push would go unnoticed for longer.
 
 **Consequences:** The first page or sync after a quiet spell waits a
 few seconds. The backup push for a reminder no phone confirmed is
-late, up to about an hour, if the server is asleep when it falls due;
-with no phone syncing it waits for any other request. A web page left
+late, by about an hour at most, if the server is asleep when it falls
+due. If Android puts the phone's syncs off, it waits longer, and after
+a day with no request at all it is not sent. A web page left
 open keeps the server awake. About $1 to $1.50 a month in all,
 estimated from list prices.

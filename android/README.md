@@ -151,8 +151,9 @@ through FCM, settings from the server"):
 - **remind**, once per firing, when a reminder came due 5 minutes
   ago and no phone has logged it as fired, shown or answered. The
   delivery log shows it as "the server sent a backup push". The
-  server sleeps when idle, so this can wait for its next request, up
-  to about an hour with the phone's syncs.
+  server sleeps when idle, so this waits for its next request: about
+  an hour at most with a phone's hourly syncs, longer if Android puts
+  them off to save battery. After a day it is not sent at all.
 
 Either way the phone syncs, sets its alarms again and shows what is
 due. The app gets the Firebase settings from `GET /api/push/config`

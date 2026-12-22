@@ -1,0 +1,42 @@
+# Shows how the live machine is doing: its size, its recent starts,
+# stops and out-of-memory kills, and, if it is awake, its memory. It
+# only reads, and does not wake the machine. The logs are public, so
+# it prints no environment, no secrets and no content.
+name: Machine report
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      APP: nudge-gtd
+    steps:
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6 (node24)
+
+      - name: Size, state and recent events
+        run: |
+          flyctl machine list -a "$APP" --json > machines.json
+          jq -r '.[]
+            | "\(.id) \(.region) \(.state) \(.config.guest.memory_mb) MB",
+              (.events[]?
+                | "\(.timestamp / 1000 | floor | todate) \(.type)"
+                  + " \(.status) \(.source)"
+                  + " oom=\(.request.exit_event.oom_killed // "-")"
+                  + " exit=\(.request.exit_event.exit_code // "-")")' \
+            machines.json
+          echo "STATE=$(jq -r '.[0].state' machines.json)" >> "$GITHUB_ENV"
+
+      - name: Memory in use
+        if: env.STATE == 'started'
+        run: >-
+          flyctl ssh console -a "$APP" -C
+          "sh -c 'uptime; grep -E \"^(Mem|Swap|Cached|AnonPages)\"
+          /proc/meminfo; grep -E \"^(pswp|oom_kill)\" /proc/vmstat'"
