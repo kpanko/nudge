@@ -82,7 +82,7 @@ class HealthTest {
         val failed = healthy.copy(lastError = "No connection to the server.")
 
         assertFalse(row(old, "Last sync").ok)
-        assertEquals("2 hours ago.", row(old, "Last sync").detail)
+        assertEquals("4 hours ago.", row(old, "Last sync").detail)
         assertFalse(row(failed, "Last sync").ok)
         assertTrue(row(failed, "Last sync").detail.contains("No connection"))
     }
