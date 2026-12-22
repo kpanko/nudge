@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-21
+**Last updated:** 2026-12-22
 
 One page on where things stand. Keep it short: replace what is out
 of date rather than adding to it. Lasting how-to notes are in
@@ -27,7 +27,7 @@ history.
   item's next dates (PR #90), and every change made on the phone
   (complete, move, quick add, edit, delete) goes into one queue,
   shows at once and is sent in order when there is a signal (PRs
-  #91-#93). Repeat rules and reminders are still edited on the web.
+  #91-#93). Repeat rules and reminders too since PR #104.
   Since PR #94 (APK 0.1.94) a change the server refuses is listed
   at the top of the main screen with its reason, with a
   notification, until dismissed; a move names the occurrence it
@@ -65,8 +65,13 @@ history.
 - Done 2026-12-21: PR #103 (APK 0.1.118), the phone's lists show
   an item's deadline after its due date, red once it has passed.
   The app also asks for the whole copy once after each update.
-  The phone's editor has no deadline field yet. Not yet seen on a
-  phone.
+  Since PR #105 (2026-12-22) the phone's editor sets and clears the
+  deadline too, signal or not. Neither yet seen on a phone.
+- Done 2026-12-22: PR #104, the phone's editor changes the repeat
+  rule (the web's choices, or every N days, weeks on chosen days,
+  months, years) and reminders, signal or not. Rules such as "the
+  last day of the month" are still set on the web. Needs a real
+  phone: the menus and the time picker, and a new reminder ringing.
 
 ## Next up (M5)
 1. Phone trial (step 6), with APK 0.1.94 or later and Todoist's

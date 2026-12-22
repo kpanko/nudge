@@ -12,10 +12,16 @@ public sealed class Reminder
     public static readonly TimeSpan MaxOffset = TimeSpan.FromDays(366);
 
     private Reminder(
+        Guid id,
         DateTimeOffset? at,
         TimeSpan? offset)
     {
-        Id = Guid.CreateVersion7();
+        if (id == Guid.Empty)
+        {
+            throw new ArgumentException("The id must not be empty.", nameof(id));
+        }
+
+        Id = id;
         At = at;
         Offset = offset;
     }
@@ -36,14 +42,24 @@ public sealed class Reminder
     public TimeSpan? Offset { get; }
 
     /// <summary>A reminder at one fixed instant.</summary>
-    public static Reminder AtInstant(DateTimeOffset at)
+    /// <param name="at">The instant.</param>
+    /// <param name="id">An id chosen by the caller, such as a phone
+    /// that made the reminder with no signal and sets its alarm
+    /// before the server has it; made here if null.</param>
+    public static Reminder AtInstant(
+        DateTimeOffset at,
+        Guid? id = null)
     {
-        return new Reminder(at, null);
+        return new Reminder(id ?? Guid.CreateVersion7(), at, null);
     }
 
     /// <summary>A reminder placed relative to the due date; see
     /// <see cref="Offset"/>.</summary>
-    public static Reminder FromDue(TimeSpan offset)
+    /// <param name="offset">From the due date and time.</param>
+    /// <param name="id">As for <see cref="AtInstant"/>.</param>
+    public static Reminder FromDue(
+        TimeSpan offset,
+        Guid? id = null)
     {
         if (offset.Duration() > MaxOffset)
         {
@@ -52,7 +68,7 @@ public sealed class Reminder
                 "A reminder must be within 366 days of the due date.");
         }
 
-        return new Reminder(null, offset);
+        return new Reminder(id ?? Guid.CreateVersion7(), null, offset);
     }
 
     /// <summary>

@@ -4047,6 +4047,42 @@ the line, and month-day dates: left for later.
 Todoist. A dismissal (Backspace after date words) still covers only
 date words; tokens are removed by editing the text.
 
+## 2026-12-21 The phone edits repeat rules and reminders
+
+**Context:** The phone's editor changed everything but the repeat
+rule and reminders. Both have to work with no signal and show, and
+set alarms, at once.
+
+**Decision:** Four more kinds of change in the phone's queue: set the
+rule, stop repeating, add a reminder, remove one. A reminder may be
+given its id (`id` in `POST /api/items/{id}/reminders`, and in the
+reminders of a new item), as items may since 2026-12-19: the phone
+sets the alarm under that id before the server has the reminder, so
+the same alarm is not rung again under another id after the sync. An
+id in use is refused with 409. `PUT /repeat` is sent without `start`,
+so the series starts from the due date the server has. The phone
+works out the first day only for the rules its editor makes
+(`Repeats.firstDay`: an interval, and weekdays); this is not a
+recurrence engine, and next dates still come from the server. Rules
+are made from choices (every N days, weeks on chosen days, months,
+years), not typed as RRULE; one made elsewhere is shown in the web's
+words and kept unless changed.
+
+**Alternatives considered:** Hiding an item with a new rule until the
+server answers: it would vanish just after being edited. An RRULE
+field as on the web: too much to type on a phone.
+
+**Consequences:** Completing an item with no signal right after
+changing its rule hides it until the server answers, as its next
+dates are not known. Rules such as "the last day of the month" and a
+start date other than the due date are still set on the web.
+If the server refuses a new date, a rule waiting behind it is not
+sent, as it was to start from that date. A removed reminder's id can
+be used again; the phone makes a random one each time, so the server
+does not keep a list of old ones. The phone does not check that the
+server knows the new kinds of change: both come from the same push to
+main.
+
 ---
 
 ## 2026-12-22 Projects on the phone's app icon

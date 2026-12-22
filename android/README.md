@@ -70,10 +70,17 @@ projects fit.
 Tapping an item in Today, Inbox, Next or Missed opens the same
 sheet as a reminder's Reschedule, with Complete at the top and
 Edit at the bottom. The editor changes the title, notes, list,
-project, contexts and due date, or deletes the item; the repeat rule
-and reminders are still changed on the web. Saving queues one change
-per request (`PATCH /api/items/{id}` for the fields, the contexts
-and due date endpoints for the rest). Every
+project, contexts, due date, deadline, repeat rule and reminders, or
+deletes the item. Saving queues one change per request (`PATCH
+/api/items/{id}` for the fields, the contexts, due date, repeat and
+reminders endpoints for the rest). A new repeat rule starts from the
+due date. The rules the editor makes (the web app's choices, or every
+so many days, weeks on chosen days, months or years) show their first
+day at once; for any other rule the due date stands until the server
+answers. A new reminder has an id the phone picked, so its alarm is
+the same one before and after the server has it (for a due time in
+whole seconds, the only kind the apps set). A rule waiting behind a
+new date the server refuses is dropped with it, and listed too. Every
 change made on the phone, from a notification or from the lists,
 goes into one queue in the database (`pending_changes`), in the
 order made (DECISIONS.md, 2026-12-19 "One change queue on the

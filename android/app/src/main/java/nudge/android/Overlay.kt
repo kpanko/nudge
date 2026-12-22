@@ -27,7 +27,8 @@ data class Overlaid(
  * does not repeat takes it out; completing or skipping a repeating
  * one moves it to the next date the server sent for that day
  * ([NextOccurrence]); a new due date replaces the old. Relative
- * reminders follow the due date. Every change is safe to show again
+ * reminders follow the due date. A new repeat rule takes the item to
+ * its first day, as far as [Repeats.firstDay] can tell. Every change is safe to show again
  * on a copy that already has it: each one on a repeating item names
  * the occurrence it was for, and a copy that has moved past it is
  * left alone. A completion or skip the server took is placed by the
@@ -66,6 +67,16 @@ object Overlay {
                     replace(shown, item.copy(contextIds = item.contextIds - id))
                 } ?: shown
 
+                ChangeRow.REPEAT -> repeat(shown, item, change, changes.drop(index + 1))
+                ChangeRow.STOP_REPEAT ->
+                    replace(shown, item.copy(repeat = null), dropNext = true)
+
+                ChangeRow.ADD_REMINDER -> addReminder(shown, item, change)
+                ChangeRow.REMOVE_REMINDER -> replace(
+                    shown,
+                    item.copy(reminders = item.reminders.filter { it.id != change.json }),
+                )
+
                 ChangeRow.DELETE -> without(shown, item.id, hidden)
 
                 else -> shown
@@ -76,7 +87,7 @@ object Overlay {
     }
 
     /** [item] with the fields [json] has set, as PATCH sets them:
-     * a field left out stays, a null project clears it. */
+     * a field left out stays, a null project or deadline clears it. */
     fun edit(item: ItemView, json: String?): ItemView {
         val fields = json?.let {
             runCatching { NudgeJson.parseToJsonElement(it).jsonObject }.getOrNull()
@@ -90,6 +101,9 @@ object Overlay {
         text("priority")?.let { edited = edited.copy(priority = it) }
         if ("projectId" in fields) {
             edited = edited.copy(projectId = text("projectId"))
+        }
+        if ("deadline" in fields) {
+            edited = edited.copy(deadline = text("deadline"))
         }
         return edited
     }
@@ -137,7 +151,9 @@ object Overlay {
         val passed = repeat != null && if (change.occurrence != null) {
             change.occurrence != repeat.occurrence
         } else {
-            after.any {
+            // One made before the item repeated: the copy has the
+            // rule set after it, and so the date too.
+            after.any { it.itemId == item.id && it.kind == ChangeRow.REPEAT } || after.any {
                 it.itemId == item.id
                     && (it.kind == ChangeRow.COMPLETE || it.kind == ChangeRow.SKIP)
                     && it.occurrence != null
@@ -149,6 +165,49 @@ object Overlay {
         }
 
         return replace(copy, item.copy(due = DueView(date, change.time)))
+    }
+
+    /** The item on a new repeat rule from its due date, unless the
+     * copy has that rule already, or the server took this one and the
+     * copy has a rule set after it. Its next dates were for the old
+     * one. */
+    private fun repeat(
+        copy: LocalCopy,
+        item: ItemView,
+        change: PendingChange,
+        after: List<PendingChange>,
+    ): LocalCopy {
+        val set = ruleOf(change) ?: return copy
+        val due = item.due ?: return copy
+        val has = item.repeat?.let { RepeatDraft(it.rule, it.mode) }
+        val passed = change.sent && after.any {
+            it.itemId == item.id && it.kind == ChangeRow.REPEAT && it.sent && ruleOf(it) == has
+        }
+        if (has == set || passed) {
+            return copy
+        }
+
+        val first = Repeats.firstDay(set, LocalDate.parse(due.date))?.toString() ?: due.date
+        return replace(
+            copy,
+            item.copy(
+                due = due.copy(date = first),
+                repeat = RepeatView(set.rule, set.mode, start = due.date, occurrence = first),
+            ),
+            dropNext = true,
+        )
+    }
+
+    private fun ruleOf(change: PendingChange): RepeatDraft? = change.json?.let {
+        runCatching { NudgeJson.decodeFromString(RepeatDraft.serializer(), it) }.getOrNull()
+    }
+
+    private fun addReminder(copy: LocalCopy, item: ItemView, change: PendingChange): LocalCopy {
+        val reminder = change.json?.let {
+            runCatching { NudgeJson.decodeFromString(ReminderView.serializer(), it) }.getOrNull()
+        } ?: return copy
+        val others = item.reminders.filter { it.id != reminder.id }
+        return replace(copy, item.copy(reminders = others + reminder))
     }
 
     /** The day that places a completion or skip: the day it was
