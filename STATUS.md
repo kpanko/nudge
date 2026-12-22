@@ -65,8 +65,8 @@ history.
 - Done 2026-12-21: PR #103 (APK 0.1.118), the phone's lists show
   an item's deadline after its due date, red once it has passed.
   The app also asks for the whole copy once after each update.
-  The phone's editor has no deadline field yet. Not yet seen on a
-  phone.
+  Since PR #105 (2026-12-22) the phone's editor sets and clears the
+  deadline too, signal or not. Neither yet seen on a phone.
 - Done 2026-12-22: PR #104, the phone's editor changes the repeat
   rule (the web's choices, or every N days, weeks on chosen days,
   months, years) and reminders, signal or not. Rules such as "the
