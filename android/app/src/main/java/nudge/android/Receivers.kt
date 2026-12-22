@@ -31,6 +31,10 @@ class AlarmReceiver : BroadcastReceiver() {
 /** Sets the alarms again after a reboot or an update of the app. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            AppUpdate.replaced(context)
+        }
+
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,

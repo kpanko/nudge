@@ -40,6 +40,7 @@ data class MainState(
 class MainModel(app: Application) : AndroidViewModel(app) {
     private val settings = Settings(app)
     private var update: LatestBuild? = null
+    private var updating: Job? = null
     private val finishing = mutableMapOf<String, Finishing>()
     private var ticks = 0L
     private val _state = MutableStateFlow(read(syncing = false))
@@ -183,6 +184,23 @@ class MainModel(app: Application) : AndroidViewModel(app) {
             update = Updates().newerThan(installed.toInt())
             reload()
         }
+    }
+
+    /** Downloads and installs the newer build. The app closes when
+     * Android replaces it, so ticks still waiting are completed. */
+    fun installUpdate() {
+        if (updating?.isActive == true) {
+            return
+        }
+
+        completeAll()
+        updating = viewModelScope.launch {
+            AppUpdate.run(getApplication())
+        }
+    }
+
+    fun cancelUpdate() {
+        updating?.cancel()
     }
 
     /**
