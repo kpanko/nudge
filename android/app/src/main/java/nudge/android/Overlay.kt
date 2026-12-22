@@ -125,6 +125,7 @@ object Overlay {
             priority = made.priority ?: "none",
             projectId = made.projectId,
             contextIds = made.contextIds ?: emptyList(),
+            deadline = made.deadline,
             due = made.due ?: repeat?.let { DueView(it.start) },
             repeat = repeat,
         )

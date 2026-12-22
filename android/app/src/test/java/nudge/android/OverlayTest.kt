@@ -197,6 +197,7 @@ class OverlayTest {
             priority = "high",
             projectId = "p",
             contextIds = listOf("c"),
+            deadline = "2026-11-27",
             repeat = NewRepeat(rule = "FREQ=WEEKLY;BYDAY=FR", mode = "fixedSchedule", start = "2026-11-13"),
         )
         val create = PendingChange(
@@ -211,6 +212,7 @@ class OverlayTest {
         assertEquals("high", item.priority)
         assertEquals("p", item.projectId)
         assertEquals(listOf("c"), item.contextIds)
+        assertEquals("2026-11-27", item.deadline)
         assertEquals("2026-11-13", item.due!!.date)
         assertEquals("2026-11-13", item.repeat!!.occurrence)
     }

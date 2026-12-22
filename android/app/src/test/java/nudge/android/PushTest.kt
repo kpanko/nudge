@@ -98,6 +98,16 @@ class PushTest {
     }
 
     @Test
+    fun needsWhole_OnceADay_AndOnceAfterAnUpdate() {
+        val day = "2026-11-20"
+        assertEquals(false, Syncer.needsWhole(day, day, lastBuild = 7, build = 7))
+        assertEquals(true, Syncer.needsWhole("2026-11-19", day, lastBuild = 7, build = 7))
+        assertEquals(true, Syncer.needsWhole(day, day, lastBuild = 6, build = 7))
+        // An app from before builds were kept.
+        assertEquals(true, Syncer.needsWhole(day, day, lastBuild = 0, build = 7))
+    }
+
+    @Test
     fun httpUntil_LeavesAMarginBeforeTheDeadline() {
         val http = Syncer.httpUntil(deadlineMs = 15_000, nowMs = 0)!!
 

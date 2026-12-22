@@ -62,6 +62,11 @@ history.
   Unknown names stay in the title. Shared cases in
   `testdata/capture-cases.json`. Needs a real phone: the + sheet
   with the keyboard (coloured words, name chips, "Date as text").
+- Done 2026-12-21: PR #103 (APK 0.1.118), the phone's lists show
+  an item's deadline after its due date, red once it has passed.
+  The app also asks for the whole copy once after each update.
+  The phone's editor has no deadline field yet. Not yet seen on a
+  phone.
 
 ## Next up (M5)
 1. Phone trial (step 6), with APK 0.1.94 or later and Todoist's
