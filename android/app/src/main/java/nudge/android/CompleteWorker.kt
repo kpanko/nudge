@@ -9,6 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
@@ -48,7 +49,13 @@ class CompleteWorker(
         // One word per item: changes after a refused one for the
         // same item are mostly refused for the same reason.
         val refusedItems = mutableSetOf<String>()
-        for (pending in queue.load().filter { !it.sent }) {
+        val waiting = queue.load().filter { !it.sent }
+        val dropped = mutableSetOf<String>()
+        for (pending in waiting) {
+            if (pending.key in dropped) {
+                continue
+            }
+
             try {
                 val outcome = send(client, pending)
                 if (outcome == CompleteOutcome.Done) {
@@ -63,11 +70,21 @@ class CompleteWorker(
                 ) {
                     tell(pending, outcome, titles)
                 }
-                queue.remove(listOf(pending.key))
+                val resting = Edits.restingOn(pending, waiting)
+                resting.firstOrNull()?.let { tell(it, NOT_SENT, titles) }
+                dropped += resting.map { it.key }
+                queue.remove(listOf(pending.key) + resting.map { it.key })
                 // A move refused for good (e.g. no later occurrence):
                 // the reminder shows in Missed rather than vanishing.
                 if (pending.kind in MOVES) {
                     Alarms.rescheduleRefused(applicationContext, pending.itemId)
+                }
+                // The alarms were set as if it had been taken; the
+                // sync below may fail.
+                try {
+                    Alarms.refresh(applicationContext)
+                } catch (e: IOException) {
+                    // The next refresh sets them.
                 }
             } catch (e: SyncFailure) {
                 settings.lastError = "Change not sent yet: ${e.message}"
@@ -116,6 +133,28 @@ class CompleteWorker(
                 client.write(
                     if (pending.kind == ChangeRow.ADD_CONTEXT) "PUT" else "DELETE",
                     item(pending) + listOf("contexts", it),
+                    null,
+                    pending.key,
+                )
+            }
+            ?: UNREADABLE
+
+        ChangeRow.REPEAT -> pending.json
+            ?.let { client.write("PUT", item(pending) + "repeat", it, pending.key) }
+            ?: UNREADABLE
+
+        ChangeRow.STOP_REPEAT ->
+            client.write("DELETE", item(pending) + "repeat", null, pending.key)
+
+        ChangeRow.ADD_REMINDER -> pending.json
+            ?.let { client.write("POST", item(pending) + "reminders", it, pending.key) }
+            ?: UNREADABLE
+
+        ChangeRow.REMOVE_REMINDER -> pending.json
+            ?.let {
+                client.write(
+                    "DELETE",
+                    item(pending) + listOf("reminders", it),
                     null,
                     pending.key,
                 )
@@ -176,6 +215,10 @@ class CompleteWorker(
 
         private val UNREADABLE =
             CompleteOutcome.Refused("The phone could not read this change.")
+
+        private val NOT_SENT = CompleteOutcome.Refused(
+            "Not sent, because the new date it starts from was refused.",
+        )
 
         fun sendSoon(context: Context) {
             val request = OneTimeWorkRequestBuilder<CompleteWorker>()

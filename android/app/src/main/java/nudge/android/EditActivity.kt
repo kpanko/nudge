@@ -53,11 +53,12 @@ import androidx.compose.ui.unit.dp
 import java.io.IOException
 import java.time.LocalDate
 import java.util.Calendar
+import kotlinx.serialization.builtins.ListSerializer
 
 /**
- * The item editor: title, notes, list, project, contexts and due
- * date, or delete. Saving queues the changes and shows them at once,
- * signal or not. The repeat rule and reminders are edited on the web.
+ * The item editor: title, notes, list, project, contexts, due date,
+ * repeat rule and reminders, or delete. Saving queues the changes and
+ * shows them at once, signal or not.
  */
 class EditActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -200,19 +201,38 @@ class EditActivity : ComponentActivity() {
                     }) {
                         Text(due?.let { ReminderChoices.dayLabel(it) } ?: "No date")
                     }
-                    if (item.repeat == null && due != null) {
+                    if (draft.repeat == null && due != null) {
                         TextButton(onClick = { draft = draft.copy(due = null) }) {
                             Text("Clear")
                         }
                     }
                 }
-                if (item.repeat != null) {
-                    Text(
-                        "Repeats. The rule and reminders are changed on the web.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                val zone = zoneOf(copy.timeZone)
+                val today = LocalDate.now(zone)
+                // Where Save takes it: a new rule moves the due date
+                // to the first day it allows.
+                val first = draft.repeat
+                    ?.takeIf { it != ItemDraft.of(item).repeat }
+                    ?.let { rule -> draft.due?.let { Repeats.firstDay(rule, it) } }
+                RepeatSection(
+                    repeat = draft.repeat,
+                    due = draft.due,
+                    today = today,
+                    first = first?.takeIf { it != draft.due },
+                ) {
+                    // A repeating item must have a due date.
+                    draft = draft.copy(
+                        repeat = it,
+                        due = draft.due ?: if (it != null) today else null,
                     )
                 }
+                ReminderSection(
+                    item = item.copy(
+                        due = (first ?: draft.due)?.let { DueView(it.toString(), item.due?.time) },
+                        reminders = draft.reminders,
+                    ),
+                    zone = zone,
+                ) { draft = draft.copy(reminders = it) }
                 Spacer(Modifier.height(8.dp))
                 TextButton(
                     onClick = { confirmDelete = true },
@@ -309,6 +329,8 @@ class EditActivity : ComponentActivity() {
     private companion object {
         const val OPENED = "opened"
 
+        val REMINDERS = ListSerializer(ReminderView.serializer())
+
         /** The draft as strings, kept across a rotation. */
         val DRAFT_SAVER = listSaver<ItemDraft, String?>(
             save = {
@@ -318,6 +340,10 @@ class EditActivity : ComponentActivity() {
                     it.list,
                     it.projectId,
                     it.due?.toString(),
+                    it.repeat?.let { repeat ->
+                        NudgeJson.encodeToString(RepeatDraft.serializer(), repeat)
+                    },
+                    NudgeJson.encodeToString(REMINDERS, it.reminders),
                 ) + it.contextIds
             },
             restore = {
@@ -326,8 +352,12 @@ class EditActivity : ComponentActivity() {
                     notes = it[1].orEmpty(),
                     list = it[2].orEmpty(),
                     projectId = it[3],
-                    contextIds = it.drop(5).filterNotNull(),
+                    contextIds = it.drop(7).filterNotNull(),
                     due = it[4]?.let { day -> LocalDate.parse(day) },
+                    repeat = it[5]?.let { json ->
+                        NudgeJson.decodeFromString(RepeatDraft.serializer(), json)
+                    },
+                    reminders = NudgeJson.decodeFromString(REMINDERS, it[6].orEmpty()),
                 )
             },
         )

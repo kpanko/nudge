@@ -15,6 +15,9 @@ data class ItemDraft(
     val contextIds: List<String>,
     /** The due date; the time of day stays as it was. */
     val due: LocalDate?,
+    /** Null if it does not repeat; one that does has a [due]. */
+    val repeat: RepeatDraft? = null,
+    val reminders: List<ReminderView> = emptyList(),
 ) {
     companion object {
         fun of(item: ItemView) = ItemDraft(
@@ -24,12 +27,29 @@ data class ItemDraft(
             projectId = item.projectId,
             contextIds = item.contextIds,
             due = item.due?.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            repeat = item.repeat?.let { RepeatDraft(it.rule, it.mode) },
+            reminders = item.reminders,
         )
     }
 }
 
 /** The changes that take an item to what the editor holds. */
 object Edits {
+    /** The new repeat rules in [waiting] made after [refused], a new
+     * date the server refused: each was to start from that date, and
+     * sent alone would start from another. */
+    fun restingOn(
+        refused: PendingChange,
+        waiting: List<PendingChange>,
+    ): List<PendingChange> =
+        if (refused.kind != ChangeRow.DUE) {
+            emptyList()
+        } else {
+            waiting.dropWhile { it.key != refused.key }.filter {
+                it.kind == ChangeRow.REPEAT && it.itemId == refused.itemId
+            }
+        }
+
     fun of(item: ItemView, draft: ItemDraft): List<PendingChange> {
         val changes = mutableListOf<PendingChange>()
         val before = ItemDraft.of(item)
@@ -59,7 +79,15 @@ object Edits {
             changes += PendingChange(ChangeRow.REMOVE_CONTEXT, item.id, json = id)
         }
 
+        // A new date goes before a new rule, which starts from it,
+        // and before Stop, as it names the occurrence it moves. Only
+        // a date taken away goes after Stop: a repeating item must
+        // have one.
         val due = draft.due
+        val stop = draft.repeat == null && before.repeat != null
+        if (stop && due == null) {
+            changes += PendingChange(ChangeRow.STOP_REPEAT, item.id)
+        }
         when {
             due == before.due -> Unit
             due != null -> changes += PendingChange(
@@ -70,7 +98,30 @@ object Edits {
                 time = item.due?.time,
             )
             // A repeating item must keep a due date.
-            item.repeat == null -> changes += PendingChange(ChangeRow.CLEAR_DUE, item.id)
+            draft.repeat == null -> changes += PendingChange(ChangeRow.CLEAR_DUE, item.id)
+        }
+        if (stop && due != null) {
+            changes += PendingChange(ChangeRow.STOP_REPEAT, item.id)
+        }
+        if (draft.repeat != null && draft.repeat != before.repeat && due != null) {
+            changes += PendingChange(
+                ChangeRow.REPEAT,
+                item.id,
+                json = NudgeJson.encodeToString(RepeatDraft.serializer(), draft.repeat),
+            )
+        }
+
+        val had = before.reminders.map { it.id }.toSet()
+        val has = draft.reminders.map { it.id }.toSet()
+        for (id in had - has) {
+            changes += PendingChange(ChangeRow.REMOVE_REMINDER, item.id, json = id)
+        }
+        for (reminder in draft.reminders.filter { it.id !in had }) {
+            changes += PendingChange(
+                ChangeRow.ADD_REMINDER,
+                item.id,
+                json = NudgeJson.encodeToString(ReminderView.serializer(), reminder),
+            )
         }
 
         return changes

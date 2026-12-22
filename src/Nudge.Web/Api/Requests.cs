@@ -147,6 +147,12 @@ public sealed class CompleteRequest
 /// <c>offsetMinutes</c>.</summary>
 public sealed class ReminderInput
 {
+    /// <summary>The new reminder's id, for a client that sets its
+    /// alarm before the server answers (a phone with no signal);
+    /// made by the server if not given. An id a reminder has is
+    /// refused with 409.</summary>
+    public Guid? Id { get; init; }
+
     public DateTimeOffset? At { get; init; }
 
     /// <summary>Minutes from the due date and time, negative before.

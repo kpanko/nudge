@@ -86,4 +86,129 @@ class EditsTest {
         assertTrue(shown.copy.items.isEmpty())
         assertEquals(setOf("a"), shown.hidden)
     }
+
+    private val weekly = RepeatDraft("FREQ=WEEKLY;BYDAY=FR", "fixedSchedule")
+    private val repeating = item.copy(
+        repeat = RepeatView("FREQ=WEEKLY;BYDAY=FR", "fixedSchedule", "2026-11-20", "2026-11-20"),
+        reminders = listOf(ReminderView("r1", offsetMinutes = -30)),
+    )
+
+    private fun show(from: ItemView, changes: List<PendingChange>): Overlaid =
+        Overlay.apply(
+            copy().copy(
+                items = listOf(from),
+                nextOccurrences = listOf(NextOccurrence("a", "2026-11-13", "2026-11-26", "2026-11-27")),
+            ),
+            changes,
+            today,
+        )
+
+    // The rule starts from the due date, so a new date goes first.
+    @Test
+    fun aNewDateAndRule_GoInThatOrder_AndMoveToTheRulesFirstDay() {
+        val draft = ItemDraft.of(item).copy(
+            due = LocalDate.parse("2026-11-21"),
+            repeat = weekly,
+        )
+        val changes = Edits.of(item, draft)
+
+        assertEquals(
+            listOf(
+                "due 2026-11-21 09:00:00",
+                """repeat {"rule":"FREQ=WEEKLY;BYDAY=FR","mode":"fixedSchedule"}""",
+            ),
+            describe(changes),
+        )
+        val shown = show(item, changes)
+        val moved = shown.copy.items.single()
+        assertEquals(DueView("2026-11-27", "09:00:00"), moved.due)
+        assertEquals("2026-11-27", moved.repeat!!.occurrence)
+        // The next dates were not for this rule.
+        assertTrue(shown.copy.nextOccurrences.isEmpty())
+        // Shown again on a copy that has both, nothing moves back.
+        assertEquals(moved, show(moved, changes).copy.items.single())
+    }
+
+    @Test
+    fun aNewRule_OnARepeatingItem_IsOneChange() {
+        val draft = ItemDraft.of(repeating).copy(repeat = weekly.copy(mode = "afterCompletion"))
+        val changes = Edits.of(repeating, draft)
+
+        assertEquals(
+            listOf("""repeat {"rule":"FREQ=WEEKLY;BYDAY=FR","mode":"afterCompletion"}"""),
+            describe(changes),
+        )
+        assertEquals("afterCompletion", show(repeating, changes).copy.items.single().repeat!!.mode)
+    }
+
+    @Test
+    fun stoppingARepeat_ComesAfterANewDate_AndBeforeTakingItAway() {
+        val once = ItemDraft.of(repeating).copy(repeat = null)
+        val moved = once.copy(due = LocalDate.parse("2026-11-21"))
+
+        assertEquals(listOf("stopRepeat"), describe(Edits.of(repeating, once)))
+        assertEquals(
+            listOf("due 2026-11-21 09:00:00", "stopRepeat"),
+            describe(Edits.of(repeating, moved)),
+        )
+        val cleared = Edits.of(repeating, once.copy(due = null))
+        assertEquals(listOf("stopRepeat", "clearDue"), describe(cleared))
+        val shown = show(repeating, cleared).copy.items.single()
+        assertNull(shown.repeat)
+        assertNull(shown.due)
+    }
+
+    @Test
+    fun reminders_AreAddedAndRemoved_AndTheirTimesFollow() {
+        val draft = ItemDraft.of(repeating)
+            .copy(reminders = listOf(ReminderView("r2", offsetMinutes = 0)))
+        val changes = Edits.of(repeating, draft)
+
+        assertEquals(
+            listOf("removeReminder r1", """addReminder {"id":"r2","offsetMinutes":0}"""),
+            describe(changes),
+        )
+        val shown = show(repeating, changes).copy
+        assertEquals(draft.reminders, shown.items.single().reminders)
+        // 09:00 in New York.
+        assertEquals(
+            listOf(ReminderTime("a", "r2", "2026-11-20T14:00:00Z")),
+            shown.reminderTimes,
+        )
+        // Shown again on a copy that has them, there is one still.
+        assertEquals(draft.reminders, show(shown.items.single(), changes).copy.items.single().reminders)
+    }
+
+    // A sync that began before two rules were sent leaves both in the
+    // queue on a copy that has the second.
+    @Test
+    fun rulesTheCopyHasPassed_AreNotShownAgain() {
+        val monday = weekly.copy(rule = "FREQ=WEEKLY;BYDAY=MO")
+        val rules = listOf(weekly, monday).map {
+            PendingChange(
+                ChangeRow.REPEAT,
+                "a",
+                json = NudgeJson.encodeToString(RepeatDraft.serializer(), it),
+                sent = true,
+            )
+        }
+        val synced = item.copy(
+            due = DueView("2026-11-30"),
+            repeat = RepeatView(monday.rule, monday.mode, "2026-11-27", "2026-11-30"),
+        )
+
+        assertEquals(synced, show(synced, rules).copy.items.single())
+    }
+
+    @Test
+    fun aRuleBehindARefusedDate_RestsOnIt() {
+        val draft = ItemDraft.of(item).copy(due = LocalDate.parse("2026-11-21"), repeat = weekly)
+        val changes = Edits.of(item, draft)
+        val other = PendingChange(ChangeRow.REPEAT, "b")
+        val (move, rule) = changes
+
+        assertEquals(listOf(rule), Edits.restingOn(move, changes + other))
+        assertTrue(Edits.restingOn(rule, changes).isEmpty())
+        assertTrue(Edits.restingOn(move, listOf(rule, move)).isEmpty())
+    }
 }
