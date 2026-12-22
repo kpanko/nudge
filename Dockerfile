@@ -6,8 +6,13 @@ COPY src/ src/
 # .git is not in the build context, so the build cannot find them.
 ARG NUDGE_BUILD_NUMBER=0
 ARG SOURCE_REVISION=
+# ReadyToRun compiles ahead of time: the machine sleeps when idle, and
+# compiling at start made the request that wakes it wait longer.
 RUN dotnet publish src/Nudge.Web \
     --configuration Release \
+    --runtime linux-x64 \
+    --self-contained false \
+    -p:PublishReadyToRun=true \
     --output /app \
     -p:NudgeBuildNumber=$NUDGE_BUILD_NUMBER \
     -p:SourceRevisionId=$SOURCE_REVISION
