@@ -1,0 +1,43 @@
+name: Temporary app icon check
+on:
+  push:
+    branches: [claude/icon-shortcut-check]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [31, 35]
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: '17'}
+      - uses: android-actions/setup-android@v4
+        with: {packages: "platforms;android-35 build-tools;35.0.0 platform-tools emulator system-images;android-${{ matrix.api }};google_apis;x86_64"}
+      - name: Build
+        working-directory: android
+        run: |
+          sed -i 's/android:allowBackup="false"/android:allowBackup="false" android:usesCleartextTraffic="true"/' app/src/main/AndroidManifest.xml
+          F=app/src/main/java/nudge/android/Settings.kt
+          sed -i 's/getString(KEY_TOKEN, "")/getString(KEY_TOKEN, "x")/; s#https://nudge-gtd.fly.dev#http://10.0.2.2:8001#' $F
+          git diff
+          ./gradlew assembleRelease
+      - name: Emulator
+        env:
+          API: ${{ matrix.api }}
+        run: |
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n t -k "system-images;android-$API;google_apis;x86_64" -d pixel_5
+          nohup emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > emu.log 2>&1 &
+          nohup python3 .github/fake.py > fake.log 2>&1 &
+          sleep 20; pgrep -f qemu || { cat emu.log; exit 1; }
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emu.log; exit 1; }
+          sleep 20
+          bash .github/icon.sh
