@@ -38,6 +38,21 @@ data class ItemDraft(
 
 /** The changes that take an item to what the editor holds. */
 object Edits {
+    /** The new repeat rules in [waiting] made after [refused], a new
+     * date the server refused: each was to start from that date, and
+     * sent alone would start from another. */
+    fun restingOn(
+        refused: PendingChange,
+        waiting: List<PendingChange>,
+    ): List<PendingChange> =
+        if (refused.kind != ChangeRow.DUE) {
+            emptyList()
+        } else {
+            waiting.dropWhile { it.key != refused.key }.filter {
+                it.kind == ChangeRow.REPEAT && it.itemId == refused.itemId
+            }
+        }
+
     fun of(item: ItemView, draft: ItemDraft): List<PendingChange> {
         val changes = mutableListOf<PendingChange>()
         val before = ItemDraft.of(item)

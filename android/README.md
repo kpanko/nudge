@@ -70,7 +70,9 @@ due date. The rules the editor makes (the web app's choices, or every
 so many days, weeks on chosen days, months or years) show their first
 day at once; for any other rule the due date stands until the server
 answers. A new reminder has an id the phone picked, so its alarm is
-the same one before and after the server has it. Every
+the same one before and after the server has it (for a due time in
+whole seconds, the only kind the apps set). A rule waiting behind a
+new date the server refuses is dropped with it, and listed too. Every
 change made on the phone, from a notification or from the lists,
 goes into one queue in the database (`pending_changes`), in the
 order made (DECISIONS.md, 2026-12-19 "One change queue on the

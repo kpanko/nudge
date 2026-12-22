@@ -194,4 +194,37 @@ class EditsTest {
         // Shown again on a copy that has them, there is one still.
         assertEquals(draft.reminders, show(shown.items.single(), changes).copy.items.single().reminders)
     }
+
+    // A sync that began before two rules were sent leaves both in the
+    // queue on a copy that has the second.
+    @Test
+    fun rulesTheCopyHasPassed_AreNotShownAgain() {
+        val monday = weekly.copy(rule = "FREQ=WEEKLY;BYDAY=MO")
+        val rules = listOf(weekly, monday).map {
+            PendingChange(
+                ChangeRow.REPEAT,
+                "a",
+                json = NudgeJson.encodeToString(RepeatDraft.serializer(), it),
+                sent = true,
+            )
+        }
+        val synced = item.copy(
+            due = DueView("2026-11-30"),
+            repeat = RepeatView(monday.rule, monday.mode, "2026-11-27", "2026-11-30"),
+        )
+
+        assertEquals(synced, show(synced, rules).copy.items.single())
+    }
+
+    @Test
+    fun aRuleBehindARefusedDate_RestsOnIt() {
+        val draft = ItemDraft.of(item).copy(due = LocalDate.parse("2026-11-21"), repeat = weekly)
+        val changes = Edits.of(item, draft)
+        val other = PendingChange(ChangeRow.REPEAT, "b")
+        val (move, rule) = changes
+
+        assertEquals(listOf(rule), Edits.restingOn(move, changes + other))
+        assertTrue(Edits.restingOn(rule, changes).isEmpty())
+        assertTrue(Edits.restingOn(move, listOf(rule, move)).isEmpty())
+    }
 }
