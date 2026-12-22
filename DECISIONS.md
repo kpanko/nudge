@@ -4076,3 +4076,9 @@ field as on the web: too much to type on a phone.
 changing its rule hides it until the server answers, as its next
 dates are not known. Rules such as "the last day of the month" and a
 start date other than the due date are still set on the web.
+If the server refuses a new date, a rule waiting behind it is not
+sent, as it was to start from that date. A removed reminder's id can
+be used again; the phone makes a random one each time, so the server
+does not keep a list of old ones. The phone does not check that the
+server knows the new kinds of change: both come from the same push to
+main.

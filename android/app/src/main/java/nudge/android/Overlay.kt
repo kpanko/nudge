@@ -67,7 +67,7 @@ object Overlay {
                     replace(shown, item.copy(contextIds = item.contextIds - id))
                 } ?: shown
 
-                ChangeRow.REPEAT -> repeat(shown, item, change)
+                ChangeRow.REPEAT -> repeat(shown, item, change, changes.drop(index + 1))
                 ChangeRow.STOP_REPEAT ->
                     replace(shown, item.copy(repeat = null), dropNext = true)
 
@@ -165,14 +165,22 @@ object Overlay {
     }
 
     /** The item on a new repeat rule from its due date, unless the
-     * copy has that rule already. Its next dates were for the old
+     * copy has that rule already, or the server took this one and the
+     * copy has a rule set after it. Its next dates were for the old
      * one. */
-    private fun repeat(copy: LocalCopy, item: ItemView, change: PendingChange): LocalCopy {
-        val set = change.json?.let {
-            runCatching { NudgeJson.decodeFromString(RepeatDraft.serializer(), it) }.getOrNull()
-        } ?: return copy
+    private fun repeat(
+        copy: LocalCopy,
+        item: ItemView,
+        change: PendingChange,
+        after: List<PendingChange>,
+    ): LocalCopy {
+        val set = ruleOf(change) ?: return copy
         val due = item.due ?: return copy
-        if (item.repeat?.rule == set.rule && item.repeat.mode == set.mode) {
+        val has = item.repeat?.let { RepeatDraft(it.rule, it.mode) }
+        val passed = change.sent && after.any {
+            it.itemId == item.id && it.kind == ChangeRow.REPEAT && it.sent && ruleOf(it) == has
+        }
+        if (has == set || passed) {
             return copy
         }
 
@@ -185,6 +193,10 @@ object Overlay {
             ),
             dropNext = true,
         )
+    }
+
+    private fun ruleOf(change: PendingChange): RepeatDraft? = change.json?.let {
+        runCatching { NudgeJson.decodeFromString(RepeatDraft.serializer(), it) }.getOrNull()
     }
 
     private fun addReminder(copy: LocalCopy, item: ItemView, change: PendingChange): LocalCopy {

@@ -148,7 +148,8 @@ internal fun CustomRepeatDialog(
     var days by remember {
         mutableStateOf(start.days.ifEmpty { setOf(Repeats.codeOf(day)) })
     }
-    val number = every.toIntOrNull()?.takeIf { it > 0 }
+    val number = every.toIntOrNull()
+        ?.takeIf { it > 0 && (unit != "YEARLY" || it <= Repeats.MAX_YEARS) }
     val ready = number != null && (unit != "WEEKLY" || days.isNotEmpty())
     AlertDialog(
         onDismissRequest = onDismiss,

@@ -35,6 +35,11 @@ object Repeats {
     const val FIXED = "fixedSchedule"
     const val AFTER = "afterCompletion"
 
+    /** The longest interval in years the server takes. Those it
+     * takes in the other units are longer than the editor's three
+     * digits. */
+    const val MAX_YEARS = 400
+
     /** Monday first, as the server counts weeks. */
     val DAYS = listOf(
         "MO" to "Monday",
