@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES
 import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -49,6 +51,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -90,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import java.time.Duration
 import java.time.Instant
@@ -110,6 +114,18 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission(),
     ) { model.reload() }
 
+    /** Back from the system's "install unknown apps" switch. Turning
+     * it on can restart the app, and this still gets the answer. */
+    private val askInstalls = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        if (AppUpdate.allowed(this)) {
+            model.installUpdate()
+        } else {
+            AppUpdate.notAllowed()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -122,15 +138,31 @@ class MainActivity : ComponentActivity() {
             signedIn(intent)
             opening = Shortcuts.projectOf(intent)
         }
+        // Android's own "Update this app?", shown when it wants the
+        // owner's yes; only from the open screen may it be opened.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                AppUpdate.step.collect {
+                    if (it is UpdateStep.Confirm) {
+                        AppUpdate.settle()
+                        startActivity(it.prompt)
+                    }
+                }
+            }
+        }
         setContent {
             NudgeTheme {
                 val state by model.state.collectAsStateWithLifecycle()
+                val step by AppUpdate.step.collectAsStateWithLifecycle()
                 MainScreen(
                     state,
+                    step,
                     MainActions(
                         sync = model::syncNow,
                         save = model::saveSettings,
-                        update = ::openUpdate,
+                        update = ::startUpdate,
+                        cancelUpdate = model::cancelUpdate,
+                        updateInBrowser = ::openUpdate,
                         google = ::signInWithGoogle,
                         add = model::quickAdd,
                         tick = model::completeSoon,
@@ -169,8 +201,23 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)))
     }
 
-    /** The browser downloads the new build; tapping the download
-     * installs it over this one. */
+    /** Updates the app in place, once the owner lets Nudge install
+     * apps: Android asks for that one time, in its settings. */
+    private fun startUpdate() {
+        if (AppUpdate.allowed(this)) {
+            model.installUpdate()
+        } else {
+            askInstalls.launch(
+                Intent(
+                    ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName"),
+                ),
+            )
+        }
+    }
+
+    /** For when updating in place fails: the browser downloads the
+     * new build; tapping the download installs it over this one. */
     private fun openUpdate() {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updates.APK_URL)))
     }
@@ -179,6 +226,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         model.syncNow()
         model.checkForUpdate()
+        AppUpdate.cancelNotification(this)
     }
 
     override fun onStop() {
@@ -194,6 +242,8 @@ class MainActions(
     val sync: () -> Unit,
     val save: (String, String) -> Unit,
     val update: () -> Unit,
+    val cancelUpdate: () -> Unit,
+    val updateInBrowser: () -> Unit,
     val google: (String) -> Unit,
     val add: (Captured, LocalDate?, CaptureName?) -> Boolean,
     /** Ticks an item: it leaves the lists, with an Undo offered. */
@@ -214,6 +264,7 @@ private enum class Page { Lists, Health, Settings }
 @Composable
 fun MainScreen(
     state: MainState,
+    updateStep: UpdateStep,
     actions: MainActions,
     opening: String? = null,
     onOpened: () -> Unit = {},
@@ -362,7 +413,17 @@ fun MainScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            state.update?.let { UpdateBar(it, actions.update) }
+            // A failure shows even if the check for a newer build, made
+            // again meanwhile, found none.
+            val failed = (updateStep as? UpdateStep.Failed)?.reason
+            if (state.update != null || failed != null) {
+                UpdateBar(
+                    state.update,
+                    failed,
+                    onUpdate = actions.update,
+                    onBrowser = actions.updateInBrowser,
+                )
+            }
             if (state.refused.isNotEmpty()) {
                 RefusedBar(state.refused) {
                     actions.dismissRefused(state.refused)
@@ -394,6 +455,8 @@ fun MainScreen(
             StatusLine(state)
         }
     }
+
+    UpdateProgress(updateStep, onCancel = actions.cancelUpdate)
 
     val copy = state.copy
     if (adding && copy != null) {
@@ -962,20 +1025,80 @@ private fun SettingsForm(
     }
 }
 
+/** Offers the newer build; after a failed try, says why and offers
+ * the browser too. */
 @Composable
-private fun UpdateBar(update: LatestBuild, onUpdate: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "Version ${update.versionName} is ready.",
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
-        )
-        Button(onClick = onUpdate) {
-            Text("Update")
+private fun UpdateBar(
+    update: LatestBuild?,
+    failed: String?,
+    onUpdate: () -> Unit,
+    onBrowser: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                update?.let { "Version ${it.versionName} is ready." }
+                    ?: "Update",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = onUpdate) {
+                Text(if (failed == null) "Update" else "Try again")
+            }
         }
+        if (failed != null) {
+            Text(
+                failed,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            TextButton(onClick = onBrowser) {
+                Text("Download in the browser")
+            }
+        }
+    }
+}
+
+/**
+ * The update under way, over the whole screen: installing closes the
+ * app, which would lose anything half typed.
+ */
+@Composable
+private fun UpdateProgress(step: UpdateStep, onCancel: () -> Unit) {
+    if (step is UpdateStep.Downloading) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Downloading the update") },
+            text = {
+                val percent = step.percent
+                if (percent == null) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else {
+                    LinearProgressIndicator(
+                        progress = { percent / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onCancel) { Text("Cancel") }
+            },
+        )
+    } else if (step == UpdateStep.Installing) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Installing the update") },
+            text = {
+                Text(
+                    "Nudge closes when it is done. " +
+                        "A notification opens the new version. " +
+                        "Anything you type before then is lost.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = AppUpdate::settle) { Text("Hide") }
+            },
+        )
     }
 }
 

@@ -187,8 +187,15 @@ https://github.com/kpanko/nudge/releases/download/android-latest/nudge.apk
 Open that on the phone to install. The first time, Android asks to
 allow installs from the browser. After that the app checks
 `latest.json` when it opens; when a newer build is out it shows
-"Version ... is ready" with an Update button, which downloads the
-APK; tap the download to install it over the old one.
+"Version ... is ready" with an Update button, which updates the app
+in place (`AppUpdate`): it downloads the APK into one of Android's
+install sessions and commits it. The first time, Android asks to
+allow installs from Nudge. On Android 12 and later an app may then
+replace itself without a question; Android may still ask, or Play
+Protect may want to scan the build. The app closes when it is
+replaced, and a notification opens the new version. If updating in
+place fails, the reason shows with a button that downloads the APK in
+the browser instead.
 
 Every run of the Android workflow, pull requests included, also
 keeps its APK as the `nudge-apk` artifact (a zip holding
