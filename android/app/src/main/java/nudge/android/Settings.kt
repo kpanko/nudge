@@ -110,6 +110,15 @@ class Settings(context: Context) {
         get() = prefs.getLong(KEY_LAST_FULL_BUILD, 0)
         set(value) = prefs.edit().putLong(KEY_LAST_FULL_BUILD, value).apply()
 
+    /** Whether an update started in the app was handed to Android
+     * and not refused; the new version clears it. Written at once,
+     * as the update ends this process. */
+    var updating: Boolean
+        get() = prefs.getBoolean(KEY_UPDATING, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_UPDATING, value).commit()
+        }
+
     val isSetUp: Boolean
         get() = serverUrl.isNotBlank() && token.isNotBlank()
 
@@ -130,6 +139,7 @@ class Settings(context: Context) {
         private const val KEY_LAST_FIRED = "last_fired_at"
         private const val KEY_LAST_FULL_DAY = "last_full_sync_day"
         private const val KEY_LAST_FULL_BUILD = "last_full_sync_build"
+        private const val KEY_UPDATING = "updating"
         private const val KEY_TEST_FOR = "test_alarm_for"
         private const val KEY_TEST_FIRED = "test_alarm_fired_at"
     }

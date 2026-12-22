@@ -4046,3 +4046,33 @@ the line, and month-day dates: left for later.
 **Consequences:** "fix p1 bug" loses "p1" to the priority, as in
 Todoist. A dismissal (Backspace after date words) still covers only
 date words; tokens are removed by editing the text.
+
+## 2026-12-22 The Android app updates itself in place
+
+**Context:** The Update button opened the APK's address in the
+browser. Each update meant a download, the browser's warnings,
+Android's install question and Play Protect.
+
+**Decision:** The button downloads the APK inside the app into a
+`PackageInstaller` session and commits it, asking for no user action
+(`UPDATE_PACKAGES_WITHOUT_USER_ACTION`), which Android 12 and later
+allow an app that updates itself. The owner allows installs from
+Nudge once, in the system settings. When Android asks anyway, its
+question is shown. The update still starts from a tap, never by
+itself: replacing the app closes it. A dialog covers the screen
+meanwhile, so nothing half typed is lost, and a notification from the
+new version opens it, as Android does not let it open itself. The
+browser download stays as the way out when this fails. The app does
+not check the file itself: Android refuses one signed with another
+key, or older than the installed one.
+
+**Alternatives considered:** Installing in the background with no
+tap: it could close the app in use or miss a reminder that comes due
+in that moment. Google Play's internal testing track: no warnings,
+but a paid account and a review for a one-person app. An app store
+client such as Obtainium: another app to set up for the same result.
+
+**Consequences:** The app holds the right to install apps. Play
+Protect's own scan or warning is outside the app's control. Android's
+developer verification (global in 2027) may still stop unregistered
+sideloaded apps, however they are installed.
