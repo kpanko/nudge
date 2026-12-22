@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -769,9 +770,7 @@ private fun ProjectPage(
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = onToggleOnIcon) {
-                        Text(if (onIcon) "Take off app icon" else "Put on app icon")
-                    }
+                    ProjectMenu(onIcon, onToggleOnIcon)
                 }
             }
             if (children.isNotEmpty()) {
@@ -800,6 +799,32 @@ private fun ProjectPage(
                     )
                 }
             }
+        }
+    }
+}
+
+/** A project page's own menu, for what is set once and left. */
+@Composable
+private fun ProjectMenu(onIcon: Boolean, onToggleOnIcon: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(
+                Icons.Filled.Settings,
+                contentDescription = "Project settings",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = {
+                    Text(if (onIcon) "Take off app icon" else "Put on app icon")
+                },
+                onClick = {
+                    open = false
+                    onToggleOnIcon()
+                },
+            )
         }
     }
 }
