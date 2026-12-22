@@ -4196,3 +4196,25 @@ due. If Android puts the phone's syncs off, it waits longer, and after
 a day with no request at all it is not sent. A web page left
 open keeps the server awake. About $1 to $1.50 a month in all,
 estimated from list prices.
+
+---
+
+## 2026-12-22 Asleep means paused, on 512 MB
+
+**Context:** Asleep on 256 MB, the machine was stopped, and waking it
+is a full start: the first request waited 14 and 16 seconds in two
+measurements. Compiling ahead of time did not help.
+
+**Decision:** Fly pauses ("suspends") the machine instead, keeping
+its memory on disk, and resumes it on the next request. That is not
+possible with swap, which 256 MB needs, so it has 512 MB again and no
+swap.
+
+**Alternatives considered:** Staying on 256 MB with a 15-second wait
+after every quiet spell. Finding what makes the start slow: worth
+less now, as only a deploy or a lost pause leads to a full start.
+
+**Consequences:** About 30 cents a month more, estimated, since
+memory costs money only while the machine is awake. A full start
+still happens now and then, so callers must still allow for it. The
+clock can be a few seconds behind just after a resume.
