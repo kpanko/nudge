@@ -79,6 +79,8 @@ class Updates(
             }
         }
         try {
+            // Cancelled before the watcher began, it never will.
+            ensureActive()
             call.execute().use { response ->
                 val body = response.body
                 if (!response.isSuccessful || body == null) {
