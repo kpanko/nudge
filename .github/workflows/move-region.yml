@@ -1,0 +1,35 @@
+# Moves the live app to another Fly region, by hand from the Actions
+# tab. The site is down for a few minutes while the volume is copied.
+# Afterwards, set primary_region in fly.toml to the new region.
+name: Move region
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: Region the app is in now
+        required: true
+      to:
+        description: Region to move it to
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    environment: production
+    # Shared with the deploy job, so the two never run together.
+    concurrency: deploy-production
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6 (node24)
+
+      - run: scripts/move-region.sh nudge-gtd "$FROM" "$TO"
+        env:
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
