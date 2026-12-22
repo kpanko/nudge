@@ -22,9 +22,13 @@ object Words {
 
     /** "deadline Fri 27 Nov", as the web app's rows say it, with the
      * year when it is not this one: a deadline can be far off. */
-    fun deadline(date: LocalDate, today: LocalDate): String {
+    fun deadline(date: LocalDate, today: LocalDate): String =
+        "deadline " + deadlineDay(date, today)
+
+    /** The day alone, as [deadline] says it. */
+    fun deadlineDay(date: LocalDate, today: LocalDate): String {
         val format = if (date.year == today.year) dayFormat else dayYearFormat
-        return "deadline " + (near(date, today) ?: date.format(format))
+        return near(date, today) ?: date.format(format)
     }
 
     private fun near(date: LocalDate, today: LocalDate): String? = when (date) {

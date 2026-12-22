@@ -57,7 +57,7 @@ import kotlinx.serialization.builtins.ListSerializer
 
 /**
  * The item editor: title, notes, list, project, contexts, due date,
- * repeat rule and reminders, or delete. Saving queues the changes and
+ * deadline, repeat rule and reminders, or delete. Saving queues the changes and
  * shows them at once, signal or not.
  */
 class EditActivity : ComponentActivity() {
@@ -209,6 +209,16 @@ class EditActivity : ComponentActivity() {
                 }
                 val zone = zoneOf(copy.timeZone)
                 val today = LocalDate.now(zone)
+                DeadlineSection(
+                    deadline = draft.deadline,
+                    today = today,
+                    onPick = {
+                        pickDate(draft.deadline ?: today) {
+                            draft = draft.copy(deadline = it)
+                        }
+                    },
+                    onClear = { draft = draft.copy(deadline = null) },
+                )
                 // Where Save takes it: a new rule moves the due date
                 // to the first day it allows.
                 val first = draft.repeat
@@ -344,6 +354,7 @@ class EditActivity : ComponentActivity() {
                         NudgeJson.encodeToString(RepeatDraft.serializer(), repeat)
                     },
                     NudgeJson.encodeToString(REMINDERS, it.reminders),
+                    it.deadline?.toString(),
                 ) + it.contextIds
             },
             restore = {
@@ -352,12 +363,13 @@ class EditActivity : ComponentActivity() {
                     notes = it[1].orEmpty(),
                     list = it[2].orEmpty(),
                     projectId = it[3],
-                    contextIds = it.drop(7).filterNotNull(),
+                    contextIds = it.drop(8).filterNotNull(),
                     due = it[4]?.let { day -> LocalDate.parse(day) },
                     repeat = it[5]?.let { json ->
                         NudgeJson.decodeFromString(RepeatDraft.serializer(), json)
                     },
                     reminders = NudgeJson.decodeFromString(REMINDERS, it[6].orEmpty()),
+                    deadline = it[7]?.let { day -> LocalDate.parse(day) },
                 )
             },
         )
