@@ -4140,3 +4140,26 @@ build, for a setting made once per phone.
 
 **Consequences:** Each phone has its own set, and a reinstall loses
 it. Groceries are next actions, so they also show under Next.
+
+---
+
+## 2026-12-22 The server moves from Chicago to Virginia
+
+**Context:** Fly waives a monthly bill under $5 and charges a larger
+one in full. The one always-on 512 MB machine is nearly all of the
+bill, and in Chicago (`ord`) it came to $4.77 per 31 days by itself.
+
+**Decision:** Run in Virginia (`iad`), where the same machine is
+$3.83. The move was made with the "Move region" workflow
+(`scripts/move-region.sh`): stop the old machine, copy its volume,
+start a clone on the copy, check it, remove the old machine. The two
+never run together, as both would write to one Litestream backup.
+
+**Alternatives considered:** Newark (`ewr`): the same price. Letting
+the machine sleep: the server sends the phones their pushes, and
+their 15-minute syncs would keep waking it. A 256 MB machine: it uses
+about 240 MB at its peak, so it needs tuning first.
+
+**Consequences:** About 100 seconds offline, once. The old volume
+stays in `ord` for a few days as a way back, and is then deleted by
+hand.
