@@ -10,7 +10,7 @@ history.
 
 ## Where things stand
 - **Web app** (M0, M1, M3 done; M3.5 in daily use): deployed on
-  Fly.io as `nudge-gtd`, one machine in Virginia (256 MB, asleep when
+  Fly.io as `nudge-gtd`, one machine in Virginia (512 MB, paused when
   idle), SQLite on a volume, Litestream backup to Tigris. Every push to main that changes more than
   Markdown deploys once tests pass. `/healthz` shows the version.
 - **Todoist import** (M4): done on production 2026-12-11 (live
@@ -92,14 +92,16 @@ history.
   into a menu behind a gear on the project's page. Not yet seen on
   a real phone.
 
-- Done 2026-12-22: PRs #110-#112, to bring the Fly bill well under
-  $5: moved from Chicago to Virginia, 256 MB with swap, asleep after
-  a few idle minutes, phones sync hourly (needs the phone app from
-  that day or later). The "Machine report" workflow shows memory,
+- Done 2026-12-22: PRs #110-#114, to bring the Fly bill well under
+  $5: moved from Chicago to Virginia, paused after a few idle
+  minutes (wakes in 0.8 s, measured live; 256 MB meant 14-16 s, so
+  the owner went back to 512 MB), phones sync hourly (needs the
+  phone app from that day or later). The "Machine report" workflow shows memory,
   sleeps and out-of-memory kills. To do: look at a week of it and at
   the bill, then delete the old Chicago volume
   `vol_vjy966m0d9y9p3pv` once the owner agrees. Not checked: the
-  hourly sync on a real phone.
+  hourly sync on a real phone, and that a change made after a pause
+  reaches the backup (run the drill after the next real change).
 
 ## Next up (M5)
 1. Phone trial (step 6), with APK 0.1.94 or later and Todoist's
