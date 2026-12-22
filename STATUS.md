@@ -78,6 +78,12 @@ history.
   (seen on Android 12 and 15 emulators). Needs a real phone: whether
   Play Protect still warns. The first update to this version still
   goes through the browser.
+- Done 2026-12-22: PR #106 (APK 0.1.133), "Put on app icon" on a
+  project's page in the phone app: a long press on the Nudge icon
+  lists up to four projects, and a tap opens one with the add sheet
+  up and no date. The + on a project's page adds to that project.
+  Needs a real phone: the long-press menu, and the keyboard coming
+  up by itself.
 
 ## Next up (M5)
 1. Phone trial (step 6), with APK 0.1.94 or later and Todoist's
