@@ -116,6 +116,8 @@ class MainActivity : ComponentActivity() {
     ) {
         if (AppUpdate.allowed(this)) {
             model.installUpdate()
+        } else {
+            AppUpdate.notAllowed()
         }
     }
 
@@ -372,10 +374,13 @@ fun MainScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            state.update?.let {
+            // A failure shows even if the check for a newer build, made
+            // again meanwhile, found none.
+            val failed = (updateStep as? UpdateStep.Failed)?.reason
+            if (state.update != null || failed != null) {
                 UpdateBar(
-                    it,
-                    failed = (updateStep as? UpdateStep.Failed)?.reason,
+                    state.update,
+                    failed,
                     onUpdate = actions.update,
                     onBrowser = actions.updateInBrowser,
                 )
@@ -968,7 +973,7 @@ private fun SettingsForm(
  * the browser too. */
 @Composable
 private fun UpdateBar(
-    update: LatestBuild,
+    update: LatestBuild?,
     failed: String?,
     onUpdate: () -> Unit,
     onBrowser: () -> Unit,
@@ -976,7 +981,8 @@ private fun UpdateBar(
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Version ${update.versionName} is ready.",
+                update?.let { "Version ${it.versionName} is ready." }
+                    ?: "Update",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
@@ -1029,7 +1035,8 @@ private fun UpdateProgress(step: UpdateStep, onCancel: () -> Unit) {
             text = {
                 Text(
                     "Nudge closes when it is done. " +
-                        "A notification opens the new version.",
+                        "A notification opens the new version. " +
+                        "Anything you type before then is lost.",
                 )
             },
             confirmButton = {

@@ -4096,8 +4096,9 @@ allow an app that updates itself. The owner allows installs from
 Nudge once, in the system settings. When Android asks anyway, its
 question is shown. The update still starts from a tap, never by
 itself: replacing the app closes it. A dialog covers the screen
-meanwhile, so nothing half typed is lost, and a notification from the
-new version opens it, as Android does not let it open itself. The
+meanwhile, so nothing is typed that would be lost (it can be hidden,
+and says so), and a notification from the new version opens the app,
+as Android does not let it open itself. The
 browser download stays as the way out when this fails. The app does
 not check the file itself: Android refuses one signed with another
 key, or older than the installed one.

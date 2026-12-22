@@ -69,7 +69,9 @@ class Updates(
     ) = withContext(Dispatchers.IO) {
         val call = http.newCall(Request.Builder().url(apkUrl).build())
         // A read waiting on the network ends only when the call does.
-        val stop = launch {
+        // Unconfined: it waits at once, and is not held up by a busy
+        // dispatcher.
+        val stop = launch(Dispatchers.Unconfined) {
             try {
                 awaitCancellation()
             } finally {

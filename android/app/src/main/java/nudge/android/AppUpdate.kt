@@ -46,14 +46,10 @@ sealed interface UpdateStep {
 object AppUpdate {
     private const val CHANNEL_ID = "updates"
     private const val NOTIFICATION_ID = 0x5eee
-    private const val NO_SESSION = -1
+    private const val NO_SESSION = 0
 
     private val _step = MutableStateFlow<UpdateStep>(UpdateStep.Idle)
     val step: StateFlow<UpdateStep> = _step
-
-    /** The session last committed; answers about others are old. */
-    @Volatile
-    private var committed = NO_SESSION
 
     /** Whether the owner lets Nudge install apps (a switch in the
      * system settings, asked for once). */
@@ -63,12 +59,16 @@ object AppUpdate {
     /** Downloads the newest build and hands it to Android. Returns
      * once it is handed over; [result] says what came of it. */
     suspend fun run(context: Context, updates: Updates = Updates()) {
-        committed = NO_SESSION
+        val settings = Settings(context)
+        settings.updateSession = NO_SESSION
         _step.value = UpdateStep.Downloading(null)
         try {
             withContext(Dispatchers.IO) { install(context, updates) }
         } catch (e: CancellationException) {
-            _step.value = UpdateStep.Idle
+            // Once Android has it, it is installed all the same.
+            if (settings.updateSession == NO_SESSION) {
+                _step.value = UpdateStep.Idle
+            }
             throw e
         } catch (e: IOException) {
             _step.value = UpdateStep.Failed(
@@ -119,16 +119,14 @@ object AppUpdate {
                 }
                 currentCoroutineContext().ensureActive()
                 // Before the commit: this process may not outlive it.
-                Settings(context).updating = true
-                committed = id
+                Settings(context).updateSession = id
                 _step.value = UpdateStep.Installing
                 session.commit(answerTo(context, id).intentSender)
                 handedOver = true
             }
         } finally {
             if (!handedOver) {
-                committed = NO_SESSION
-                Settings(context).updating = false
+                Settings(context).updateSession = NO_SESSION
                 try {
                     installer.abandonSession(id)
                 } catch (e: SecurityException) {
@@ -153,10 +151,12 @@ object AppUpdate {
                 },
         )
 
-    /** Android's answer about a committed session. */
+    /** Android's answer about the session last committed, maybe by
+     * an earlier process; answers about others are old. */
     fun result(context: Context, intent: Intent) {
         val id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, NO_SESSION)
-        if (id == NO_SESSION || id != committed) {
+        val settings = Settings(context)
+        if (id == NO_SESSION || id != settings.updateSession) {
             return
         }
 
@@ -176,11 +176,11 @@ object AppUpdate {
             }
         }
 
-        committed = NO_SESSION
         if (status == PackageInstaller.STATUS_SUCCESS) {
+            // [replaced] clears the session.
             _step.value = UpdateStep.Idle
         } else {
-            Settings(context).updating = false
+            settings.updateSession = NO_SESSION
             _step.value = UpdateStep.Failed(
                 failure(
                     status,
@@ -194,6 +194,11 @@ object AppUpdate {
      * on the screen, or the owner closed the progress. */
     fun settle() {
         _step.value = UpdateStep.Idle
+    }
+
+    /** The owner did not let Nudge install apps. */
+    fun notAllowed() {
+        _step.value = UpdateStep.Failed("Nudge is not allowed to install apps.")
     }
 
     fun percent(done: Long, total: Long): Int? =
@@ -220,11 +225,11 @@ object AppUpdate {
      */
     fun replaced(context: Context) {
         val settings = Settings(context)
-        if (!settings.updating) {
+        if (settings.updateSession == NO_SESSION) {
             return
         }
 
-        settings.updating = false
+        settings.updateSession = NO_SESSION
         val notifications = context.getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             CHANNEL_ID,
