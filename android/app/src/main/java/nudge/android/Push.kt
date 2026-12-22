@@ -41,8 +41,7 @@ data class PushConfig(
  * reminder is 5 minutes overdue with nothing heard from the phone
  * ("remind"); either way the phone syncs, which sets the alarms
  * again and shows whatever is due. Without a push setup on the
- * server, nothing here runs and the phone syncs every 15 minutes
- * as before.
+ * server, nothing here runs and the phone syncs every hour.
  */
 object Push {
     /** Starts Firebase with the saved settings, if there are any

@@ -13,8 +13,9 @@ import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
 /**
- * Syncs in the background: every 15 minutes (the shortest period
- * Android allows) while there is a network, and once whenever asked.
+ * Syncs in the background: every hour while there is a network, and
+ * once whenever asked. Each sync wakes the server, which costs money
+ * while it runs; a push brings changes sooner.
  */
 class SyncWorker(
     context: Context,
@@ -33,12 +34,12 @@ class SyncWorker(
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<SyncWorker>(
-                15,
-                TimeUnit.MINUTES,
+                1,
+                TimeUnit.HOURS,
             ).setConstraints(online).build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 PERIODIC,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 request,
             )
         }

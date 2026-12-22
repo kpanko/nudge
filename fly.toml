@@ -1,5 +1,7 @@
 app = "nudge-gtd"
 primary_region = "iad"
+# The machine's 256 MB is tight; swap takes the peaks.
+swap_size_mb = 512
 
 [build]
   dockerfile = "Dockerfile"
@@ -8,6 +10,9 @@ primary_region = "iad"
   # Keys that encrypt the web UI's sign-in cookie, kept on the
   # volume so that a deploy does not sign the owner out.
   Nudge__DataProtection__KeysPath = "/data/keys"
+  # Less memory, for a little more work collecting it.
+  DOTNET_gcConcurrent = "0"
+  DOTNET_GCConserveMemory = "7"
 
 [mounts]
   source = "nudge_data"
@@ -16,9 +21,11 @@ primary_region = "iad"
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = "off"
+  # Sleeps after a few minutes with no requests, and the next
+  # request wakes it (DECISIONS.md, 2026-12-22).
+  auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 0
 
   [[http_service.checks]]
     method = "GET"
@@ -29,4 +36,4 @@ primary_region = "iad"
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "512mb"
+  memory = "256mb"

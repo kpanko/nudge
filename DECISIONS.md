@@ -4158,8 +4158,38 @@ never run together, as both would write to one Litestream backup.
 **Alternatives considered:** Newark (`ewr`): the same price. Letting
 the machine sleep: the server sends the phones their pushes, and
 their 15-minute syncs would keep waking it. A 256 MB machine: it uses
-about 240 MB at its peak, so it needs tuning first.
+about 240 MB at its peak, so it needs tuning first. (Both were done
+later the same day; see the next entry.)
 
 **Consequences:** About 100 seconds offline, once. The old volume
 stays in `ord` for a few days as a way back, and is then deleted by
 hand.
+
+---
+
+## 2026-12-22 The server sleeps when idle, on 256 MB
+
+**Context:** After the move to Virginia the whole Fly bill is about
+$4.30 a month, which the owner finds too close to the $5 line. He
+chose to halve the memory and let the machine sleep.
+
+**Decision:** Fly stops the machine after a few minutes with no
+requests, and the next request starts it. It has 256 MB of memory
+with 512 MB of swap, and .NET is set to keep its heap small. The
+phones sync in the background every hour instead of every 15
+minutes, since each sync wakes the server; pushes still bring a
+change within seconds, because any change comes in a request, which
+means the server is awake. The push loop reads its starting point
+before the app takes requests, so a change in the very request that
+woke it is pushed too.
+
+**Alternatives considered:** Fly's "suspend", which wakes faster: it
+does not work with swap. Longer than an hour between syncs: a missed
+push would go unnoticed for longer.
+
+**Consequences:** The first page or sync after a quiet spell waits a
+few seconds. The backup push for a reminder no phone confirmed is
+late, up to about an hour, if the server is asleep when it falls due;
+with no phone syncing it waits for any other request. A web page left
+open keeps the server awake. About $1 to $1.50 a month in all,
+estimated from list prices.

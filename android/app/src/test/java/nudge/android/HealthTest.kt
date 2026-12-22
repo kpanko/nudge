@@ -78,7 +78,7 @@ class HealthTest {
 
     @Test
     fun anOldSyncOrAnError_IsFlagged() {
-        val old = healthy.copy(lastSyncAt = now - 2 * 60 * minute)
+        val old = healthy.copy(lastSyncAt = now - 4 * 60 * minute)
         val failed = healthy.copy(lastError = "No connection to the server.")
 
         assertFalse(row(old, "Last sync").ok)

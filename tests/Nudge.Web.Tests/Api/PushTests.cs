@@ -306,6 +306,42 @@ public sealed class PushTests : IDisposable
         Assert.Equal(("push-token-1", "sync"), sent);
     }
 
+    /// <summary>The request that wakes the sleeping server can be a
+    /// change, and is the first thing after the start.</summary>
+    [Fact]
+    public async Task Service_PushesAChangeMadeRightAfterItStarts()
+    {
+        await RegisterAsync("push-token-1");
+        await _api.CreateItemAsync("""{"title":"From before the start"}""");
+        var sender = new FakeSender();
+        var services = new ServiceCollection();
+        services.AddScoped(
+            _ =>
+            {
+                var provider = _api.Services.CreateScope().ServiceProvider;
+                return new PushWork(
+                    provider.GetRequiredService<NudgeDbContext>(),
+                    sender,
+                    provider.GetRequiredService<OwnerTimeZone>(),
+                    _api.Clock,
+                    NullLogger<PushWork>.Instance);
+            });
+        await using var provider = services.BuildServiceProvider();
+        using var service = new PushService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<PushService>.Instance);
+
+        await service.StartAsync(default);
+        await _api.CreateItemAsync("""{"title":"Buy stamps"}""");
+        for (var i = 0; i < 100 && sender.Sent.Count == 0; i++)
+        {
+            await Task.Delay(100);
+        }
+
+        await service.StopAsync(default);
+        Assert.Equal(("push-token-1", "sync"), Assert.Single(sender.Sent));
+    }
+
     [Fact]
     public async Task Sync_SkipsARowWhoseTokenIsNotActive()
     {

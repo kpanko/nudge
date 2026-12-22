@@ -74,8 +74,8 @@ object Health {
     private const val TEST_CODE = Int.MAX_VALUE - 1
 
     /** A sync older than this is flagged: the background sync runs
-     * every 15 minutes while there is a network. */
-    const val SYNC_STALE_MS = 60L * 60 * 1000
+     * every hour while there is a network. */
+    const val SYNC_STALE_MS = 3L * 60 * 60 * 1000
 
     fun rows(facts: HealthFacts, zone: ZoneId): List<HealthRow> {
         val now = facts.nowMs
@@ -153,7 +153,7 @@ object Health {
 
             !facts.pushOn -> HealthRow(
                 "Push",
-                "The server sends none; the phone syncs every 15 minutes.",
+                "The server sends none; the phone syncs every hour.",
                 ok = true,
             )
 
