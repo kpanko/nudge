@@ -72,6 +72,12 @@ history.
   months, years) and reminders, signal or not. Rules such as "the
   last day of the month" are still set on the web. Needs a real
   phone: the menus and the time picker, and a new reminder ringing.
+- Done 2026-12-22: PR #107 (APK 0.1.130), the phone's Update button
+  updates the app in place instead of through the browser; a one-time
+  "Allow from this source" switch for Nudge, then no Android question
+  (seen on Android 12 and 15 emulators). Needs a real phone: whether
+  Play Protect still warns. The first update to this version still
+  goes through the browser.
 
 ## Next up (M5)
 1. Phone trial (step 6), with APK 0.1.94 or later and Todoist's
