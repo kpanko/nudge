@@ -82,7 +82,7 @@ jobs:
           if-no-files-found: ignore
 
   # Each signed build from main replaces the files of the
-  # android-latest release, so the phone always finds the newest at
+  # android-app release, so the phone always finds the newest at
   # the same address (android/README.md, "Installing and updating").
   publish:
     needs: apk
@@ -94,13 +94,13 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: android-latest
+      group: android-app
       cancel-in-progress: false
     steps:
       - uses: actions/download-artifact@v7
         with:
           name: nudge-apk
-      - name: Replace the android-latest files
+      - name: Replace the android-app files
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -110,8 +110,8 @@ jobs:
           mv app-release.apk nudge.apk
           printf '{"versionCode":%s,"versionName":"0.1.%s","sha":"%s"}\n' \
             "$RUN" "$RUN" "$SHA" > latest.json
-          if ! gh release view android-latest > /dev/null 2>&1; then
-            gh release create android-latest \
+          if ! gh release view android-app > /dev/null 2>&1; then
+            gh release create android-app \
               --target "$SHA" \
               --prerelease \
               --title "Android app (latest build)" \
@@ -122,10 +122,10 @@ jobs:
           # A latest.json that is there but cannot be read stops the
           # run; one that is missing (first publish, or a failed
           # upload) lets it through.
-          assets=$(gh release view android-latest --json assets \
+          assets=$(gh release view android-app --json assets \
             --jq '.assets[].name')
           if grep -qx latest.json <<< "$assets"; then
-            gh release download android-latest -p latest.json -O old.json
+            gh release download android-app -p latest.json -O old.json
             published=$(jq -er '.versionCode' old.json)
             if [ "$RUN" -lt "$published" ]; then
               echo "Build $published is already published; skipping $RUN."
@@ -137,7 +137,7 @@ jobs:
           # one goes up, so a failed upload is retried.
           for file in nudge.apk latest.json; do
             for try in 1 2 3; do
-              gh release upload android-latest "$file" --clobber && break
+              gh release upload android-app "$file" --clobber && break
               [ "$try" = 3 ] && exit 1
               sleep 10
             done

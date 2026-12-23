@@ -30,7 +30,7 @@ public static partial class PhoneSignIn
     public const string TokenPath = "/phone/token";
 
     /// <summary>The app that is given the code.</summary>
-    public const string AppPackage = "nudge.android";
+    public const string AppPackage = "io.github.kpanko.nudge";
 
     /// <summary>How the app's address for a code begins.</summary>
     public const string AppScheme = "nudge";

@@ -14,7 +14,9 @@ android {
     buildToolsVersion = "35.0.0"
 
     defaultConfig {
-        applicationId = "nudge.android"
+        // Registered with Google under this name; the code's own
+        // namespace stays nudge.android.
+        applicationId = "io.github.kpanko.nudge"
         minSdk = 26
         targetSdk = 35
         // CI passes its run number, so every build installs over the

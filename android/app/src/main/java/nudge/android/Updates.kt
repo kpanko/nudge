@@ -116,7 +116,7 @@ class Updates(
         private const val BUFFER = 64 * 1024
 
         private const val RELEASE =
-            "https://github.com/kpanko/nudge/releases/download/android-latest"
+            "https://github.com/kpanko/nudge/releases/download/android-app"
 
         const val LATEST_URL = "$RELEASE/latest.json"
 

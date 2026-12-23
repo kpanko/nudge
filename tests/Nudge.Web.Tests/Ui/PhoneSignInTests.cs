@@ -46,7 +46,7 @@ public sealed class PhoneSignInTests : IDisposable
             html,
             "href=\"intent://signed-in\\?code=([A-Za-z0-9_-]+)"
                 + "&amp;challenge=" + challenge
-                + "#Intent;scheme=nudge;package=nudge\\.android;end\"");
+                + "#Intent;scheme=nudge;package=io\\.github\\.kpanko\\.nudge;end\"");
         Assert.True(match.Success, html);
         return match.Groups[1].Value;
     }

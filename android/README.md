@@ -163,7 +163,7 @@ in the repository; it leaves its push token at
 every hour.
 
 Setting it up, once: make a Firebase project, add an Android app
-with package `nudge.android`, download its `google-services.json`,
+with package `io.github.kpanko.nudge`, download its `google-services.json`,
 and under Project settings, Service accounts, generate a private
 key. Then give both files to the server as secrets. Each secret
 holds the file's JSON or, easier to pass through a shell, base64 of
@@ -184,9 +184,9 @@ The server logs "Push: on" when it starts, or why push is off.
 ## Installing and updating
 
 Each signed build from main replaces `nudge.apk` and `latest.json`
-on the `android-latest` release, so the newest build is always at
+on the `android-app` release, so the newest build is always at
 
-https://github.com/kpanko/nudge/releases/download/android-latest/nudge.apk
+https://github.com/kpanko/nudge/releases/download/android-app/nudge.apk
 
 Open that on the phone to install. The first time, Android asks to
 allow installs from the browser. After that the app checks
@@ -200,6 +200,11 @@ Protect may want to scan the build. The app closes when it is
 replaced, and a notification opens the new version. If updating in
 place fails, the reason shows with a button that downloads the APK in
 the browser instead.
+
+(Until 2026-12-23 the app was `nudge.android`, published on the
+`android-latest` release. That release is left as it is: Android sees
+the two as different apps, so the old one cannot update into the
+new.)
 
 Every run of the Android workflow, pull requests included, also
 keeps its APK as the `nudge-apk` artifact (a zip holding
