@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-23
 
 One page on where things stand. Keep it short: replace what is out
 of date rather than adding to it. Lasting how-to notes are in
@@ -40,6 +40,14 @@ history.
   Phones lists signed-in phones with Sign out. Every phone rings
   for each reminder. Needs a real second phone: sign in on both,
   check both are listed and both sync.
+  Since PR #115 (2026-12-23) the app is `io.github.kpanko.nudge`,
+  registered with Google by the owner, published on the
+  `android-app` release. Each phone has to move by hand: check on
+  the web that the old app's last changes arrived, install and sign
+  in to the new one, uninstall the old one (both ring until then)
+  and sign its entry out on the web's Phones page. Not yet seen on a
+  phone: that move, and a push reaching the new app. Do not delete
+  the old Firebase app before the move.
 
 ## In progress
 - Nothing from the architecture review. Done 2026-12-14: PR #80
