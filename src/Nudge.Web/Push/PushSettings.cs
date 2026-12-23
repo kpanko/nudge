@@ -23,7 +23,7 @@ public sealed record PushSettings(
 
     /// <summary>The app's package name, as in google-services.json.
     /// </summary>
-    public const string PackageName = "nudge.android";
+    public const string PackageName = "io.github.kpanko.nudge";
 
     /// <summary>
     /// The settings, or null if push is not set up: neither setting

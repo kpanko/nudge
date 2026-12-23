@@ -4218,3 +4218,32 @@ less now, as only a deploy or a lost pause leads to a full start.
 memory costs money only while the machine is awake. A full start
 still happens now and then, so callers must still allow for it. The
 clock can be a few seconds behind just after a resume.
+
+---
+
+## 2026-12-23 The Android app is io.github.kpanko.nudge
+
+**Context:** From 2027 Android will refuse to install or update
+sideloaded apps whose package name is not registered with Google. The
+free account for hobbyists registers only names never seen on a phone,
+so it refused `nudge.android`.
+
+**Decision:** The application id becomes `io.github.kpanko.nudge`,
+signed with the same key; the code's namespace stays `nudge.android`.
+To Android it is another app: it is installed next to the old one,
+signed in, and the old one is removed. It is published on a new
+release, `android-app`, so that the old app does not offer an update
+that Android would refuse. The server hands sign-in codes and Firebase
+settings to the new name only.
+
+**Alternatives considered:** A full account (25 dollars and a
+government ID), which might take the old name. Not registering: each
+phone then needs Android's one-time setting for unregistered apps,
+with a day's wait.
+
+**Consequences:** Nothing moves from the old app but what it has sent
+to the server. With both installed, each reminder rings twice. The
+Firebase project needs the new app, and the server's
+`Push__GoogleServices` a file that names it, before the server is
+deployed, or push is off. Registering is not known to stop Play
+Protect's warnings.

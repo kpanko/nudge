@@ -46,7 +46,7 @@ public sealed class PushTests : IDisposable
         }.ToJsonString();
     }
 
-    private static string ServicesJson(string package = "nudge.android")
+    private static string ServicesJson(string package = PushSettings.PackageName)
     {
         return $$$"""
             {"project_info":{"project_number":"1234","project_id":"nudge-test"},
@@ -200,7 +200,7 @@ public sealed class PushTests : IDisposable
     {
         Assert.Null(
             Settings(AccountJson(), ServicesJson("other.app2"), out var problem));
-        Assert.Contains("nudge.android", problem);
+        Assert.Contains(PushSettings.PackageName, problem);
     }
 
     [Fact]
