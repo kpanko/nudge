@@ -421,7 +421,7 @@ object Health {
         val text = "Set for ${at(settings.testAlarmFor, now, zone)}, went off at " +
             "${at(now, now, zone)}."
         val notification = Notification.Builder(context, Alarms.CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Nudge test alarm")
             .setContentText(text)
             .setCategory(Notification.CATEGORY_REMINDER)
