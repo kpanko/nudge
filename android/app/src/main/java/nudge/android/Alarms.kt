@@ -778,7 +778,7 @@ object Alarms {
         val text = item?.due?.let { Words.due(it, LocalDate.now(zone)) }
             ?: Words.instant(Instant.ofEpochMilli(firing.fireAtMs), zone)
         val notification = Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(item?.title ?: "Reminder")
             .setContentText(text)
             .setCategory(Notification.CATEGORY_REMINDER)
