@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 
 One page on where things stand. Keep it short: replace what is out
 of date rather than adding to it. Lasting how-to notes are in
@@ -99,6 +99,10 @@ history.
 - Done 2026-12-22: PR #109 (APK 0.1.138), "Put on app icon" moved
   into a menu behind a gear on the project's page. Not yet seen on
   a real phone.
+- Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
+  check mark instead of an alarm clock. Android's own alarm symbol
+  on the status bar stays while a reminder waits (`setAlarmClock`
+  causes it). Not yet seen on a real phone.
 
 - Done 2026-12-22: PRs #110-#114, to bring the Fly bill well under
   $5: moved from Chicago to Virginia, paused after a few idle
