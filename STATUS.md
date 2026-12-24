@@ -100,9 +100,10 @@ history.
   into a menu behind a gear on the project's page. Not yet seen on
   a real phone.
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
-  check mark instead of an alarm clock. Android's own alarm symbol
-  on the status bar stays while a reminder waits (`setAlarmClock`
-  causes it). Not yet seen on a real phone.
+  check mark instead of an alarm clock. Not yet seen on a real
+  phone. Android may also show its own alarm symbol while a
+  reminder waits (`setAlarmClock`), but many phones only do so in
+  Quick Settings; the owner sees none on the status bar.
 
 - Done 2026-12-22: PRs #110-#114, to bring the Fly bill well under
   $5: moved from Chicago to Virginia, paused after a few idle
