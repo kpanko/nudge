@@ -790,6 +790,9 @@ object Alarms {
             .setOnlyAlertOnce(true)
             .setTimeoutAfter(maxOf(left, 1L))
             .setContentIntent(editIntent(context, firing))
+            // Each on its own: Android bundles ungrouped ones, and a
+            // tap on the bundle only opens the app.
+            .setGroup(firing.key)
             .setDeleteIntent(actionIntent(context, ACTION_SWIPED, firing))
             .addAction(button("Complete", actionIntent(context, ACTION_COMPLETE, firing)))
             .addAction(button("Snooze", sheetIntent(context, SHEET_SNOOZE, firing)))
