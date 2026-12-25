@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 
 One page on where things stand. Keep it short: replace what is out
 of date rather than adding to it. Lasting how-to notes are in
@@ -99,6 +99,13 @@ history.
 - Done 2026-12-22: PR #109 (APK 0.1.138), "Put on app icon" moved
   into a menu behind a gear on the project's page. Not yet seen on
   a real phone.
+- Done 2026-12-25: PR #118 (APK 0.1.151), tapping a phone reminder
+  opens the item's editor; closing it leaves the app open. Android 15
+  and older no longer bundle several reminders, as a tap on the
+  bundle only opened the app. Android 16 always bundles them: open
+  the bundle with its arrow, then tap one. Seen on Android 12, 15
+  and 16 emulators, not yet on a real phone. To do by hand: delete
+  the test branch `claude/notification-tap-check`.
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
   check mark instead of an alarm clock. Not yet seen on a real
   phone. Android may also show its own alarm symbol while a
