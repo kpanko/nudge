@@ -304,6 +304,25 @@ public sealed class ChangeWordsTests
                 moved: true,
                 "Home"));
         Assert.Equal(
+            "Made the project 'Groceries' a checklist",
+            ChangeWords.ProjectEdited(
+                "Groceries",
+                "Groceries",
+                renamed: false,
+                moved: false,
+                null,
+                checklist: true));
+        Assert.Equal(
+            "Renamed the project 'Food' to 'Groceries' and made it an"
+            + " ordinary project",
+            ChangeWords.ProjectEdited(
+                "Food",
+                "Groceries",
+                renamed: true,
+                moved: false,
+                null,
+                checklist: false));
+        Assert.Equal(
             "Deleted the project 'Shed'",
             ChangeWords.ProjectDeleted("Shed"));
     }
