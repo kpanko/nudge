@@ -789,7 +789,7 @@ object Alarms {
             // first time, or after a swipe, may sound or pop up.
             .setOnlyAlertOnce(true)
             .setTimeoutAfter(maxOf(left, 1L))
-            .setContentIntent(openApp(context, firing.code))
+            .setContentIntent(editIntent(context, firing))
             .setDeleteIntent(actionIntent(context, ACTION_SWIPED, firing))
             .addAction(button("Complete", actionIntent(context, ACTION_COMPLETE, firing)))
             .addAction(button("Snooze", sheetIntent(context, SHEET_SNOOZE, firing)))
@@ -857,6 +857,21 @@ object Alarms {
             context,
             firing.code * 8 + if (sheet == SHEET_SNOOZE) 5 else 6,
             intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    /** Opens the item's editor, with the lists under it: closing the
+     * editor (or an item that is gone) leaves the app open there. */
+    private fun editIntent(context: Context, firing: Firing): PendingIntent {
+        val lists = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val editor = Intent(context, EditActivity::class.java)
+            .putExtra(EXTRA_ITEM, firing.itemId)
+        return PendingIntent.getActivities(
+            context,
+            firing.code * 8 + 7,
+            arrayOf(lists, editor),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
