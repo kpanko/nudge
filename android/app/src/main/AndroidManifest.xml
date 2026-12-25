@@ -28,6 +28,17 @@
   <uses-permission
       android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+  <!-- Adding by voice (VoiceActivity.kt); asked for at first use. -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-feature
+      android:name="android.hardware.microphone"
+      android:required="false" />
+  <queries>
+    <intent>
+      <action android:name="android.speech.RecognitionService" />
+    </intent>
+  </queries>
+
   <application
       android:name=".NudgeApp"
       android:label="Nudge"
@@ -64,6 +75,16 @@
     <!-- The reminder's Snooze and Reschedule sheets (Alarms.kt). -->
     <activity
         android:name=".ReminderActivity"
+        android:exported="false"
+        android:excludeFromRecents="true"
+        android:taskAffinity=""
+        android:theme="@style/NudgeSheet" />
+
+    <!-- Adds to a project by voice, from a home screen button. Turning
+         the phone must not cut off what is being said. -->
+    <activity
+        android:name=".VoiceActivity"
+        android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
         android:exported="false"
         android:excludeFromRecents="true"
         android:taskAffinity=""

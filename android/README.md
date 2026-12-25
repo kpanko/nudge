@@ -73,6 +73,15 @@ project with the add sheet up and no date chosen, so a list such as
 groceries takes a tap, the words and Done for each item. Up to four
 projects fit.
 
+**Microphone on home screen**, in the same menu, puts a button on the
+home screen that adds to the project by voice (`VoiceActivity`;
+DECISIONS.md, 2026-12-25 "Adding by voice"). It listens as soon as it
+opens. Each thing said is one item, taken word for word (no dates or
+#names), and it listens for the next until nothing is said. A
+misheard one is taken back with its X. The words are recognized by
+the phone's own speech service, which may need a connection; the
+item itself waits in the queue as any other.
+
 Tapping an item in Today, Inbox, Next or Missed opens the same
 sheet as a reminder's Reschedule, with Complete at the top and
 Edit at the bottom. The editor changes the title, notes, list,

@@ -19,6 +19,9 @@ object Shortcuts {
     private const val ACTION_ADD = "nudge.android.ADD_TO_PROJECT"
     private const val EXTRA_PROJECT = "project"
 
+    /** Before the project's id in a microphone button's own. */
+    private const val MICROPHONE = "microphone/"
+
     /** The ids of the projects on the icon. */
     fun projects(context: Context): Set<String> =
         ShortcutManagerCompat.getDynamicShortcuts(context)
@@ -46,6 +49,20 @@ object Shortcuts {
         ShortcutManagerCompat.removeDynamicShortcuts(context, listOf(projectId))
 
     /**
+     * Asks Android to put a microphone button for [project] on the
+     * home screen (VoiceActivity); it shows a question of its own.
+     * It takes no place on the app icon's menu. False if the home
+     * screen takes no buttons.
+     */
+    fun pinMicrophone(context: Context, project: ProjectView): Boolean =
+        ShortcutManagerCompat.isRequestPinShortcutSupported(context) &&
+            ShortcutManagerCompat.requestPinShortcut(
+                context,
+                microphone(context, project),
+                null,
+            )
+
+    /**
      * Brings the shortcuts up to date with the [projects] a sync
      * left: new names, and none for a project that is gone. One
      * dragged to the home screen is Android's to keep; it gets the
@@ -57,10 +74,25 @@ object Shortcuts {
             ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or
                 ShortcutManagerCompat.FLAG_MATCH_PINNED,
         )
+        val (microphones, adds) = shown.partition { it.id.startsWith(MICROPHONE) }
         val changes = changes(
-            shown.associate { it.id to it.shortLabel.toString() },
+            adds.associate { it.id to it.shortLabel.toString() },
             projects,
         )
+        // One for a project that is gone stays, as Android gives no
+        // way to take it off; it says so when tapped.
+        val microphoneNames = changes(
+            microphones.associate {
+                it.id.removePrefix(MICROPHONE) to it.shortLabel.toString()
+            },
+            projects,
+        ).renamed
+        if (microphoneNames.isNotEmpty()) {
+            ShortcutManagerCompat.updateShortcuts(
+                context,
+                microphoneNames.map { microphone(context, it) },
+            )
+        }
         // Only when something changed: Android limits how often an
         // app in the background may do this. One refused is tried
         // again at the next sync.
@@ -101,6 +133,14 @@ object Shortcuts {
 
         return intent.getStringExtra(EXTRA_PROJECT)
     }
+
+    private fun microphone(context: Context, project: ProjectView) =
+        ShortcutInfoCompat.Builder(context, MICROPHONE + project.id)
+            .setShortLabel(project.name)
+            .setLongLabel("Add to ${project.name} by voice")
+            .setIcon(IconCompat.createWithResource(context, R.drawable.ic_shortcut_mic))
+            .setIntent(VoiceActivity.intent(context, project.id))
+            .build()
 
     private fun info(context: Context, project: ProjectView, rank: Int) =
         ShortcutInfoCompat.Builder(context, project.id)

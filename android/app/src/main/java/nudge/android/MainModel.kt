@@ -131,6 +131,18 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         reload()
     }
 
+    /** Offers a home screen button that adds to [project] by voice. */
+    fun pinMicrophone(project: ProjectView) {
+        val app = getApplication<Application>()
+        if (!Shortcuts.pinMicrophone(app, project)) {
+            Toast.makeText(
+                app,
+                "This home screen does not take buttons from apps.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
     /**
      * Ticks [item] in the lists: it leaves them at once, and is
      * completed when its Undo goes ([completeNow]) or after

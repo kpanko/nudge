@@ -174,6 +174,7 @@ class MainActivity : ComponentActivity() {
                         completeNow = model::completeNow,
                         dismissRefused = model::dismissRefused,
                         toggleOnIcon = model::toggleOnIcon,
+                        pinMicrophone = model::pinMicrophone,
                     ),
                     opening,
                     onOpened = { opening = null },
@@ -266,6 +267,8 @@ class MainActions(
     val dismissRefused: (List<Refusal>) -> Unit,
     /** Puts a project on the app icon's long-press menu, or off. */
     val toggleOnIcon: (ProjectView) -> Unit,
+    /** Offers a home screen button that adds to a project by voice. */
+    val pinMicrophone: (ProjectView) -> Unit,
 )
 
 /** The pages the top bar's menu opens over the lists. */
@@ -464,6 +467,7 @@ fun MainScreen(
                     onSync = actions.sync,
                     onTick = tick,
                     onToggleOnIcon = actions.toggleOnIcon,
+                    onPinMicrophone = actions.pinMicrophone,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -546,6 +550,7 @@ private fun ListsView(
     onSync: () -> Unit,
     onTick: (ItemView) -> Unit,
     onToggleOnIcon: (ProjectView) -> Unit,
+    onPinMicrophone: (ProjectView) -> Unit,
     modifier: Modifier,
 ) {
     val copy = state.copy
@@ -625,6 +630,7 @@ private fun ListsView(
                             onClose = { onOpenProject(null) },
                             onIcon = shown.id in state.onIcon,
                             onToggleOnIcon = { onToggleOnIcon(shown) },
+                            onPinMicrophone = { onPinMicrophone(shown) },
                         ) { item ->
                             // Every row is in this project; none names it.
                             ItemRow(item, null, today, onTick)
@@ -746,6 +752,7 @@ private fun ProjectPage(
     onClose: () -> Unit,
     onIcon: Boolean,
     onToggleOnIcon: () -> Unit,
+    onPinMicrophone: () -> Unit,
     row: @Composable (ItemView) -> Unit,
 ) {
     val groups = Lists.project(copy, project.id, hidden)
@@ -770,7 +777,7 @@ private fun ProjectPage(
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f),
                     )
-                    ProjectMenu(onIcon, onToggleOnIcon)
+                    ProjectMenu(onIcon, onToggleOnIcon, onPinMicrophone)
                 }
             }
             if (children.isNotEmpty()) {
@@ -805,7 +812,11 @@ private fun ProjectPage(
 
 /** A project page's own menu, for what is set once and left. */
 @Composable
-private fun ProjectMenu(onIcon: Boolean, onToggleOnIcon: () -> Unit) {
+private fun ProjectMenu(
+    onIcon: Boolean,
+    onToggleOnIcon: () -> Unit,
+    onPinMicrophone: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
@@ -823,6 +834,13 @@ private fun ProjectMenu(onIcon: Boolean, onToggleOnIcon: () -> Unit) {
                 onClick = {
                     open = false
                     onToggleOnIcon()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Microphone on home screen") },
+                onClick = {
+                    open = false
+                    onPinMicrophone()
                 },
             )
         }
