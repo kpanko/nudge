@@ -160,6 +160,11 @@ class ChangeQueue(
     }
 }
 
+/** Whether a project is a checklist, as PATCH /api/projects/{id}
+ * takes it. */
+@Serializable
+data class ChecklistBody(val checklist: Boolean)
+
 /**
  * A new item made on the phone, as POST /api/items takes it: the
  * phone picks the id, so later changes can name the item before the

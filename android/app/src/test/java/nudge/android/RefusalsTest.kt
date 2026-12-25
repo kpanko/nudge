@@ -11,6 +11,10 @@ class RefusalsTest {
             Refusals.what(PendingChange(ChangeRow.DUE, "i", date = "2026-12-22")),
         )
         assertEquals("Complete", Refusals.what(PendingChange(ChangeRow.COMPLETE, "i")))
+        assertEquals(
+            "Change the checklist setting",
+            Refusals.what(PendingChange(ChangeRow.CHECKLIST, "p")),
+        )
         assertEquals("Change", Refusals.what(PendingChange("fromANewerApp", "i")))
     }
 

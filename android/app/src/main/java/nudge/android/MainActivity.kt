@@ -175,6 +175,7 @@ class MainActivity : ComponentActivity() {
                         dismissRefused = model::dismissRefused,
                         toggleOnIcon = model::toggleOnIcon,
                         pinMicrophone = model::pinMicrophone,
+                        toggleChecklist = model::toggleChecklist,
                     ),
                     opening,
                     onOpened = { opening = null },
@@ -269,6 +270,8 @@ class MainActions(
     val toggleOnIcon: (ProjectView) -> Unit,
     /** Offers a home screen button that adds to a project by voice. */
     val pinMicrophone: (ProjectView) -> Unit,
+    /** Makes a project a checklist, or an ordinary one again. */
+    val toggleChecklist: (ProjectView) -> Unit,
 )
 
 /** The pages the top bar's menu opens over the lists. */
@@ -468,6 +471,7 @@ fun MainScreen(
                     onTick = tick,
                     onToggleOnIcon = actions.toggleOnIcon,
                     onPinMicrophone = actions.pinMicrophone,
+                    onToggleChecklist = actions.toggleChecklist,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -551,6 +555,7 @@ private fun ListsView(
     onTick: (ItemView) -> Unit,
     onToggleOnIcon: (ProjectView) -> Unit,
     onPinMicrophone: (ProjectView) -> Unit,
+    onToggleChecklist: (ProjectView) -> Unit,
     modifier: Modifier,
 ) {
     val copy = state.copy
@@ -631,6 +636,7 @@ private fun ListsView(
                             onIcon = shown.id in state.onIcon,
                             onToggleOnIcon = { onToggleOnIcon(shown) },
                             onPinMicrophone = { onPinMicrophone(shown) },
+                            onToggleChecklist = { onToggleChecklist(shown) },
                         ) { item ->
                             // Every row is in this project; none names it.
                             ItemRow(item, null, today, onTick)
@@ -758,6 +764,7 @@ private fun ProjectPage(
     onIcon: Boolean,
     onToggleOnIcon: () -> Unit,
     onPinMicrophone: () -> Unit,
+    onToggleChecklist: () -> Unit,
     row: @Composable (ItemView) -> Unit,
 ) {
     val groups = Lists.project(copy, project.id, hidden)
@@ -782,7 +789,13 @@ private fun ProjectPage(
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f),
                     )
-                    ProjectMenu(onIcon, onToggleOnIcon, onPinMicrophone)
+                    ProjectMenu(
+                        onIcon,
+                        onToggleOnIcon,
+                        onPinMicrophone,
+                        project.checklist,
+                        onToggleChecklist,
+                    )
                 }
             }
             if (children.isNotEmpty()) {
@@ -821,6 +834,8 @@ private fun ProjectMenu(
     onIcon: Boolean,
     onToggleOnIcon: () -> Unit,
     onPinMicrophone: () -> Unit,
+    checklist: Boolean,
+    onToggleChecklist: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -846,6 +861,15 @@ private fun ProjectMenu(
                 onClick = {
                     open = false
                     onPinMicrophone()
+                },
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(if (checklist) "Make it an ordinary project" else "Make it a checklist")
+                },
+                onClick = {
+                    open = false
+                    onToggleChecklist()
                 },
             )
         }
