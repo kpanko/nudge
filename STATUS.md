@@ -113,6 +113,15 @@ history.
   project's page. To do by the owner: set it for the grocery project.
   Needs a real phone: that menu item, that the project's items then
   leave Next, and that adding from the app icon still works.
+- Done 2026-12-25: PR #120 (APK 0.1.165), "Microphone on home
+  screen", under the gear on a project's page in the phone app: the
+  button listens and adds each thing said to that project. The Google
+  Home speakers have no direct way in (DECISIONS.md, "Adding by
+  voice"). Seen on Android 12, 15 and 16 emulators with scripted
+  words. Needs a real phone: real speech, and how long a pause it
+  allows between items. To do by hand: delete the test branch
+  `claude/voice-check`. Also in it: PR #121, the Health page counts
+  every kind of unsent change.
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
   check mark instead of an alarm clock. Not yet seen on a real
   phone. Android may also show its own alarm symbol while a
