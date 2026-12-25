@@ -73,6 +73,15 @@ project with the add sheet up and no date chosen, so a list such as
 groceries takes a tap, the words and Done for each item. Up to four
 projects fit.
 
+**Microphone on home screen**, in the same menu, puts a button on the
+home screen that adds to the project by voice (`VoiceActivity`;
+DECISIONS.md, 2026-12-25 "Adding by voice"). It listens as soon as it
+opens. Each thing said is one item, taken word for word (no dates or
+#names), and it listens for the next until nothing is said. A
+misheard one is taken back with its X. The words are recognized by
+the phone's own speech service, which may need a connection; the
+item itself waits in the queue as any other.
+
 Tapping an item in Today, Inbox, Next or Missed opens the same
 sheet as a reminder's Reschedule, with Complete at the top and
 Edit at the bottom. The editor changes the title, notes, list,
@@ -139,8 +148,8 @@ reminders (DECISIONS.md, 2026-12-14 "The phone's Health page"):
 notifications (and the Reminders channel), exact alarms, battery
 optimization, restricted background use, the last sync and its error,
 push (registered, last received), how many reminder alarms are set,
-the next one and when one last went off, what is waiting to be sent,
-and the app version. A permission or device-setting problem has a
+the next one and when one last went off, what is waiting to be sent
+(every kind of change, and delivery log entries), and the app version. A permission or device-setting problem has a
 Fix button that opens the system screen for it. Test sets an alarm a minute ahead, the same way
 reminders are set, and the row then says how late it went off.
 

@@ -4250,6 +4250,35 @@ Protect's warnings.
 
 ---
 
+## 2026-12-25 Adding by voice
+
+**Context:** The owner wants to add to the grocery list by voice, and
+has Google Home speakers and a Pixel phone.
+
+**Decision:** A button on the phone's home screen, for any project,
+that listens and adds each thing said straight to that project. The
+app uses the phone's speech service itself (`SpeechRecognizer`), so
+nothing passes through another list. (On a Pixel that speech service
+is Google's.)
+
+**Alternatives considered:** Google Tasks or Keep in the middle, with
+Nudge reading from there: the owner does not want the detour. The
+speakers: no way was found for them to hand free words to another
+service since Google ended Conversational Actions in June 2023; smart
+home devices and routines only take phrases fixed beforehand. Gemini
+on the phone, through a custom app and Nudge's MCP server: Google
+says it asks before every write, it is unclear which accounts get
+custom apps, and Nudge would need OAuth. Android AppFunctions: Gemini
+calls only apps in Google's preview programme.
+
+**Consequences:** It takes a tap; "Hey Google" does not reach it, and
+neither do the speakers. The app asks for the microphone at first
+use. Two things said in one breath become one item. Look at Gemini
+again if it stops asking about each item, or opens AppFunctions to
+any app.
+
+---
+
 ## 2026-12-25 A project can be a checklist
 
 **Context:** Each grocery item is a task, so one trip looked like ten
