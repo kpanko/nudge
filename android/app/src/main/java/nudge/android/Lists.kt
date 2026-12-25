@@ -24,6 +24,19 @@ object Lists {
             .sortedWith(byDue)
 
     /**
+     * What the Today tab counts: the items of [today], but not those
+     * on a checklist, though they are listed.
+     */
+    fun todayCount(
+        copy: LocalCopy,
+        today: LocalDate,
+        hidden: Set<String> = emptySet(),
+    ): Int {
+        val checklists = checklists(copy)
+        return today(copy, today, hidden).count { it.projectId !in checklists }
+    }
+
+    /**
      * The Today tab as the web app's Today view groups it: Overdue,
      * Today, and Next seven days, leaving out empty groups. Next
      * seven days keeps items deferred past [today], for planning the
@@ -113,7 +126,8 @@ object Lists {
 
     /**
      * One project's open items by list, in the web app's order and
-     * words: Inbox, Next action, Waiting for, Someday/maybe.
+     * words: Inbox, Next action (Checklist, if it is one), Waiting
+     * for, Someday/maybe.
      */
     fun project(
         copy: LocalCopy,
@@ -123,8 +137,13 @@ object Lists {
         val items = copy.items
             .filter { it.id !in hidden && it.projectId == projectId }
             .sortedWith(byDue)
+        val checklist = projectId in checklists(copy)
         return LIST_NAMES.map { (list, name) ->
-            Group(name, items.filter { it.list == list }, key = list)
+            Group(
+                if (checklist && list == "nextAction") "Checklist" else name,
+                items.filter { it.list == list },
+                key = list,
+            )
         }.filter { it.items.isNotEmpty() }
     }
 
@@ -163,16 +182,24 @@ object Lists {
             .filter { it.id !in hidden && it.list == "inbox" }
             .sortedWith(byDue)
 
-    /** Next actions, leaving out those deferred past [today]. */
+    /** Next actions, leaving out those deferred past [today] and
+     * those on a checklist. */
     fun nextActions(
         copy: LocalCopy,
         today: LocalDate,
         hidden: Set<String> = emptySet(),
-    ): List<ItemView> =
-        copy.items
+    ): List<ItemView> {
+        val checklists = checklists(copy)
+        return copy.items
             .filter { it.id !in hidden && it.list == "nextAction" }
+            .filter { it.projectId !in checklists }
             .filter { item -> notDeferred(item, today) }
             .sortedWith(byDue)
+    }
+
+    /** The ids of the projects that are checklists. */
+    private fun checklists(copy: LocalCopy): Set<String> =
+        copy.projects.filter { it.checklist }.map { it.id }.toSet()
 
     /** A project in the tree; [depth] 0 at the top. */
     data class ProjectLine(

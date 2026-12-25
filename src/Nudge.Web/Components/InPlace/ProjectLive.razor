@@ -16,6 +16,7 @@
              Name="@HeadName"
              Parent="HeadParent"
              Children="HeadChildren"
+             Checklist="IsChecklist"
              Tree="_tree"
              Ready="Ready"
              Save="SaveProjectAsync"
@@ -25,7 +26,7 @@
 @foreach (var group in _items.GroupBy(i => i.State).OrderBy(g => g.Key))
 {
     <section class="group" @key="group.Key">
-        <h2>@Words.List(group.Key)</h2>
+        <h2>@Heading(group.Key)</h2>
         <ul class="items">
             @foreach (var item in group)
             {
@@ -46,7 +47,9 @@
 {
     <p class="empty">No open items in this project.</p>
 }
-else if (Loaded && !_items.Any(i => i.State == ItemState.NextAction))
+else if (Loaded
+    && !IsChecklist
+    && !_items.Any(i => i.State == ItemState.NextAction))
 {
     <p class="warn">This project has no next action.</p>
 }
@@ -115,6 +118,17 @@ else if (Loaded && !_items.Any(i => i.State == ItemState.NextAction))
     public IReadOnlyList<ProjectLink> Children { get; set; } = [];
 
     private string HeadName => _self?.Project.Name ?? Name;
+
+    private bool IsChecklist => _self?.Project.IsChecklist == true;
+
+    /// <summary>A list's name; what a checklist holds are not next
+    /// actions, though they are kept on that list.</summary>
+    private string Heading(ItemState list)
+    {
+        return IsChecklist && list == ItemState.NextAction
+            ? "Checklist"
+            : Words.List(list);
+    }
 
     private ProjectLink? HeadParent => _self is { } self
         ? self.Project.Parent is { } parent

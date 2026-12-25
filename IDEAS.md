@@ -10,7 +10,7 @@ change, and what is still open.
 the decision in `DECISIONS.md`, build it, then delete the idea from
 this file. Delete ideas that turn out not to be worth it too.
 
-The first five come from a conversation on 2026-12-24 about Nudge
+Ideas 2 to 5 come from a conversation on 2026-12-24 about Nudge
 learning two things it does not know: what matters more than what,
 and how long things take. The rule for all of them is to learn from
 what the owner already does, and hardly ever ask.
@@ -20,23 +20,6 @@ move, completion and delete, with the time, the source and the
 values before and after, and is never pruned. `Completions` holds
 when each occurrence was due and done. So ideas 2 to 4 start with
 reading data Nudge already has, not with a new log.
-
-## 1. A shopping trip is one task, not ten
-
-**Problem:** Each grocery item is a task. One trip completes five to
-ten of them at once, which looks like a very productive day. They
-also show under Next. Any count or ranking below would be wrong
-because of this, so it comes first.
-
-**Change:** A project can be marked as a checklist. Its items can be
-added and ticked as now, but stay out of Next and out of every count.
-The trip is an ordinary task, and that is what counts as done.
-
-**Open:**
-- Is the trip a task the owner adds, or does Nudge offer one when the
-  checklist has items on it?
-- Later, perhaps: suggest items that are bought at a regular
-  interval.
 
 ## 2. Learn priorities from what gets put off
 
@@ -102,3 +85,14 @@ tasks ("which of these first?") rather than a rating.
 - Where does it show? Not as a reminder: those must stay for things
   that cannot be missed.
 - Wait until 2 and 3 show what the log cannot answer.
+
+## 6. Suggest what is due to be bought
+
+**Problem:** Some things on a shopping list are bought again and again
+at a regular interval, and are still typed in each time.
+
+**Change:** On a checklist (DECISIONS.md, 2026-12-25), offer the items
+whose usual interval has passed, read from `Completions`.
+
+**Open:**
+- Does the owner want it? It came up as a "perhaps later".

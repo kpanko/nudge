@@ -163,6 +163,7 @@ public sealed class ChangeLogTests : IDisposable
             {
               "Id": "{{Text(house.Id)}}",
               "DeletedAt": null,
+              "IsChecklist": false,
               "Name": "House",
               "ParentId": null
             }

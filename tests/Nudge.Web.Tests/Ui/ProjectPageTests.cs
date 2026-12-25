@@ -167,6 +167,62 @@ public sealed class ProjectPageTests : IAsyncLifetime
             page.Texts("dialog.project-dialog strong"));
     }
 
+    // Ten things to buy are not ten next actions: they are on the
+    // checklist's own page and nowhere they would be counted.
+    [Fact]
+    public async Task Checklist_StaysOutOfNextAndTheCounts()
+    {
+        var project = await _host.CreateAsync("/api/projects", "Groceries");
+        await _host.ApiAsync(
+            "PATCH",
+            $"/api/projects/{project}",
+            """{"checklist":true}""");
+        foreach (var (title, list) in new[]
+        {
+            ("Milk", "nextAction"),
+            ("Eggs", "nextAction"),
+            ("Something for Sunday", "inbox"),
+        })
+        {
+            await _host.CreateItemAsync(
+                $$"""{"title":"{{title}}","list":"{{list}}","projectId":"{{project}}"}""");
+        }
+
+        await _host.CreateItemAsync(
+            """{"title":"Go shopping","list":"nextAction"}""");
+
+        var own = await UiPage.OpenAsync(_host, $"/projects/{project}");
+        var next = await UiPage.OpenAsync(_host, "/next");
+        var projects = await UiPage.OpenAsync(_host, "/projects");
+        var review = await UiPage.OpenAsync(_host, "/review");
+
+        Assert.Equal(
+            ["Something for Sunday", "Eggs", "Milk"],
+            own.Texts("li.item > a"));
+        Assert.Equal(["Inbox", "Checklist"], own.Texts("section.group > h2"));
+        Assert.Equal(["Go shopping"], next.Texts("li.item > a"));
+        Assert.Empty(next.Texts("nav.views .count"));
+        Assert.Equal(["checklist"], projects.Texts("ul.projects .fact"));
+        Assert.Empty(review.Texts("ul.projects a"));
+    }
+
+    // Bought out, a checklist is just empty: it needs no next action.
+    [Fact]
+    public async Task Checklist_WithoutANextAction_IsNotWarned()
+    {
+        var project = await _host.CreateAsync("/api/projects", "Groceries");
+        await _host.ApiAsync(
+            "PATCH",
+            $"/api/projects/{project}",
+            """{"checklist":true}""");
+        await _host.CreateItemAsync(
+            $$"""{"title":"Saffron","list":"someday","projectId":"{{project}}"}""");
+
+        var page = await UiPage.OpenAsync(_host, $"/projects/{project}");
+
+        Assert.Empty(page.Texts("p.warn"));
+    }
+
     [Fact]
     public async Task NoNextAction_IsWarned()
     {

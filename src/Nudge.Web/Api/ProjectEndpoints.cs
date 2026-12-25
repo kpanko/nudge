@@ -99,6 +99,7 @@ internal static class ProjectEndpoints
         var project = Domain.Call(
             () => new Project(write.Body.Name, parent),
             "name");
+        project.IsChecklist = write.Body.Checklist ?? false;
         write.Db.Projects.Add(project);
         return WriteOutcome.Created(() => ProjectView.Of(project));
     }
@@ -128,6 +129,15 @@ internal static class ProjectEndpoints
                 ? Parent(projects, parentId)
                 : null;
             Domain.Call(() => project.MoveUnder(parent), "parentId");
+        }
+
+        if (write.Has(nameof(ProjectPatch.Checklist)))
+        {
+            project.IsChecklist = write.Body.Checklist
+                ?? throw ApiProblem.Invalid(
+                    "checklist",
+                    "Cannot be null. Leave the property out to keep"
+                    + " it as it is.");
         }
 
         return WriteOutcome.Ok(() => ProjectView.Of(project));

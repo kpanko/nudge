@@ -100,6 +100,9 @@ data class ProjectView(
     val id: String,
     val name: String,
     val parentId: String? = null,
+    /** A shopping list and the like: its items are neither next
+     * actions nor counted. */
+    val checklist: Boolean = false,
 )
 
 @Serializable
