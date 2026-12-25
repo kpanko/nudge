@@ -126,7 +126,13 @@ sh(f"settings put secure voice_recognition_service {P}/nudge.android.FakeEars")
 print("recognizer", sh("settings get secure voice_recognition_service"))
 time.sleep(5)
 tap(text("Projects"), "Projects"); time.sleep(2)
-if not seen("Grocery"): tap(text("Projects"), "Projects")
+print([(attr(n,"text"),attr(n,"bounds"),attr(n,"clickable")) for n in nodes()])
+print("windows", sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'"))
+for _ in range(4):
+    if seen("Grocery"): break
+    b = list(map(int, re.findall(r"\d+", attr(find(text("Projects"), "Projects"), "bounds"))))
+    x, y = (b[0]+b[2])//2, (b[1]+b[3])//2 - 60
+    print("press", b, sh(f"input swipe {x} {y} {x} {y} 150")); time.sleep(3)
 tap(text("Grocery"), "Grocery")
 tap(desc("Project settings"), "gear")
 tap(text("Microphone on home screen"), "menu line"); time.sleep(3); shot("pin")
