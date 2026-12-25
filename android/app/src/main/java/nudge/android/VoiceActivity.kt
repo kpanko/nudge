@@ -148,6 +148,9 @@ class VoiceActivity : ComponentActivity() {
             it.setRecognitionListener(Ears())
         }
         listenOnResume = savedInstanceState == null
+        if (!listenOnResume) {
+            note = Voice.ended(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+        }
         setContent {
             NudgeTheme {
                 Dialog(onDismissRequest = { finish() }) {
@@ -171,8 +174,13 @@ class VoiceActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        // Never listens from behind another screen.
+        // Never listens from behind another screen, and does not stay
+        // open there: the button's next tap would only bring this one
+        // back, not listening.
         stop()
+        if (!isChangingConfigurations) {
+            finish()
+        }
         super.onStop()
     }
 
