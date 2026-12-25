@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -147,6 +148,9 @@ class VoiceActivity : ComponentActivity() {
             it.setRecognitionListener(Ears())
         }
         listenOnResume = savedInstanceState == null
+        if (!listenOnResume) {
+            note = Voice.ended(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+        }
         setContent {
             NudgeTheme {
                 Dialog(onDismissRequest = { finish() }) {
@@ -170,8 +174,13 @@ class VoiceActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        // Never listens from behind another screen.
+        // Never listens from behind another screen, and does not stay
+        // open there: the button's next tap would only bring this one
+        // back, not listening.
         stop()
+        if (!isChangingConfigurations) {
+            finish()
+        }
         super.onStop()
     }
 
@@ -300,6 +309,12 @@ class VoiceActivity : ComponentActivity() {
             FilledIconButton(
                 onClick = { if (listening) stop() else start() },
                 modifier = Modifier.size(72.dp),
+                // Solid only while it listens.
+                colors = if (listening) {
+                    IconButtonDefaults.filledIconButtonColors()
+                } else {
+                    IconButtonDefaults.filledTonalIconButtonColors()
+                },
             ) {
                 Icon(
                     painterResource(R.drawable.ic_mic),
