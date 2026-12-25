@@ -185,14 +185,22 @@ public sealed record ReminderView(
 
 /// <param name="ParentId">The project this one is under; null at the
 /// top level.</param>
+/// <param name="Checklist">True for a checklist, such as a shopping
+/// list: its items stay out of the next actions and the counts.
+/// </param>
 public sealed record ProjectView(
     Guid Id,
     string Name,
-    Guid? ParentId)
+    Guid? ParentId,
+    bool Checklist)
 {
     public static ProjectView Of(Project project)
     {
-        return new ProjectView(project.Id, project.Name, project.Parent?.Id);
+        return new ProjectView(
+            project.Id,
+            project.Name,
+            project.Parent?.Id,
+            project.IsChecklist);
     }
 }
 

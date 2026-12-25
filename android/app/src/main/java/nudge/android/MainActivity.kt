@@ -174,6 +174,7 @@ class MainActivity : ComponentActivity() {
                         completeNow = model::completeNow,
                         dismissRefused = model::dismissRefused,
                         toggleOnIcon = model::toggleOnIcon,
+                        toggleChecklist = model::toggleChecklist,
                     ),
                     opening,
                     onOpened = { opening = null },
@@ -266,6 +267,8 @@ class MainActions(
     val dismissRefused: (List<Refusal>) -> Unit,
     /** Puts a project on the app icon's long-press menu, or off. */
     val toggleOnIcon: (ProjectView) -> Unit,
+    /** Makes a project a checklist, or an ordinary one again. */
+    val toggleChecklist: (ProjectView) -> Unit,
 )
 
 /** The pages the top bar's menu opens over the lists. */
@@ -464,6 +467,7 @@ fun MainScreen(
                     onSync = actions.sync,
                     onTick = tick,
                     onToggleOnIcon = actions.toggleOnIcon,
+                    onToggleChecklist = actions.toggleChecklist,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -546,6 +550,7 @@ private fun ListsView(
     onSync: () -> Unit,
     onTick: (ItemView) -> Unit,
     onToggleOnIcon: (ProjectView) -> Unit,
+    onToggleChecklist: (ProjectView) -> Unit,
     modifier: Modifier,
 ) {
     val copy = state.copy
@@ -625,6 +630,7 @@ private fun ListsView(
                             onClose = { onOpenProject(null) },
                             onIcon = shown.id in state.onIcon,
                             onToggleOnIcon = { onToggleOnIcon(shown) },
+                            onToggleChecklist = { onToggleChecklist(shown) },
                         ) { item ->
                             // Every row is in this project; none names it.
                             ItemRow(item, null, today, onTick)
@@ -655,7 +661,7 @@ private fun tabCounts(state: MainState): List<Int> {
     val copy = state.copy ?: return TABS.map { 0 }
     val hidden = state.completing + state.finishing
     val today by rememberToday(zoneOf(copy.timeZone))
-    val late = Lists.today(copy, today, hidden).size
+    val late = Lists.todayCount(copy, today, hidden)
     val missed = missedReminders(
         copy,
         state.firings,
@@ -684,7 +690,7 @@ private fun ProjectTree(
         contentPadding = PaddingValues(bottom = 88.dp),
     ) {
         items(lines, key = { it.project.id }) { line ->
-            ProjectRow(line.project.name, line.openItems, line.depth) {
+            ProjectRow(line, line.depth) {
                 onOpen(line.project.id)
             }
             HorizontalDivider()
@@ -694,8 +700,7 @@ private fun ProjectTree(
 
 @Composable
 private fun ProjectRow(
-    name: String,
-    open: Int,
+    line: Lists.ProjectLine,
     depth: Int,
     onClick: () -> Unit,
 ) {
@@ -719,13 +724,19 @@ private fun ProjectRow(
             modifier = Modifier.padding(end = 12.dp),
         )
         Text(
-            name,
+            line.project.name,
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.weight(1f),
         )
-        if (open > 0) {
+        val note = when {
+            // Its items are not counted, as on the web.
+            line.project.checklist -> "checklist"
+            line.openItems > 0 -> "${line.openItems}"
+            else -> null
+        }
+        if (note != null) {
             Text(
-                "$open",
+                note,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -746,6 +757,7 @@ private fun ProjectPage(
     onClose: () -> Unit,
     onIcon: Boolean,
     onToggleOnIcon: () -> Unit,
+    onToggleChecklist: () -> Unit,
     row: @Composable (ItemView) -> Unit,
 ) {
     val groups = Lists.project(copy, project.id, hidden)
@@ -770,13 +782,18 @@ private fun ProjectPage(
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f),
                     )
-                    ProjectMenu(onIcon, onToggleOnIcon)
+                    ProjectMenu(
+                        onIcon,
+                        onToggleOnIcon,
+                        project.checklist,
+                        onToggleChecklist,
+                    )
                 }
             }
             if (children.isNotEmpty()) {
                 heading(Lists.Group("Projects in it", emptyList(), "children"))
                 items(children, key = { "child/" + it.project.id }) { line ->
-                    ProjectRow(line.project.name, line.openItems, 0) {
+                    ProjectRow(line, 0) {
                         onOpen(line.project.id)
                     }
                     HorizontalDivider()
@@ -805,7 +822,12 @@ private fun ProjectPage(
 
 /** A project page's own menu, for what is set once and left. */
 @Composable
-private fun ProjectMenu(onIcon: Boolean, onToggleOnIcon: () -> Unit) {
+private fun ProjectMenu(
+    onIcon: Boolean,
+    onToggleOnIcon: () -> Unit,
+    checklist: Boolean,
+    onToggleChecklist: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
@@ -823,6 +845,15 @@ private fun ProjectMenu(onIcon: Boolean, onToggleOnIcon: () -> Unit) {
                 onClick = {
                     open = false
                     onToggleOnIcon()
+                },
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(if (checklist) "Make it an ordinary project" else "Make it a checklist")
+                },
+                onClick = {
+                    open = false
+                    onToggleChecklist()
                 },
             )
         }

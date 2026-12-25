@@ -106,6 +106,12 @@ history.
   the bundle with its arrow, then tap one. Seen on Android 12, 15
   and 16 emulators, not yet on a real phone. To do by hand: delete
   the test branch `claude/notification-tap-check`.
+- Done 2026-12-25: PR #119 (APK 0.1.155), a project can be a
+  checklist: tick "Checklist" in its Edit dialog on the web. Its items
+  stay out of Next and the counts, on the web and the phone. On the
+  phone it is under the gear on the project's page. To do by the owner: tick it for the
+  grocery project. Needs a real phone: that its items then leave Next,
+  and that adding from the app icon still works.
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
   check mark instead of an alarm clock. Not yet seen on a real
   phone. Android may also show its own alarm symbol while a

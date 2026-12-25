@@ -43,6 +43,32 @@ class OverlayTest {
 
     private fun item(shown: Overlaid, id: String) = shown.copy.items.find { it.id == id }
 
+    private fun checklist(project: String, on: Boolean) = PendingChange(
+        ChangeRow.CHECKLIST,
+        project,
+        json = NudgeJson.encodeToString(ChecklistBody.serializer(), ChecklistBody(on)),
+    )
+
+    @Test
+    fun checklist_ChangesThatProjectAlone_TheLastChangeWins() {
+        val base = copy().copy(
+            projects = listOf(ProjectView("s", "Groceries"), ProjectView("h", "Home")),
+        )
+        fun shown(vararg changes: PendingChange) =
+            Overlay.apply(base, changes.toList(), today).copy.projects.map { it.checklist }
+
+        assertEquals(listOf(true, false), shown(checklist("s", true)))
+        assertEquals(listOf(false, false), shown(checklist("s", true), checklist("s", false)))
+        assertEquals(listOf(false, false), shown(checklist("gone", true)))
+    }
+
+    /** The server reads a field left out as "keep it". */
+    @Test
+    fun checklistBody_AlwaysNamesTheSetting() {
+        assertEquals("""{"checklist":false}""", checklist("s", false).json)
+        assertEquals("""{"checklist":true}""", checklist("s", true).json)
+    }
+
     @Test
     fun complete_OfAnItemThatDoesNotRepeat_HidesIt() {
         val shown = Overlay.apply(copy(), listOf(complete("o")), today)

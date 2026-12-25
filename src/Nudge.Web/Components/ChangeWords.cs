@@ -182,15 +182,27 @@ public static class ChangeWords
     }
 
     /// <summary>An edit of a project from its page: a new name, a new
-    /// parent, or both. <paramref name="parent"/> is the parent's
-    /// name after the move, or null for the top level.</summary>
+    /// parent, whether it is a checklist, or several of these.
+    /// <paramref name="parent"/> is the parent's name after the move,
+    /// or null for the top level; <paramref name="checklist"/> is null
+    /// if that was not changed.</summary>
     public static string ProjectEdited(
         string nameBefore,
         string name,
         bool renamed,
         bool moved,
-        string? parent)
+        string? parent,
+        bool? checklist = null)
     {
+        if (checklist is { } made)
+        {
+            var kind = made ? "a checklist" : "an ordinary project";
+            return renamed || moved
+                ? ProjectEdited(nameBefore, name, renamed, moved, parent)
+                    + $" and made it {kind}"
+                : $"Made the project {Quoted(name)} {kind}";
+        }
+
         var where = parent is null
             ? "to the top level"
             : $"into {Quoted(parent)}";

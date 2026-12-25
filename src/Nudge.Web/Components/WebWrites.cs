@@ -24,12 +24,14 @@ public sealed record WebWriteResult(
 }
 
 /// <summary>What a project's Edit dialog changed: a new name (null
-/// keeps the name), and a new parent if <paramref name="Move"/> (a
-/// null parent is the top level).</summary>
+/// keeps the name), a new parent if <paramref name="Move"/> (a
+/// null parent is the top level), and whether it is a checklist (null
+/// keeps that as it is).</summary>
 public sealed record ProjectEdit(
     string? Name,
     bool Move,
-    Guid? ParentId);
+    Guid? ParentId,
+    bool? Checklist = null);
 
 /// <summary>
 /// The web UI's writes. Each one is the API's own work (the same
@@ -521,8 +523,9 @@ public sealed class WebWrites(
                     Added<Project>(write.Db).Name)));
     }
 
-    /// <summary>Renames a project, moves it, or both, as its page's
-    /// Edit dialog sends them: only what was changed.</summary>
+    /// <summary>Renames a project, moves it, makes it a checklist or
+    /// not, or several of these, as its page's Edit dialog sends them:
+    /// only what was changed.</summary>
     public Task<WebWriteResult> EditProjectAsync(
         string key,
         Guid id,
@@ -539,11 +542,21 @@ public sealed class WebWrites(
             named.Add("parentId");
         }
 
+        if (edit.Checklist is not null)
+        {
+            named.Add("checklist");
+        }
+
         return RunAsync<ProjectPatch, ProjectView>(
             key,
             "PATCH",
             $"/api/projects/{id}",
-            new ProjectPatch { Name = edit.Name, ParentId = edit.ParentId },
+            new ProjectPatch
+            {
+                Name = edit.Name,
+                ParentId = edit.ParentId,
+                Checklist = edit.Checklist,
+            },
             named,
             Route(("id", id)),
             DescribedProject<ProjectPatch>(
@@ -554,7 +567,8 @@ public sealed class WebWrites(
                     project.Name,
                     edit.Name is not null,
                     edit.Move,
-                    project.Parent?.Name)));
+                    project.Parent?.Name,
+                    edit.Checklist)));
     }
 
     /// <summary>Deletes a project with the projects under it and the

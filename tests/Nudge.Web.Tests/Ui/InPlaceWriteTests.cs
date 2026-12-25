@@ -518,6 +518,34 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task EditProject_MakesItAChecklist_AndUndo()
+    {
+        var home = await ProjectAsync("Home");
+        var groceries = await ProjectAsync("Groceries", home);
+
+        var made = await InCircuitAsync(
+            writes => writes.EditProjectAsync(
+                WebWrites.NewKey(),
+                groceries,
+                new ProjectEdit(null, false, null, Checklist: true)));
+
+        var change = AssertWebChange(
+            made,
+            "Made the project 'Groceries' a checklist",
+            "PATCH",
+            $"/api/projects/{groceries}");
+        var edited = (await ProjectJsonAsync(groceries))!;
+        Assert.True(edited["checklist"]!.GetValue<bool>());
+        Assert.Equal("Groceries", edited["name"]!.GetValue<string>());
+        Assert.Equal(home, ParentOf(edited));
+
+        await UndoAsync(change, "Made the project 'Groceries' a checklist");
+        Assert.False(
+            (await ProjectJsonAsync(groceries))!["checklist"]!
+                .GetValue<bool>());
+    }
+
+    [Fact]
     public async Task EditProject_UnderItsOwnProjectOrNameless_IsRefused()
     {
         var home = await ProjectAsync("Home");

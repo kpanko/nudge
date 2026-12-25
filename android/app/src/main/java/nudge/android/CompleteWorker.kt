@@ -163,6 +163,17 @@ class CompleteWorker(
 
         ChangeRow.DELETE -> client.write("DELETE", item(pending), null, pending.key)
 
+        ChangeRow.CHECKLIST -> pending.json
+            ?.let {
+                client.write(
+                    "PATCH",
+                    listOf("api", "projects", pending.itemId),
+                    it,
+                    pending.key,
+                )
+            }
+            ?: UNREADABLE
+
         // A kind from a newer version of the app, after a downgrade.
         else -> CompleteOutcome.Refused(
             "This version of the app does not know this change.",
@@ -171,11 +182,12 @@ class CompleteWorker(
 
     private fun item(pending: PendingChange) = listOf("api", "items", pending.itemId)
 
-    /** Every item's title the phone knows, the server's copy and the
+    /** Every item's title and project's name the phone knows, the server's copy and the
      * changes made here on top; empty if neither can be read. */
     private fun titles(): Map<String, String> {
         val read = { copy: LocalCopy? ->
-            copy?.items.orEmpty().associate { it.id to it.title }
+            copy?.items.orEmpty().associate { it.id to it.title } +
+                copy?.projects.orEmpty().associate { it.id to it.name }
         }
         val synced = runCatching { read(Syncer.store(applicationContext).load()) }
         val shown = runCatching { read(Alarms.overlaid(applicationContext)?.copy) }

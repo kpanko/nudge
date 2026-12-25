@@ -169,6 +169,9 @@ namespace Nudge.Web.Data.Migrations
                     b.Property<string>("DeletedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("IsChecklist")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("TEXT");
