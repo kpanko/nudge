@@ -131,7 +131,7 @@ print("windows", sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'"))
 for _ in range(4):
     if seen("Grocery"): break
     b = list(map(int, re.findall(r"\d+", attr(find(text("Projects"), "Projects"), "bounds"))))
-    x, y = (b[0]+b[2])//2, (b[1]+b[3])//2 - 60
+    x, y = 760, 2040  # no bounds are given for the label here
     print("press", b, sh(f"input swipe {x} {y} {x} {y} 150")); time.sleep(3)
 tap(text("Grocery"), "Grocery")
 tap(desc("Project settings"), "gear")
