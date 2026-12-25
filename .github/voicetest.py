@@ -138,6 +138,9 @@ tap(desc("Project settings"), "gear")
 tap(text("Microphone on home screen"), "menu line"); time.sleep(3); shot("pin")
 tap(lambda n: attr(n, "text").lower() in ("add automatically", "add to home screen"), "pin question")
 ok("Android offers the button"); time.sleep(3)
+if seen("Add to Home screen"):
+    print("question still there; tap by place"); sh("input tap 792 2138"); time.sleep(3)
+print("pinned", re.findall(r"ShortcutInfo \{id=microphone[^}]{0,200}", sh("dumpsys shortcut"))[:2])
 sh("input keyevent HOME"); time.sleep(3); shot("home")
 icon = lambda n: "Grocery" in (attr(n, "text"), attr(n, "content-desc")) and "launcher" in attr(n, "package")
 if not any(icon(n) for n in nodes()):
