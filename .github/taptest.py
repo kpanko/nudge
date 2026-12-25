@@ -57,8 +57,18 @@ def editor(title):
          and attr(n, "text") == title, "editor of " + title)
 def lists(): find(text("Inbox"), "lists")
 def shade(title):
-    sh("cmd statusbar expand-notifications"); time.sleep(2)
-    tap(text(title), "notification " + title)
+    # The last run tapped the home screen's Nudge icon through a shade
+    # that was still moving: wait until the row stays put.
+    def row(n): return (attr(n, "text") == title
+                        and attr(n, "package") == "com.android.systemui")
+    last = None
+    for _ in range(10):
+        sh("cmd statusbar expand-notifications"); time.sleep(2)
+        b = attr(find(row, "notification " + title), "bounds")
+        if b == last: break
+        last = b
+    print("row", b)
+    tap(row, "notification " + title)
 def ok(m): print("PASS", m, flush=True)
 def dbg():
     print("STARTS\n" + "\n".join(l[:260] for l in adb("logcat", "-d", "-v", "time").splitlines()
