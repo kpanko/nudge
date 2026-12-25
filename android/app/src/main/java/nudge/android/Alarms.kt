@@ -790,6 +790,9 @@ object Alarms {
             .setOnlyAlertOnce(true)
             .setTimeoutAfter(maxOf(left, 1L))
             .setContentIntent(editIntent(context, firing))
+            // Each on its own: Android bundles ungrouped ones, and a
+            // tap on the bundle only opens the app.
+            .setGroup(firing.key)
             .setDeleteIntent(actionIntent(context, ACTION_SWIPED, firing))
             .addAction(button("Complete", actionIntent(context, ACTION_COMPLETE, firing)))
             .addAction(button("Snooze", sheetIntent(context, SHEET_SNOOZE, firing)))
@@ -861,8 +864,9 @@ object Alarms {
         )
     }
 
-    /** Opens the item's editor, with the lists under it: closing the
-     * editor (or an item that is gone) leaves the app open there. */
+    /** Opens the item's editor, with the main screen under it:
+     * closing the editor (or an item that is gone) leaves the app
+     * open there, on the page it last showed. */
     private fun editIntent(context: Context, firing: Firing): PendingIntent {
         val lists = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
