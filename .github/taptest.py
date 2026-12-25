@@ -44,6 +44,7 @@ def find(pred, what, tries=15):
         for n in nodes():
             if pred(n): return n
         time.sleep(1)
+    dbg()
     print("texts:", [attr(n, "text") for n in nodes() if attr(n, "text")])
     raise SystemExit("NOT FOUND " + what)
 def tap(pred, what):
@@ -59,6 +60,10 @@ def shade(title):
     sh("cmd statusbar expand-notifications"); time.sleep(2)
     tap(text(title), "notification " + title)
 def ok(m): print("PASS", m, flush=True)
+def dbg():
+    print("STARTS\n" + "\n".join(l[:260] for l in adb("logcat", "-d", "-v", "time").splitlines()
+        if re.search(r"ActivityTaskManager|ActivityManager.*nudge|BackgroundActivity|wm_|PendingIntent", l))[-7000:], flush=True)
+    print(sh("dumpsys activity activities | grep -E 'Hist|ResumedActivity|Intent .*nudge'"))
 
 print(adb("install", "android/app/build/outputs/apk/release/app-release.apk"))
 adb("root"); time.sleep(3); adb("wait-for-device")
@@ -84,9 +89,11 @@ shade("Water plants"); editor("Water plants")
 ok("app open on lists: tap opens the editor")
 sh("input keyevent BACK"); lists(); ok("Back shows the lists")
 
-sh("input keyevent HOME"); time.sleep(1)
-shade("Water plants"); editor("Water plants")
-ok("app in the background: tap opens the editor")
+for i in range(4):
+    sh("input keyevent HOME"); time.sleep((1, 3, 8, 1)[i])
+    shade("Water plants"); editor("Water plants")
+    ok(f"app in the background, round {i}: tap opens the editor")
+    if i < 3: sh("input keyevent BACK"); lists()
 shade("Feed goldfish"); editor("Feed goldfish")
 ok("editor open: tapping the other reminder opens the other item")
 tap(desc("Cancel"), "Cancel"); lists(); ok("Cancel shows the lists")
