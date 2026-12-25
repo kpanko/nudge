@@ -11,9 +11,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [31, 35, 36]
+        api: [36]
         fix: [true]
-        include: [{api: 35, fix: false}]
+        one: [true, false]
     steps:
       - uses: actions/checkout@v5
         with: {persist-credentials: false}
@@ -36,6 +36,7 @@ jobs:
           ${{ matrix.fix }} || sed -i '/setGroup(firing.key)/d' app/src/main/java/nudge/android/Alarms.kt
           ./gradlew assembleRelease -PnudgeVersionCode=99999
       - name: Drive
+        env: {ONE: "${{ matrix.one }}"}
         run: |
           timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emu.log; exit 1; }
           python3 .github/taptest.py

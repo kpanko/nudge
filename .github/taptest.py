@@ -1,5 +1,5 @@
 """Fake Nudge server (invented data) and the notification-tap drive."""
-import datetime as d, http.server, json, re, subprocess, threading, time
+import os, datetime as d, http.server, json, re, subprocess, threading, time
 P = "io.github.kpanko.nudge"
 now = d.datetime.now(d.timezone.utc)
 calls = []
@@ -15,6 +15,9 @@ SYNC = dict(cursor=1, full=True, timeZone="UTC",
                            for i in ("a1", "b2")],
             projects=[], contexts=[], itemsGone=[], projectsGone=[],
             contextsGone=[])
+ONE = os.environ.get("ONE") == "true"
+if ONE:
+    SYNC["items"].pop(); SYNC["reminderTimes"].pop()
 class H(http.server.BaseHTTPRequestHandler):
     def go(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -65,6 +68,18 @@ def shade(title):
     # that was still moving: wait until the row stays put.
     def row(n): return (attr(n, "text") == title
                         and attr(n, "package") == "com.android.systemui")
+    if not ONE:
+        # Android 16 bundles them whatever the app says: open the
+        # bundle by its arrow, as one would to reach one reminder.
+        sh("cmd statusbar expand-notifications"); time.sleep(3)
+        ns = nodes()
+        print("shade", [(attr(n, "text"), attr(n, "content-desc"), attr(n, "bounds"), attr(n, "resource-id")[-22:])
+              for n in ns if attr(n, "package") == "com.android.systemui" and (attr(n, "text") or attr(n, "content-desc"))])
+        if not any(attr(n, "text") == "Complete" for n in ns):
+            for n in ns:
+                if attr(n, "resource-id").endswith("expand_button"):
+                    b = list(map(int, re.findall(r"\d+", attr(n, "bounds"))))
+                    sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(2); break
     last = None
     for _ in range(10):
         sh("cmd statusbar expand-notifications"); time.sleep(2)
@@ -108,8 +123,9 @@ for i in range(4):
     shade("Water plants"); editor("Water plants")
     ok(f"app in the background, round {i}: tap opens the editor")
     if i < 3: sh("input keyevent BACK"); lists()
-shade("Feed goldfish"); editor("Feed goldfish")
-ok("editor open: tapping the other reminder opens the other item")
+if not ONE:
+    shade("Feed goldfish"); editor("Feed goldfish")
+    ok("editor open: tapping the other reminder opens the other item")
 tap(desc("Cancel"), "Cancel"); lists(); ok("Cancel shows the lists")
 
 sh("input keyevent HOME"); time.sleep(2)
