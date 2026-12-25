@@ -35,6 +35,12 @@ public sealed class Project
 
     public Project? Parent { get; private set; }
 
+    /// <summary>Whether this is a checklist, such as a shopping list:
+    /// its items are ticked off like any others, but are not next
+    /// actions and are not counted. It says nothing about the
+    /// projects under this one.</summary>
+    public bool IsChecklist { get; set; }
+
     /// <summary>When the project was deleted, or null if it has not
     /// been. A deleted project is kept, so that deleting it can be
     /// undone.</summary>

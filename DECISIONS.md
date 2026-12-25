@@ -4258,7 +4258,8 @@ has Google Home speakers and a Pixel phone.
 **Decision:** A button on the phone's home screen, for any project,
 that listens and adds each thing said straight to that project. The
 app uses the phone's speech service itself (`SpeechRecognizer`), so
-nothing passes through another list or service of Google's.
+nothing passes through another list. (On a Pixel that speech service
+is Google's.)
 
 **Alternatives considered:** Google Tasks or Keep in the middle, with
 Nudge reading from there: the owner does not want the detour. The
@@ -4275,3 +4276,36 @@ neither do the speakers. The app asks for the microphone at first
 use. Two things said in one breath become one item. Look at Gemini
 again if it stops asking about each item, or opens AppFunctions to
 any app.
+
+---
+
+## 2026-12-25 A project can be a checklist
+
+**Context:** Each grocery item is a task, so one trip looked like ten
+finished tasks, and groceries filled Next. Any later count or ranking
+of tasks would be wrong because of it (IDEAS.md, idea 1).
+
+**Decision:** A project has an on/off setting, Checklist, in its Edit
+dialog on the web. Its items stay on the Next actions list in the
+data, but every view leaves them out of Next and out of the counts:
+Today's, the inbox's, and the project's own number of open items. The
+trip is an ordinary task that the owner adds; Nudge does not offer
+one. The phone follows the setting but cannot change it, as it cannot
+rename a project either.
+
+- An item given a due date still shows under Today, uncounted: a date
+  was put there to be seen.
+- Reminders ring and count as missed as for any item, since they must
+  not go unseen.
+- The setting is the project's own. Projects under it are not
+  checklists unless set too.
+
+**Alternatives considered:** A fifth list for such items: every client
+would need to know it, and moving an item would change what it is.
+Offering a trip when the list has items on it: one more thing that
+asks, before anyone has missed it.
+
+**Consequences:** Anything new that counts or ranks tasks must leave
+out items whose project is a checklist, past completions included.
+planning-agent is not told which projects are checklists; it sees
+only their dated items.

@@ -316,6 +316,65 @@ public sealed class ProjectPageTests
         Assert.True(await page.EvaluateAsync<bool>(Marked), "a page loaded");
     }
 
+    // The Edit dialog's Checklist box: ticked, the project's items
+    // leave Next, and are added and ticked off as before.
+    [PlaywrightFact]
+    public async Task Checklist_IsSetInTheEditDialog_AndLeavesNext()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        var groceries = new Project("Groceries");
+        var milk = new Item("Milk")
+        {
+            State = ItemState.NextAction,
+            Project = groceries,
+        };
+        var shop = new Item("Go shopping") { State = ItemState.NextAction };
+        await SeedAsync(host, [groceries], milk, shop);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(
+            browser,
+            host,
+            $"/projects/{groceries.Id}");
+        await using var _ = context;
+        var dialog = page.Locator("dialog.project-dialog[open]");
+        var headings = page.Locator("main section.group > h2");
+        var notice = page.Locator(".notice");
+
+        await ChooseAsync(page, "Edit");
+        var box = dialog.GetByRole(
+            AriaRole.Checkbox,
+            new() { Name = "Checklist" });
+        await Expect(box).Not.ToBeCheckedAsync();
+        await box.CheckAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Save" })
+            .ClickAsync();
+
+        await Expect(dialog).ToHaveCountAsync(0);
+        await Expect(notice).ToContainTextAsync(
+            "Made the project 'Groceries' a checklist.");
+        await Expect(headings).ToHaveTextAsync(["Checklist"]);
+
+        var capture = page.GetByLabel("New item");
+        await capture.FillAsync("Eggs");
+        await capture.PressAsync("Enter");
+        await Expect(Row(page, "Eggs")).ToHaveCountAsync(1);
+        var complete = Button(Row(page, "Milk"), "Complete");
+        await Expect(complete).ToBeEnabledAsync();
+        await complete.ClickAsync();
+        await Expect(Row(page, "Milk")).ToHaveCountAsync(0);
+
+        // Opened again, the box is as it was saved.
+        await Expect(Options(page)).ToBeEnabledAsync();
+        await ChooseAsync(page, "Edit");
+        await Expect(box).ToBeCheckedAsync();
+
+        await page.GotoAsync("/next");
+        await Expect(page.Locator("main li.item > a"))
+            .ToHaveTextAsync(["Go shopping"]);
+    }
+
     // Delete asks first, naming the projects under it that go too, as
     // Todoist does; unlike Todoist, the deletion can be undone. The
     // page goes with the project, to its parent's, whose notice offers

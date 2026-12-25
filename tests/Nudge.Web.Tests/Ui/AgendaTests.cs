@@ -189,9 +189,31 @@ public sealed class AgendaTests : IAsyncLifetime
         Assert.Equal(0, agenda.Count);
     }
 
+    // A date put on a checklist's item is still a date to see, but
+    // the count is of tasks.
+    [Fact]
+    public void Checklist_IsListed_ButNotCounted()
+    {
+        var groceries = new Project("Groceries") { IsChecklist = true };
+        var milk = Due("Milk", Day);
+        milk.Project = groceries;
+        var eggs = Due("Eggs", Day.AddDays(-1));
+        eggs.Project = groceries;
+
+        var both = UiQueries.AgendaOf([milk, eggs, Due("Shop", Day)], Day);
+        var alone = UiQueries.AgendaOf([milk], Day);
+
+        Assert.Equal(["Eggs"], Titles(both.Overdue));
+        Assert.Equal(["Milk", "Shop"], Titles(both.Today));
+        Assert.Equal(1, both.Count);
+        Assert.Equal(0, alone.Count);
+        Assert.False(alone.IsEmpty);
+    }
+
     // The page and the count read the database; AgendaOf works on
     // every item, completed and deleted ones too. On items of every
-    // list, due date, defer date and state, they agree.
+    // list, due date, defer date and state, in no project, an
+    // ordinary one or a checklist, they agree.
     [Fact]
     public async Task Queries_AgreeWithAgendaOf()
     {
@@ -201,6 +223,12 @@ public sealed class AgendaTests : IAsyncLifetime
         int?[] offsets = [null, -9, -1, 0, 1, 6, 7, 8, 30];
         int?[] defers = [null, -1, 0, 1, 7];
         var n = 0;
+        Project?[] projects =
+        [
+            null,
+            new Project("Home"),
+            new Project("Groceries") { IsChecklist = true },
+        ];
         using (var scope = _host.Services.CreateScope())
         {
             var db = scope.ServiceProvider
@@ -223,6 +251,10 @@ public sealed class AgendaTests : IAsyncLifetime
                         {
                             item.DeferUntil = Day.AddDays(put);
                         }
+
+                        // By the defer dates' rounds, so that each
+                        // project meets every fate.
+                        item.Project = projects[n / 7 % 3];
 
                         // Six, not five: prime to the defer dates'
                         // count, so each defer date meets every fate.
@@ -264,6 +296,7 @@ public sealed class AgendaTests : IAsyncLifetime
         Assert.Equal(Ids(expected.Today), Ids(agenda.Today));
         Assert.Equal(Ids(expected.NextSevenDays), Ids(agenda.NextSevenDays));
         Assert.Equal(expected.Count, count);
+        Assert.True(count < expected.Overdue.Count + expected.Today.Count);
     }
 
     private static List<Guid> Ids(IEnumerable<Item> items)

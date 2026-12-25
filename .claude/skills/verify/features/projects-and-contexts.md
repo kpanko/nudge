@@ -5,6 +5,8 @@
 - Nested projects, and an item in a project
 - Contexts with case-insensitive unique names
 - Filtering items by project or context
+- A project marked as a checklist (`checklist` in the API, a box in the
+  page's Edit dialog): its items stay out of Next and the counts
 - Deleting a project with everything under it, as one undoable change
 
 ## How to get to it
@@ -57,6 +59,15 @@ nv_sql ctx-link "SELECT count(*) FROM ItemContexts
     WHERE upper(ItemId) = upper(?) AND upper(ContextId) = upper(?)" \
     "$ITEM" "$CTX"
 nv_expect "context: link row" 1 "$NV_ROWS"
+
+nv_api prj-checklist PATCH "/api/projects/$CHILD" '{"checklist":true}'
+nv_expect "checklist: set" true "$(nv_get data.checklist)"
+nv_expect "checklist: parent kept" "$PARENT" "$(nv_get data.parentId)"
+nv_sql prj-checklist-row "SELECT IsChecklist FROM Projects
+    WHERE upper(Id) = upper(?)" "$CHILD"
+nv_expect "checklist: row" 1 "$NV_ROWS"
+nv_api prj-checklist-null PATCH "/api/projects/$CHILD" '{"checklist":null}'
+nv_expect "checklist: null refused" 400 "$NV_STATUS"
 
 nv_api prj-delete DELETE "/api/projects/$PARENT"
 nv_expect "project: delete accepted" 200 "$NV_STATUS"

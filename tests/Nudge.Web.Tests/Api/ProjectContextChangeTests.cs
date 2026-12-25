@@ -51,6 +51,35 @@ public sealed class ProjectContextChangeTests : IDisposable
     }
 
     [Fact]
+    public async Task Project_Checklist_IsKept_UntilItIsChanged()
+    {
+        var made = await _api.WriteAsync(
+            "POST",
+            "/api/projects",
+            """{"name":"Groceries","checklist":true}""");
+        var path = $"/api/projects/{made["id"]!.GetValue<Guid>()}";
+        Assert.True(made["checklist"]!.GetValue<bool>());
+
+        var renamed = await _api.WriteAsync(
+            "PATCH",
+            path,
+            """{"name":"Food"}""");
+        Assert.True(renamed["checklist"]!.GetValue<bool>());
+
+        var refused = await _api.SendAsync(
+            "PATCH",
+            path,
+            """{"checklist":null}""");
+        Assert.Equal(400, (int)refused.Status);
+
+        var ordinary = await _api.WriteAsync(
+            "PATCH",
+            path,
+            """{"checklist":false}""");
+        Assert.False(ordinary["checklist"]!.GetValue<bool>());
+    }
+
+    [Fact]
     public async Task ProjectDelete_TakesEverythingUnderIt_InOneChange()
     {
         var house = await WriteCatalog.HouseWithContentsAsync(_api);
