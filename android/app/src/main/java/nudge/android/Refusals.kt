@@ -105,6 +105,7 @@ class Refusals(context: Context) {
             ChangeRow.ADD_REMINDER -> "Add a reminder"
             ChangeRow.REMOVE_REMINDER -> "Remove a reminder"
             ChangeRow.DELETE -> "Delete"
+            ChangeRow.CHECKLIST -> "Change the checklist setting"
             else -> "Change"
         }
 

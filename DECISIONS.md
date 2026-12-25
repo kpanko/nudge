@@ -4261,8 +4261,9 @@ dialog on the web. Its items stay on the Next actions list in the
 data, but every view leaves them out of Next and out of the counts:
 Today's, the inbox's, and the project's own number of open items. The
 trip is an ordinary task that the owner adds; Nudge does not offer
-one. The phone follows the setting but cannot change it, as it cannot
-rename a project either.
+one. On the phone the setting is under the gear on the project's page
+(added the same day, at the owner's asking), and goes through the
+change queue, so it needs no signal.
 
 - An item given a due date still shows under Today, uncounted: a date
   was put there to be seen.
