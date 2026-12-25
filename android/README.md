@@ -39,6 +39,10 @@ leaving out snoozed ones until they come back.
 
 ## Answering a reminder
 
+Tapping a reminder's notification opens the item's editor; closing it
+leaves the app open on the lists. The notification stays until it is
+answered.
+
 A reminder's notification has three buttons (DECISIONS.md,
 2026-12-14 "Reschedule and custom snooze on the reminder"):
 
