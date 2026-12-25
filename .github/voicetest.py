@@ -41,7 +41,9 @@ def sh(c): return adb("shell", c)
 def nodes():
     sh("uiautomator dump /sdcard/u.xml")
     return re.findall(r"<node [^>]*>", sh("cat /sdcard/u.xml"))
-def attr(n, k): return re.search(rf' {k}="([^"]*)"', n).group(1)
+def attr(n, k):
+    m = re.search(rf""" {k}=("[^"]*"|'[^']*')""", n)
+    return m.group(1)[1:-1] if m else ""
 def find(pred, what, tries=15):
     for _ in range(tries):
         for n in nodes():
@@ -122,7 +124,10 @@ def shot(name):
     print(f"SHOT {name} " + base64.b64encode(o.getvalue()).decode(), flush=True)
 sh(f"settings put secure voice_recognition_service {P}/nudge.android.FakeEars")
 print("recognizer", sh("settings get secure voice_recognition_service"))
-tap(text("Projects"), "Projects"); tap(text("Grocery"), "Grocery")
+time.sleep(5)
+tap(text("Projects"), "Projects"); time.sleep(2)
+if not seen("Grocery"): tap(text("Projects"), "Projects")
+tap(text("Grocery"), "Grocery")
 tap(desc("Project settings"), "gear")
 tap(text("Microphone on home screen"), "menu line"); time.sleep(3); shot("pin")
 tap(lambda n: attr(n, "text").lower() in ("add automatically", "add to home screen"), "pin question")
