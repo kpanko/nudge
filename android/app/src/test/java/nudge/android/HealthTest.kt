@@ -183,6 +183,22 @@ class HealthTest {
     }
 
     @Test
+    fun waiting_CountsAProjectApartFromItems() {
+        val facts = healthy.copy(
+            changes = listOf(
+                PendingChange(ChangeRow.EDIT, "a"),
+                PendingChange(ChangeRow.CHECKLIST, "p", json = "true"),
+                PendingChange(ChangeRow.CHECKLIST, "p", json = "false"),
+            ),
+        )
+
+        assertEquals(
+            "1 edited item, 1 edited project. Sent when there is a network.",
+            row(facts, "Waiting to send").detail,
+        )
+    }
+
+    @Test
     fun waiting_LeavesOutWhatTheServerTook() {
         val facts = healthy.copy(
             changes = listOf(PendingChange(ChangeRow.COMPLETE, "a", sent = true)),
