@@ -4,8 +4,8 @@
 @* A project page's head, in its live list (ProjectLive): the name,
    the parent, the projects in it, and a "Project options" menu with
    Edit and Delete, as Todoist's project page has. Edit opens a dialog
-   with the name and the parent project (which is how a project moves,
-   as in Todoist); Delete asks first, naming the projects under it
+   with the name, the parent project (which is how a project moves,
+   as in Todoist) and whether it is a checklist; Delete asks first, naming the projects under it
    that go too. Unlike Todoist's, a deletion can be undone. The
    dialogs are modal (see ProjectHead.razor.js); the menu is one of
    menus.js's. *@
@@ -79,6 +79,16 @@
                 }
             </select>
         </label>
+        <label class="check">
+            <input type="checkbox"
+                   @bind="_checklist"
+                   aria-describedby="checklist-help" />
+            Checklist
+        </label>
+        <p class="hint" id="checklist-help">
+            For a shopping list: its items stay out of Next and out of
+            the counts.
+        </p>
         @if (_editError is not null)
         {
             <p class="error" role="alert">@_editError</p>
@@ -129,6 +139,7 @@
 
     private string _name = "";
     private string _parentValue = "";
+    private bool _checklist;
     private string? _editError;
     private string _editKey = WebWrites.NewKey();
 
@@ -146,6 +157,9 @@
 
     [Parameter]
     public IReadOnlyList<ProjectLink> Children { get; set; } = [];
+
+    [Parameter]
+    public bool Checklist { get; set; }
 
     /// <summary>Every project as a tree, once the list has read it;
     /// until then the menu waits.</summary>
@@ -251,6 +265,7 @@
 
         _name = Name;
         _parentValue = CurrentParent();
+        _checklist = Checklist;
         _editError = null;
         _editKey = WebWrites.NewKey();
         await ShowAsync(_editDialog);
@@ -285,7 +300,8 @@
         var name = _name.Trim();
         var rename = name != Name;
         var move = _parentValue != CurrentParent();
-        if (!rename && !move)
+        var remake = _checklist != Checklist;
+        if (!rename && !move && !remake)
         {
             await CloseAsync(_editDialog);
             return;
@@ -294,7 +310,11 @@
         Guid? parentId = Guid.TryParse(_parentValue, out var id) ? id : null;
         var result = await Save(
             _editKey,
-            new ProjectEdit(rename ? name : null, move, parentId));
+            new ProjectEdit(
+                rename ? name : null,
+                move,
+                parentId,
+                remake ? _checklist : null));
         if (result is null)
         {
             return;

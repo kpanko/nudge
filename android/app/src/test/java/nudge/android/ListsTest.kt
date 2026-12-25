@@ -247,6 +247,33 @@ class ListsTest {
     }
 
     @Test
+    fun checklist_StaysOutOfNextAndTheCount_ButIsOnItsPageAndToday() {
+        val copy = copyOf(
+            Fixtures.item("1", "Milk").copy(projectId = "shop"),
+            Fixtures.item("2", "Eggs", due = "2026-11-20").copy(projectId = "shop"),
+            Fixtures.item("3", "Paint", due = "2026-11-20").copy(projectId = "home"),
+            Fixtures.item("4", "Go shopping"),
+        ).copy(
+            projects = listOf(
+                ProjectView("shop", "Groceries", checklist = true),
+                ProjectView("home", "Home"),
+            ),
+        )
+
+        assertEquals(
+            listOf("Paint", "Go shopping"),
+            Lists.nextByContext(copy, today).flatMap { g -> g.items.map { it.title } },
+        )
+        assertEquals(listOf("Eggs", "Paint"), Lists.today(copy, today).map { it.title })
+        assertEquals(1, Lists.todayCount(copy, today))
+        assertEquals(0, Lists.todayCount(copy, today, hidden = setOf("3")))
+        assertEquals(
+            listOf("Checklist" to listOf("Eggs", "Milk")),
+            Lists.project(copy, "shop").map { g -> g.name to g.items.map { it.title } },
+        )
+    }
+
+    @Test
     fun project_ItsItemsByList_InTheWebOrder() {
         val copy = copyOf(
             Fixtures.item("1", "Maybe", list = "someday").copy(projectId = "p"),

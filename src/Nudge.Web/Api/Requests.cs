@@ -166,6 +166,11 @@ public sealed class ProjectCreate
     public required string Name { get; init; }
 
     public Guid? ParentId { get; init; }
+
+    /// <summary>Whether it is a checklist, such as a shopping list,
+    /// whose items stay out of the next actions and the counts; false
+    /// if not given.</summary>
+    public bool? Checklist { get; init; }
 }
 
 /// <summary>Changes to a project. A property left out is left as it
@@ -175,6 +180,11 @@ public sealed class ProjectPatch
     public string? Name { get; init; }
 
     public Guid? ParentId { get; init; }
+
+    /// <summary>Whether it is a checklist, such as a shopping list,
+    /// whose items stay out of the next actions and the counts.
+    /// </summary>
+    public bool? Checklist { get; init; }
 }
 
 public sealed class ContextCreate

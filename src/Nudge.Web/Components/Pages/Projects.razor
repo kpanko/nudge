@@ -18,10 +18,17 @@ else
             <li style="@Indent(line)">
                 <a href="@($"/projects/{line.Project.Id}")">@line.Project.Name</a>
                 <span class="facts">
-                    <span class="fact">@line.OpenItems open</span>
-                    @if (!line.HasNextAction)
+                    @if (line.Project.IsChecklist)
                     {
-                        <span class="fact warn">no next action</span>
+                        <span class="fact">checklist</span>
+                    }
+                    else
+                    {
+                        <span class="fact">@line.OpenItems open</span>
+                        @if (!line.HasNextAction)
+                        {
+                            <span class="fact warn">no next action</span>
+                        }
                     }
                 </span>
             </li>

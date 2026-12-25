@@ -37,6 +37,7 @@ public sealed class OpenApiTests : IDisposable
             {
                 ["name"] = "\"Kitchen\"",
                 ["parentId"] = "null",
+                ["checklist"] = "true",
             },
             ["/api/contexts/{id}"] = new()
             {

@@ -76,11 +76,15 @@ public sealed record Agenda(
     IReadOnlyList<Item> Today,
     IReadOnlyList<Item> NextSevenDays)
 {
-    /// <summary>What the Today link counts: overdue and due today.
-    /// </summary>
-    public int Count => Overdue.Count + Today.Count;
+    /// <summary>What the Today link counts: overdue and due today,
+    /// but not a checklist's items, though they are listed.</summary>
+    public int Count => Overdue
+        .Concat(Today)
+        .Count(item => !UiQueries.OnChecklist(item));
 
-    public bool IsEmpty => Count == 0 && NextSevenDays.Count == 0;
+    public bool IsEmpty => Overdue.Count == 0
+        && Today.Count == 0
+        && NextSevenDays.Count == 0;
 
     /// <summary>The owner's today it was made for, so that a view
     /// tells deferred rows apart by the same day.</summary>
@@ -89,7 +93,8 @@ public sealed record Agenda(
 
 /// <summary>The counts the navigation shows beside its views.
 /// </summary>
-/// <param name="Inbox">Open items in the inbox.</param>
+/// <param name="Inbox">Open items in the inbox, but not a
+/// checklist's.</param>
 /// <param name="Today">Overdue and due today, as
 /// <see cref="Agenda.Count"/>.</param>
 /// <param name="Missed">Reminders on the Missed page.</param>
@@ -134,6 +139,13 @@ public sealed class UiQueries(
         return item.DeferUntil is { } until && until > Today();
     }
 
+    /// <summary>Whether the item is on a checklist, a project whose
+    /// items are neither next actions nor counted.</summary>
+    public static bool OnChecklist(Item item)
+    {
+        return item.Project?.IsChecklist == true;
+    }
+
     public async Task<IReadOnlyList<Item>> ListAsync(
         ItemState state,
         CancellationToken cancellationToken = default)
@@ -144,16 +156,17 @@ public sealed class UiQueries(
     }
 
     /// <summary>
-    /// The next actions that are not deferred past today, under each
-    /// of their contexts (so one with two contexts is under both),
-    /// contexts by name, and those without a context last.
+    /// The next actions that are not deferred past today, nor on a
+    /// checklist, under each of their contexts (so one with two
+    /// contexts is under both), contexts by name, and those without a
+    /// context last.
     /// </summary>
     public async Task<IReadOnlyList<ContextGroup>> NextActionsAsync(
         CancellationToken cancellationToken = default)
     {
         var items = (await OpenItemsAsync(cancellationToken))
             .Where(item => item.State == ItemState.NextAction)
-            .Where(item => !IsDeferred(item))
+            .Where(item => !IsDeferred(item) && !OnChecklist(item))
             .ToList();
         var groups = items
             .SelectMany(item => item.Contexts.Select(c => (c, item)))
@@ -398,9 +411,11 @@ public sealed class UiQueries(
     }
 
     /// <summary>
-    /// The navigation's counts: the inbox page's rows, the Today
-    /// link's count (<see cref="AgendaCountAsync"/>), and the Missed
-    /// page's rows, by the same rule as <see cref="MissedAsync"/>.
+    /// The navigation's counts: the inbox page's rows not on a
+    /// checklist, the Today link's count
+    /// (<see cref="AgendaCountAsync"/>), and the Missed page's rows, by
+    /// the same rule as <see cref="MissedAsync"/>. A missed reminder
+    /// counts on a checklist too: it must not go unseen.
     /// </summary>
     public async Task<ViewCounts> CountsAsync(
         CancellationToken cancellationToken = default)
@@ -418,14 +433,14 @@ public sealed class UiQueries(
             .Select(r => new MissedReminder(r.item, r.reminder, r.at!.Value))
             .ToList();
         return new ViewCounts(
-            open.Count(item => item.State == ItemState.Inbox),
+            InboxCount(open),
             await AgendaCountAsync(cancellationToken),
             (await NotSnoozedAsync(fired, now, cancellationToken)).Count);
     }
 
     /// <summary>
     /// The weekly review: the inbox to empty, projects that have no
-    /// next action of their own, waiting and someday to look over,
+    /// next action of their own (a checklist needs none), waiting and someday to look over,
     /// open items overdue (due before today) and those due in the
     /// next seven days (today and the six after it).
     /// </summary>
@@ -436,9 +451,10 @@ public sealed class UiQueries(
         var today = Today();
         var projects = await ProjectTreeAsync(cancellationToken);
         return new Review(
-            open.Count(item => item.State == ItemState.Inbox),
+            InboxCount(open),
             projects
-                .Where(line => !line.HasNextAction)
+                .Where(line => !line.HasNextAction
+                    && !line.Project.IsChecklist)
                 .Select(line => line.Project)
                 .ToList(),
             Ordered(open.Where(item => item.State == ItemState.WaitingFor)),
@@ -448,6 +464,12 @@ public sealed class UiQueries(
                 open.Where(
                     item => item.DueDate >= today
                         && item.DueDate < today.AddDays(7))));
+    }
+
+    private static int InboxCount(IEnumerable<Item> open)
+    {
+        return open.Count(
+            item => item.State == ItemState.Inbox && !OnChecklist(item));
     }
 
     /// <summary>The Today view, from the owner's today. Only the items
@@ -467,8 +489,8 @@ public sealed class UiQueries(
 
     /// <summary>
     /// What the Today link counts: items overdue or due today, by
-    /// <see cref="AgendaOf"/>'s rules, counted in the database
-    /// without loading any item.
+    /// <see cref="AgendaOf"/>'s rules and not on a checklist, counted
+    /// in the database without loading any item.
     /// </summary>
     public async Task<int> AgendaCountAsync(
         CancellationToken cancellationToken = default)
@@ -477,6 +499,7 @@ public sealed class UiQueries(
         return await db.Items
             .IgnoreAutoIncludes()
             .Where(OnAgenda(today, today))
+            .Where(item => item.Project == null || !item.Project.IsChecklist)
             .CountAsync(cancellationToken);
     }
 
