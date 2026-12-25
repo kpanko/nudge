@@ -56,7 +56,11 @@ def editor(title):
     find(lambda n: "EditText" in attr(n, "class")
          and attr(n, "text") == title, "editor of " + title)
 def lists(): find(text("Inbox"), "lists")
+def groups():
+    print("NOTIFS", re.findall(r"NotificationRecord\(.*?pkg=io.github.kpanko.*?tag=\S+|groupKey=\S*kpanko\S*",
+          sh("dumpsys notification --noredact")), flush=True)
 def shade(title):
+    groups()
     # The last run tapped the home screen's Nudge icon through a shade
     # that was still moving: wait until the row stays put.
     def row(n): return (attr(n, "text") == title
