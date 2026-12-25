@@ -4277,6 +4277,9 @@ use. Two things said in one breath become one item. Look at Gemini
 again if it stops asking about each item, or opens AppFunctions to
 any app.
 
+**Withdrawn the same day:** the owner did not find the button useful, so
+it was taken out. The findings above about the other ways still stand.
+
 ---
 
 ## 2026-12-25 A project can be a checklist

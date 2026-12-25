@@ -174,7 +174,6 @@ class MainActivity : ComponentActivity() {
                         completeNow = model::completeNow,
                         dismissRefused = model::dismissRefused,
                         toggleOnIcon = model::toggleOnIcon,
-                        pinMicrophone = model::pinMicrophone,
                         toggleChecklist = model::toggleChecklist,
                     ),
                     opening,
@@ -268,8 +267,6 @@ class MainActions(
     val dismissRefused: (List<Refusal>) -> Unit,
     /** Puts a project on the app icon's long-press menu, or off. */
     val toggleOnIcon: (ProjectView) -> Unit,
-    /** Offers a home screen button that adds to a project by voice. */
-    val pinMicrophone: (ProjectView) -> Unit,
     /** Makes a project a checklist, or an ordinary one again. */
     val toggleChecklist: (ProjectView) -> Unit,
 )
@@ -470,7 +467,6 @@ fun MainScreen(
                     onSync = actions.sync,
                     onTick = tick,
                     onToggleOnIcon = actions.toggleOnIcon,
-                    onPinMicrophone = actions.pinMicrophone,
                     onToggleChecklist = actions.toggleChecklist,
                     modifier = Modifier.weight(1f),
                 )
@@ -554,7 +550,6 @@ private fun ListsView(
     onSync: () -> Unit,
     onTick: (ItemView) -> Unit,
     onToggleOnIcon: (ProjectView) -> Unit,
-    onPinMicrophone: (ProjectView) -> Unit,
     onToggleChecklist: (ProjectView) -> Unit,
     modifier: Modifier,
 ) {
@@ -635,7 +630,6 @@ private fun ListsView(
                             onClose = { onOpenProject(null) },
                             onIcon = shown.id in state.onIcon,
                             onToggleOnIcon = { onToggleOnIcon(shown) },
-                            onPinMicrophone = { onPinMicrophone(shown) },
                             onToggleChecklist = { onToggleChecklist(shown) },
                         ) { item ->
                             // Every row is in this project; none names it.
@@ -763,7 +757,6 @@ private fun ProjectPage(
     onClose: () -> Unit,
     onIcon: Boolean,
     onToggleOnIcon: () -> Unit,
-    onPinMicrophone: () -> Unit,
     onToggleChecklist: () -> Unit,
     row: @Composable (ItemView) -> Unit,
 ) {
@@ -792,7 +785,6 @@ private fun ProjectPage(
                     ProjectMenu(
                         onIcon,
                         onToggleOnIcon,
-                        onPinMicrophone,
                         project.checklist,
                         onToggleChecklist,
                     )
@@ -833,7 +825,6 @@ private fun ProjectPage(
 private fun ProjectMenu(
     onIcon: Boolean,
     onToggleOnIcon: () -> Unit,
-    onPinMicrophone: () -> Unit,
     checklist: Boolean,
     onToggleChecklist: () -> Unit,
 ) {
@@ -854,13 +845,6 @@ private fun ProjectMenu(
                 onClick = {
                     open = false
                     onToggleOnIcon()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("Microphone on home screen") },
-                onClick = {
-                    open = false
-                    onPinMicrophone()
                 },
             )
             DropdownMenuItem(
