@@ -31,7 +31,7 @@ jobs:
         working-directory: android
         run: |
           sed -i 's/android:allowBackup="false"/android:allowBackup="false" android:usesCleartextTraffic="true"/' app/src/main/AndroidManifest.xml
-          ./gradlew assembleRelease -PnudgeVersionCode=99999
+          for t in 1 2 3; do ./gradlew assembleRelease -PnudgeVersionCode=99999 && break; sleep 20; done
       - name: Drive
         run: |
           timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emu.log; exit 1; }
