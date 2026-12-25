@@ -646,6 +646,24 @@ object Alarms {
         return true
     }
 
+    /** Makes [projectId] a [checklist], or an ordinary project:
+     * queued, and shown at once. False if it could not be saved. */
+    fun setChecklist(context: Context, projectId: String, checklist: Boolean): Boolean {
+        try {
+            changes(context).add(
+                ChangeRow.CHECKLIST,
+                projectId,
+                NudgeJson.encodeToString(ChecklistBody.serializer(), ChecklistBody(checklist)),
+            )
+        } catch (e: IOException) {
+            return false
+        }
+
+        CompleteWorker.sendSoon(context)
+        _completed.value += 1
+        return true
+    }
+
     /** Deletes [itemId]: queued, hidden at once, its alarms and
      * notifications taken down. */
     fun deleteItem(context: Context, itemId: String): Boolean {

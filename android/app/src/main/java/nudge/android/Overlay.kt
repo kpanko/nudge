@@ -49,6 +49,11 @@ object Overlay {
                 continue
             }
 
+            if (change.kind == ChangeRow.CHECKLIST) {
+                shown = checklist(shown, change)
+                continue
+            }
+
             val item = shown.items.find { it.id == change.itemId } ?: continue
             shown = when (change.kind) {
                 ChangeRow.COMPLETE -> complete(shown, item, change, today, hidden)
@@ -106,6 +111,18 @@ object Overlay {
             edited = edited.copy(deadline = text("deadline"))
         }
         return edited
+    }
+
+    /** The project made a checklist, or an ordinary one again. */
+    private fun checklist(copy: LocalCopy, change: PendingChange): LocalCopy {
+        val set = change.json?.let {
+            runCatching { NudgeJson.decodeFromString(ChecklistBody.serializer(), it) }.getOrNull()
+        } ?: return copy
+        return copy.copy(
+            projects = copy.projects.map {
+                if (it.id == change.itemId) it.copy(checklist = set.checklist) else it
+            },
+        )
     }
 
     /** The new item, unless the copy has it already (the server's
