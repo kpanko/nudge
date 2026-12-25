@@ -30,8 +30,7 @@ class HealthTest {
         lastFiredAt = now - 120 * minute,
         testAlarmFor = 0,
         testAlarmFiredAt = 0,
-        waitingCompletes = 0,
-        waitingReschedules = 0,
+        changes = emptyList(),
         waitingDeliveries = 0,
     )
 
@@ -102,11 +101,11 @@ class HealthTest {
 
     @Test
     fun anUnreadableFile_IsFlagged_NotShownAsEmpty() {
-        val facts = healthy.copy(pendingAlarms = null, waitingReschedules = null)
+        val facts = healthy.copy(pendingAlarms = null, changes = null)
 
         assertFalse(row(facts, "Reminder alarms").ok)
         assertFalse(row(facts, "Waiting to send").ok)
-        assertTrue(row(facts, "Waiting to send").detail.contains("reschedules"))
+        assertTrue(row(facts, "Waiting to send").detail.contains("changes"))
     }
 
     @Test
@@ -133,12 +132,63 @@ class HealthTest {
 
     @Test
     fun waiting_CountsWhatIsQueued() {
-        val facts = healthy.copy(waitingCompletes = 1, waitingDeliveries = 4)
+        val facts = healthy.copy(
+            changes = listOf(PendingChange(ChangeRow.COMPLETE, "a")),
+            waitingDeliveries = 4,
+        )
 
         assertEquals(
             "1 completion, 4 delivery log entries. Sent when there is a network.",
             row(facts, "Waiting to send").detail,
         )
+    }
+
+    @Test
+    fun waiting_CountsEveryKindOfChange() {
+        val facts = healthy.copy(
+            changes = listOf(
+                PendingChange(ChangeRow.CREATE, "new"),
+                PendingChange(ChangeRow.DUE, "a", date = "2026-12-26"),
+                PendingChange(ChangeRow.SKIP, "b", occurrence = "2026-12-25"),
+                PendingChange(ChangeRow.DELETE, "c"),
+                PendingChange(ChangeRow.DELETE, "d"),
+            ),
+        )
+
+        assertEquals(
+            "2 reschedules, 1 new item, 2 deleted items." +
+                " Sent when there is a network.",
+            row(facts, "Waiting to send").detail,
+        )
+    }
+
+    @Test
+    fun waiting_CountsTheEditsOfOneItemOnce() {
+        val kinds = listOf(
+            ChangeRow.EDIT,
+            ChangeRow.CLEAR_DUE,
+            ChangeRow.ADD_CONTEXT,
+            ChangeRow.REMOVE_CONTEXT,
+            ChangeRow.REPEAT,
+            ChangeRow.STOP_REPEAT,
+            ChangeRow.ADD_REMINDER,
+            ChangeRow.REMOVE_REMINDER,
+        )
+        val facts = healthy.copy(changes = kinds.map { PendingChange(it, "a") })
+
+        assertEquals(
+            "1 edited item. Sent when there is a network.",
+            row(facts, "Waiting to send").detail,
+        )
+    }
+
+    @Test
+    fun waiting_LeavesOutWhatTheServerTook() {
+        val facts = healthy.copy(
+            changes = listOf(PendingChange(ChangeRow.COMPLETE, "a", sent = true)),
+        )
+
+        assertEquals("Nothing.", row(facts, "Waiting to send").detail)
     }
 
     @Test

@@ -47,8 +47,8 @@ data class HealthFacts(
     val lastFiredAt: Long,
     val testAlarmFor: Long,
     val testAlarmFiredAt: Long,
-    val waitingCompletes: Int?,
-    val waitingReschedules: Int?,
+    /** The change queue, with those sent but not yet synced back. */
+    val changes: List<PendingChange>?,
     val waitingDeliveries: Int?,
 )
 
@@ -196,14 +196,14 @@ object Health {
         }
         rows += testRow(facts, zone)
 
-        val queues = listOf(
-            facts.waitingCompletes to "completion",
-            facts.waitingReschedules to "reschedule",
-            facts.waitingDeliveries to "delivery log entry",
+        val unread = listOfNotNull(
+            "changes".takeIf { facts.changes == null },
+            "delivery log entries".takeIf { facts.waitingDeliveries == null },
         )
-        val unread = queues.filter { it.first == null }.map { "${it.second}s" }
-        val waiting = queues.mapNotNull { (n, what) -> n?.let { it to what } }
-            .filter { it.first > 0 }
+        val waiting = (
+            unsent(facts.changes.orEmpty()) +
+                ((facts.waitingDeliveries ?: 0) to "delivery log entry")
+            ).filter { it.first > 0 }
         rows += if (unread.isNotEmpty()) {
             HealthRow(
                 "Waiting to send",
@@ -223,6 +223,38 @@ object Health {
         }
         rows += HealthRow("App version", facts.version, ok = true)
         return rows
+    }
+
+    /**
+     * How many of each sort of change the server has yet to take.
+     * Saving the editor once can queue several changes to an item,
+     * so edits are counted by item.
+     */
+    private fun unsent(changes: List<PendingChange>): List<Pair<Int, String>> {
+        val sorts = changes.filter { !it.sent }.groupBy {
+            when (it.kind) {
+                ChangeRow.COMPLETE -> "completion"
+                ChangeRow.DUE, ChangeRow.SKIP -> "reschedule"
+                ChangeRow.CREATE -> "new item"
+                ChangeRow.DELETE -> "deleted item"
+                else -> "edited item"
+            }
+        }
+        return listOf(
+            "completion",
+            "reschedule",
+            "new item",
+            "edited item",
+            "deleted item",
+        ).map { sort ->
+            val of = sorts[sort].orEmpty()
+            val n = if (sort == "edited item") {
+                of.distinctBy { it.itemId }.size
+            } else {
+                of.size
+            }
+            n to sort
+        }
     }
 
     private fun testRow(facts: HealthFacts, zone: ZoneId): HealthRow {
@@ -339,8 +371,7 @@ object Health {
             lastFiredAt = settings.lastFiredAt,
             testAlarmFor = settings.testAlarmFor,
             testAlarmFiredAt = settings.testAlarmFiredAt,
-            waitingCompletes = orNull { Alarms.completes(context).load().size },
-            waitingReschedules = orNull { Alarms.reschedules(context).load().size },
+            changes = orNull { Alarms.changes(context).load() },
             waitingDeliveries = orNull { Alarms.deliveries(context).load().size },
         )
     }
