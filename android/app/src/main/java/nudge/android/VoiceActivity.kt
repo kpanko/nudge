@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -300,6 +301,12 @@ class VoiceActivity : ComponentActivity() {
             FilledIconButton(
                 onClick = { if (listening) stop() else start() },
                 modifier = Modifier.size(72.dp),
+                // Solid only while it listens.
+                colors = if (listening) {
+                    IconButtonDefaults.filledIconButtonColors()
+                } else {
+                    IconButtonDefaults.filledTonalIconButtonColors()
+                },
             ) {
                 Icon(
                     painterResource(R.drawable.ic_mic),
