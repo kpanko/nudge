@@ -228,7 +228,7 @@ object Health {
     /**
      * How many of each sort of change the server has yet to take.
      * Saving the editor once can queue several changes to an item,
-     * so edits are counted by item.
+     * so edits are counted by item, and a project's by project.
      */
     private fun unsent(changes: List<PendingChange>): List<Pair<Int, String>> {
         val sorts = changes.filter { !it.sent }.groupBy {
@@ -237,6 +237,7 @@ object Health {
                 ChangeRow.DUE, ChangeRow.SKIP -> "reschedule"
                 ChangeRow.CREATE -> "new item"
                 ChangeRow.DELETE -> "deleted item"
+                ChangeRow.CHECKLIST -> "edited project"
                 else -> "edited item"
             }
         }
@@ -246,9 +247,10 @@ object Health {
             "new item",
             "edited item",
             "deleted item",
+            "edited project",
         ).map { sort ->
             val of = sorts[sort].orEmpty()
-            val n = if (sort == "edited item") {
+            val n = if (sort.startsWith("edited")) {
                 of.distinctBy { it.itemId }.size
             } else {
                 of.size

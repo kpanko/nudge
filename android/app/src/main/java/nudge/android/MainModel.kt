@@ -143,6 +143,21 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Makes [project] a checklist, or an ordinary project again. */
+    fun toggleChecklist(project: ProjectView) {
+        val app = getApplication<Application>()
+        val said = when {
+            !Alarms.setChecklist(app, project.id, !project.checklist) ->
+                "Could not save it. Try again."
+            project.checklist ->
+                "${project.name} is an ordinary project again."
+            else ->
+                "${project.name} is a checklist: its items stay out of Next and the counts."
+        }
+        Toast.makeText(app, said, Toast.LENGTH_LONG).show()
+        reload()
+    }
+
     /**
      * Ticks [item] in the lists: it leaves them at once, and is
      * completed when its Undo goes ([completeNow]) or after

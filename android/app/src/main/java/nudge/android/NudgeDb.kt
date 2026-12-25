@@ -123,6 +123,10 @@ data class ChangeRow(
 
         /** DELETE /api/items/{id}. */
         const val DELETE = "delete"
+
+        /** PATCH /api/projects/{id} with [json], a [ChecklistBody]:
+         * [itemId] is the project's id here. */
+        const val CHECKLIST = "checklist"
     }
 }
 
