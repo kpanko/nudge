@@ -24,9 +24,8 @@ import kotlinx.coroutines.flow.StateFlow
  * (`AlarmManager.setAlarmClock`, which fires in Doze and with no
  * signal) and their notifications: Complete, Snooze 10 minutes,
  * Snooze 1 hour. Swiping one away is not an answer: it comes back
- * once, in [RENOTIFY_MS], in case it was a slip; swiped again it
- * stays in Missed only. One left showing waits quietly: putting it up
- * again (every refresh does) only updates it, with no new sound or
+ * in [RENOTIFY_MS], each time. One left showing waits quietly:
+ * putting it up again (every refresh does) only updates it, with no new sound or
  * pop-up. Built on what the alarm spike (M2) proved on the
  * owner's phone. Everything it needs is in files, so the receivers
  * work in a process started just for them.
@@ -50,8 +49,8 @@ object Alarms {
     const val SNOOZE_SHORT_MS = 10L * 60 * 1000
     const val SNOOZE_LONG_MS = 60L * 60 * 1000
 
-    /** A swiped notification comes back this much later, once. */
-    const val RENOTIFY_MS = 10L * 60 * 1000
+    /** A swiped notification comes back this much later. */
+    const val RENOTIFY_MS = 60L * 1000
 
     internal const val CHANNEL_ID = "reminders"
 
@@ -353,25 +352,6 @@ object Alarms {
                     }
                     confirmCompleted(context, firing, title)
                     _completed.value += 1
-                }
-
-                action == ACTION_SWIPED && Firings.swipeEnds(firing, now) -> {
-                    // Swiped again, or at the end of its day.
-                    sayOnce(context, "It will not come back. It is listed in Missed.")
-                    store.save(
-                        book.replace(
-                            firing.copy(
-                                state = FiringState.Done,
-                                answeredAtMs = now,
-                                answerId = null,
-                            ),
-                        ),
-                    )
-                    Undo.answered(firing)
-                    report(
-                        context,
-                        listOf(DeliveryEntry.of(firing, DeliveryKind.Swiped, now)),
-                    )
                 }
 
                 action == ACTION_SNOOZE_SHORT
@@ -1043,8 +1023,6 @@ object Alarms {
             store.save(store.load().replace(shown))
         }
 
-        val left = firing.dueMs + Firings.SHOW_FOR_MS -
-            System.currentTimeMillis()
         val zone = copy?.let { zoneOf(it.timeZone) } ?: ZoneId.systemDefault()
         val text = item?.due?.let { Words.due(it, LocalDate.now(zone)) }
             ?: Words.instant(Instant.ofEpochMilli(firing.fireAtMs), zone)
@@ -1066,7 +1044,6 @@ object Alarms {
             // Refreshes after each sync put it up again; only the
             // first time, or after a swipe, may sound or pop up.
             .setOnlyAlertOnce(true)
-            .setTimeoutAfter(maxOf(left, 1L))
             .setContentIntent(editIntent(context, firing))
             // Each on its own: Android bundles ungrouped ones, and a
             // tap on the bundle only opens the app.

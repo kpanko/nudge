@@ -54,8 +54,7 @@ data class Firing(
      * missed, though not completed. */
     val rescheduled: Boolean = false,
     /** The end of the latest snooze picked for it, kept when it
-     * fires or is swiped: it stays live for [Firings.SHOW_FOR_MS]
-     * after this, not only after its fire time. */
+     * fires or is swiped. */
     val snoozeEndMs: Long? = null,
     /** Swiped away since it last rang, so it comes back; its
      * notification then says why. */
@@ -85,22 +84,17 @@ data class FiringPlan(
 )
 
 object Firings {
-    /** A firing that came due longer ago than this is not shown:
-     * the web app's Missed page lists it. As the web alerts do. */
+    /** A firing new to this phone that came due longer ago than this
+     * is not shown: the web app's Missed page lists it. One the
+     * phone knows stays until it is answered. */
     const val SHOW_FOR_MS = 24L * 60 * 60 * 1000
-
-    /** Whether a swipe of [firing] ends it. The first one may be a
-     * slip, so it comes back; a second is meant. */
-    fun swipeEnds(firing: Firing, nowMs: Long): Boolean =
-        firing.swiped || firing.dueMs <= nowMs - SHOW_FOR_MS
 
     fun keyOf(time: ReminderTime): String = "${time.reminderId}@${time.fireAt}"
 
     /**
      * The firings the copy calls for now. Ones already known keep
-     * their state unless they came due more than [SHOW_FOR_MS] ago,
-     * which makes them done; new ones are set for their time, or for
-     * now if they came due in the last day; older ones are done.
+     * their state, however old; new ones are set for their time, or
+     * for now if they came due in the last day; older ones are done.
      * Firings of items being completed on this phone are done, and
      * stay so until the copy no longer has them, so a completion sent
      * before a failed sync cannot fire again. Firings of items being
@@ -139,9 +133,6 @@ object Firings {
                         snoozedUntilMs = null,
                         shown = false,
                     )
-
-                    old.dueMs <= nowMs - SHOW_FOR_MS ->
-                        known.copy(state = FiringState.Done)
 
                     else -> known
                 }
