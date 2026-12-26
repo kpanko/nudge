@@ -1020,9 +1020,10 @@ object Alarms {
         ensureChannel(notifications)
         val item = copy?.items?.find { it.id == firing.itemId }
         val occurrence = item?.repeat?.occurrence
-        if (occurrence != firing.occurrence) {
+        val dueWas = firing.dueWas ?: item?.let { Firings.dueKey(it) }
+        if (occurrence != firing.occurrence || dueWas != firing.dueWas) {
             val store = firings(context)
-            val shown = firing.copy(occurrence = occurrence)
+            val shown = firing.copy(occurrence = occurrence, dueWas = dueWas)
             store.save(store.load().replace(shown))
         }
 

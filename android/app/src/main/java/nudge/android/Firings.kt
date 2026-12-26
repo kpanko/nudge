@@ -64,6 +64,9 @@ data class Firing(
     /** The answer given elsewhere that it follows now; see
      * [Firings.answered]. */
     val answerId: String? = null,
+    /** The item's due date and time when it first rang, as
+     * [Firings.dueKey] writes them; null before that. */
+    val dueWas: String? = null,
 ) {
     /** When it counts as having come due, for how long it is shown:
      * its fire time, or the end of a later snooze. */
@@ -89,6 +92,9 @@ object Firings {
      * phone knows stays until it is answered. */
     const val SHOW_FOR_MS = 24L * 60 * 60 * 1000
 
+    fun dueKey(item: ItemView): String =
+        item.due?.let { "${it.date} ${it.time.orEmpty()}" }.orEmpty()
+
     fun keyOf(time: ReminderTime): String = "${time.reminderId}@${time.fireAt}"
 
     /**
@@ -100,8 +106,9 @@ object Firings {
      * before a failed sync cannot fire again. Firings of items being
      * rescheduled on this phone are put down the same way; once the
      * reschedule has gone, one still in the copy and still to come
-     * (a reminder at a fixed time) is set again. Firings no longer
-     * in the copy are dropped.
+     * (a reminder at a fixed time) is set again. One that rang for
+     * another due date than the item now has is done. Firings no
+     * longer in the copy are dropped.
      */
     fun plan(
         copy: LocalCopy?,
@@ -111,6 +118,7 @@ object Firings {
         rescheduling: Set<String> = emptySet(),
     ): FiringPlan {
         val known = book.firings.associateBy { it.key }
+        val due = copy?.items.orEmpty().associate { it.id to dueKey(it) }
         var nextCode = book.nextCode
         val kept = mutableListOf<Firing>()
         for (time in copy?.reminderTimes.orEmpty()) {
@@ -132,7 +140,16 @@ object Firings {
                         alarmAtMs = old.fireAtMs,
                         snoozedUntilMs = null,
                         shown = false,
+                        dueWas = null,
                     )
+
+                    // Moved elsewhere since it rang, or done for that
+                    // date: answered, though a reminder at a fixed
+                    // time is still in the copy.
+                    old.state != FiringState.Done
+                        && old.dueWas != null
+                        && due[time.itemId] != old.dueWas ->
+                        known.copy(state = FiringState.Done, rescheduled = true)
 
                     else -> known
                 }

@@ -222,4 +222,30 @@ class FiringsTest {
         assertEquals(done, after(done, answer("x")))
         assertEquals(showing(), after(showing()))
     }
+
+    @Test
+    fun aFixedReminderThatRang_IsDone_OnceItsItemMoves() {
+        val copy = copyWith(time("a", "r1", "2026-11-20T10:00:00Z"))
+        val book = Firings.plan(copy, FiringBook(), emptySet(), now).book
+        val rang = book.copy(
+            firings = book.firings.map {
+                it.copy(
+                    state = FiringState.Showing,
+                    dueWas = Firings.dueKey(copy.items.single()),
+                )
+            },
+        )
+        val moved = copy.copy(
+            items = copy.items.map { it.copy(due = DueView("2026-12-01")) },
+        )
+
+        val same = Firings.plan(copy, rang, emptySet(), now).book
+        val after = Firings.plan(moved, rang, emptySet(), now).book
+
+        assertEquals(rang, same)
+        assertEquals(FiringState.Done, after.firings.single().state)
+        assertTrue(after.firings.single().rescheduled)
+        // One yet to ring is not touched.
+        assertEquals(book, Firings.plan(moved, book, emptySet(), now).book)
+    }
 }
