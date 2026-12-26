@@ -60,7 +60,7 @@ class CompleteWorker(
             }
 
             // One just made waits here for its Undo to go.
-            if (!Undo.claim(applicationContext, signIn.serverUrl, pending.key)) {
+            if (!Undo.claim(applicationContext, signIn.serverUrl, pending)) {
                 continue
             }
 
