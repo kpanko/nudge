@@ -245,10 +245,12 @@ time.sleep(14); check("ring-not-sent", not sent("ring") and bool(dumped("Item ri
 button("once", "Complete"); check("once-sent", until(lambda: sent("once"), 30), sent("once"))
 # Swipe: the toast, then why it came back
 sh("cmd statusbar expand-notifications"); time.sleep(2)
-row = [n for n in nodes() if attr(n, "text") == "Item swipe"]
-if row:
+for _ in range(4):
+    row = [n for n in nodes() if attr(n, "text") == "Item swipe"]
+    if not row: break
     b = list(map(int, re.findall(r"\d+", attr(row[0], "bounds")))); y = (b[1]+b[3])//2
-    sh(f"input swipe 200 {y} 1050 {y} 200")
+    sh(f"input swipe 200 {y} 1050 {y} 200"); time.sleep(1)
+    if not dumped("Item swipe"): break
 time.sleep(.8); check("swiped", until(lambda: not dumped("Item swipe"), 5), len(row))
 sh("cmd statusbar collapse"); time.sleep(1); shot("swiped-toast")
 sh("settings put global auto_time 0"); later = int(sh("date +%s")) + 11 * 60
