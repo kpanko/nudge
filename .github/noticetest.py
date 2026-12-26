@@ -249,16 +249,16 @@ def up(i):
     code = None
     dump = sh("dumpsys notification --noredact").split("Notification List")[-1].split("Snoozed")[0]
     return ("Item " + i) in dump.split("mArchive")[0]
-def sync():
+def resync():
     """The app opened, as a push would have it sync."""
     sh("input keyevent HOME"); time.sleep(1)
     sh(f"am start -W -n {P}/nudge.android.MainActivity"); time.sleep(4)
-sync()
+resync()
 check("all-up", up("gone") and up("once") and up("ring"))
 sh("cmd statusbar expand-notifications"); time.sleep(2); shot("before"); sh("cmd statusbar collapse")
 soon = d.datetime.now(d.timezone.utc) + d.timedelta(seconds=45)
 ANSWERS += [answer("a1", "gone"), answer("a2", "once", soon), answer("a3", "swipe", soon + d.timedelta(hours=5))]
-sync()
+resync()
 check("quieted", until(lambda: not up("gone") and not up("once") and not up("swipe"), 10), up("gone"), up("once"), up("swipe"))
 check("others-stay", up("ring"))
 sh("cmd statusbar expand-notifications"); time.sleep(2); shot("quiet"); sh("cmd statusbar collapse")
@@ -266,7 +266,7 @@ tap(text("Missed"), "missed"); time.sleep(2); t = texts()
 check("missed", "Item gone" in t and "Item swipe" not in t, t)
 check("snooze-ends", until(lambda: up("once"), 60))
 ANSWERS[:] = [a for a in ANSWERS if a["id"] == "a2"]
-sync()
+resync()
 check("undone-rings", until(lambda: up("gone") and up("swipe"), 10), up("gone"), up("swipe"))
 sh("cmd statusbar expand-notifications"); time.sleep(2); shot("again"); sh("cmd statusbar collapse")
 print(adb("logcat", "-d", "-b", "crash")[-1500:])
