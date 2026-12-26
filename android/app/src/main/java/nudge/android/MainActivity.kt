@@ -394,7 +394,7 @@ fun MainScreen(
                         next?.second ?: LocalDate.now(),
                     ),
                     actionLabel = "Undo",
-                    duration = SnackbarDuration.Short,
+                    duration = SnackbarDuration.Long,
                 )
                 if (undoFor == item.id) {
                     undoFor = null
@@ -416,7 +416,8 @@ fun MainScreen(
             val answer = snackbar.showSnackbar(
                 message = offer.text,
                 actionLabel = "Undo",
-                duration = SnackbarDuration.Short,
+                // Ten seconds, within Undo.HOLD_MS.
+                duration = SnackbarDuration.Long,
             )
             onAnswered(offer, answer == SnackbarResult.ActionPerformed)
         }
