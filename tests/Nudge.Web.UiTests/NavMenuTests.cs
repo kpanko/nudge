@@ -116,6 +116,60 @@ public sealed class NavMenuTests
         await Expect(more).Not.ToHaveClassAsync(Active);
     }
 
+    // Half a window, between a phone and a laptop: nothing is cut off,
+    // and the last views are behind More, opening below it.
+    [PlaywrightTheory]
+    [InlineData(641)]
+    [InlineData(800)]
+    [InlineData(960)]
+    [InlineData(1240)]
+    public async Task HalfAWindow_NothingInTheHeaderIsCutOff(int width)
+    {
+        await using var host = await BrowserHost.StartAsync();
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        await using var context = await browser.NewContextAsync(
+            new BrowserNewContextOptions
+            {
+                BaseURL = host.BaseAddress,
+                IgnoreHTTPSErrors = true,
+                ViewportSize = new ViewportSize { Width = width, Height = 700 },
+            });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/today");
+        await BrowserHost.WaitUntilLiveAsync(page);
+
+        var whole = new LocatorAssertionsToBeInViewportOptions { Ratio = 1 };
+        var nav = page.Locator("nav.views");
+        foreach (var name in new[]
+        {
+            "Search", "Today", "Inbox", "Next", "Projects",
+        })
+        {
+            await Expect(Link(nav, name)).ToBeInViewportAsync(whole);
+        }
+
+        await Expect(Button(page, "Menu")).ToBeInViewportAsync(whole);
+        var box = await page.Locator(".quick-add input[type=text]")
+            .BoundingBoxAsync();
+        Assert.True(box!.Width > 180, $"the add box is {box.Width} wide");
+        Assert.Equal(
+            width,
+            await page.EvaluateAsync<int>(
+                "() => document.documentElement.scrollWidth"));
+
+        await Button(page, "More").ClickAsync();
+        foreach (var name in new[]
+        {
+            "Waiting", "Someday", "Review", "Missed",
+        })
+        {
+            await Expect(Link(page.Locator("#more-views"), name))
+                .ToBeInViewportAsync(whole);
+        }
+    }
+
     [PlaywrightFact]
     public async Task Desktop_MenuHoldsChangesAndSignOut()
     {
