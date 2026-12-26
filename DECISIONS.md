@@ -4313,3 +4313,29 @@ asks, before anyone has missed it.
 out items whose project is a checklist, past completions included.
 planning-agent is not told which projects are checklists; it sees
 only their dated items.
+
+---
+
+## 2026-12-26 Every action says what it did
+
+**Context:** Reschedule on a phone reminder closed without a word (PR
+#124), and an audit found the same elsewhere. The owner: "Everything
+should give some feedback."
+
+**Decision:** No action, on the phone or the web, ends without saying
+what came of it, a failure included. The forms:
+
+- **Phone, a reminder's sheet** (Snooze, Reschedule): the sheet turns
+  into the outcome and closes by itself when all went well.
+- **Phone, a button on the notification itself** (Complete): the
+  notification turns into the outcome for six seconds. A toast would
+  be hidden behind the open shade.
+- **Phone, a screen that closes** (the item menu, the editor): a toast
+  over what shows next. Completing always offers Undo in the lists.
+- **Web:** the Undo bar, in words that name the item and the place. A
+  capture is "Added 'milk' to the inbox", which replaces the "Create
+  item" kept for the time being on 2026-12-05.
+- **Web, reminder alerts:** a line where the alert was, with Undo.
+
+**Consequences:** A new action needs its words from the start
+(`Feedback.kt`, `ChangeWords.cs`).
