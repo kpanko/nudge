@@ -132,7 +132,9 @@ public sealed class WebWrites(
             [],
             Described<ItemCreate, ItemView>(
                 ItemEndpoints.CreateAsync,
-                _ => ChangeWords.Captured));
+                write => ChangeWords.Captured(
+                    Added<Item>(write.Db),
+                    Today(write))));
     }
 
     /// <summary>Captures a line its date words and tokens were read
@@ -212,9 +214,6 @@ public sealed class WebWrites(
             present.Add("deadline");
         }
 
-        var described = captured.Due is not null
-            || captured.Repeat is not null
-            || captured.HasTokens;
         return RunAsync<ItemCreate, ItemView>(
             key,
             "POST",
@@ -236,53 +235,9 @@ public sealed class WebWrites(
             [],
             Described<ItemCreate, ItemView>(
                 ItemEndpoints.CreateAsync,
-                _ => described
-                    ? CaptureDescription(captured, today)
-                    : ChangeWords.Captured));
-    }
-
-    /// <summary>"Create item 'meeting notes', due Mon 7 Dec", and the
-    /// repeat in words when there is one, then the project, contexts,
-    /// priority and deadline its tokens named.</summary>
-    public static string CaptureDescription(
-        CapturedText captured,
-        DateOnly today)
-    {
-        var due = captured.Due?.Date ?? captured.Repeat?.Start;
-        var text = $"Create item '{captured.Title}'";
-        if (due is { } date)
-        {
-            text += $", due {Plain.Absolute(date, today)}";
-        }
-
-        if (captured.Repeat is { } repeat
-            && Plain.RuleWords(RecurrenceRule.Parse(repeat.Rule))
-                is { Length: > 0 } words)
-        {
-            text += ", " + char.ToLowerInvariant(words[0]) + words[1..];
-        }
-
-        if (captured.Project is { } project)
-        {
-            text += $", in {project.Name}";
-        }
-
-        foreach (var context in captured.Contexts)
-        {
-            text += $", @{context.Name}";
-        }
-
-        if (captured.Priority is { } priority)
-        {
-            text += ", " + Words.Priority(priority).ToLowerInvariant();
-        }
-
-        if (captured.Deadline is { } deadline)
-        {
-            text += $", deadline {Plain.Absolute(deadline, today)}";
-        }
-
-        return text;
+                write => ChangeWords.Captured(
+                    Added<Item>(write.Db),
+                    today)));
     }
 
     /// <summary>Edits an item; only the properties named in
@@ -824,7 +779,7 @@ public sealed class WebWrites(
             if (problem.Cause is not null)
             {
                 // The method and path, not the description, which can
-                // name an item's title (see CaptureDescription).
+                // name an item's title (see ChangeWords).
                 logger.LogWarning(
                     problem.Cause,
                     "{Method} {Path} from the web UI was refused: {Problem}",

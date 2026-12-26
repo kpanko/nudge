@@ -278,6 +278,15 @@ public sealed class PhoneSignInTests : IDisposable
         var reply = await page.SubmitAsync("sign-out", ("Phone", ids[0]));
 
         Assert.Equal(HttpStatusCode.Redirect, reply.StatusCode);
+        var said = await UiPage.OpenAsync(
+            _host,
+            reply.Headers.Location!.OriginalString);
+        Assert.Equal(
+            [
+                "Signed out Invented Phone A. It stops syncing until it"
+                    + " signs in again.",
+            ],
+            said.Texts(".notice"));
         Assert.Equal(
             HttpStatusCode.Unauthorized,
             (await SyncWithAsync(first)).StatusCode);
@@ -338,6 +347,17 @@ public sealed class PhoneSignInTests : IDisposable
 
         var page = await UiPage.OpenAsync(_host, "/phones");
 
+        Assert.Equal(["No phone is signed in."], page.Texts("p.empty"));
+    }
+
+    [Fact]
+    public async Task ThePhonesPage_WithADamagedAddress_StillOpens()
+    {
+        await _host.SignInAsync();
+
+        var page = await UiPage.OpenAsync(_host, "/phones?out=not-an-id");
+
+        Assert.Empty(page.Texts(".notice"));
         Assert.Equal(["No phone is signed in."], page.Texts("p.empty"));
     }
 

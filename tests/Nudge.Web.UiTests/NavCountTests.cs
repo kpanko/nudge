@@ -183,7 +183,8 @@ public sealed class NavCountTests
         var field = page.GetByLabel("Capture to inbox");
         await field.FillAsync("Invented thought");
         await field.PressAsync("Enter");
-        await Expect(page.Locator(".notice")).ToContainTextAsync("Create item");
+        await Expect(page.Locator(".notice")).ToContainTextAsync(
+            "Added 'Invented thought' to the inbox.");
         await Expect(inbox).ToHaveTextAsync("2");
 
         await page.Locator(".notice")

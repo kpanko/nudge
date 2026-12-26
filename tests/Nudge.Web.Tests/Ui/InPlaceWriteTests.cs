@@ -129,14 +129,42 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
         var result = await InCircuitAsync(
             writes => writes.CaptureAsync(WebWrites.NewKey(), "Book the dentist"));
 
-        var change = AssertWebChange(result, "Create item", "POST", "/api/items");
+        var change = AssertWebChange(
+            result,
+            "Added 'Book the dentist' to the inbox",
+            "POST",
+            "/api/items");
         Assert.Contains(
             "Book the dentist",
             (await UiPage.OpenAsync(_host, "/inbox")).Texts("li.item > a"));
 
-        await UndoAsync(change, "Create item");
+        await UndoAsync(change, "Added 'Book the dentist' to the inbox");
         Assert.Empty(
             (await UiPage.OpenAsync(_host, "/inbox")).Texts("li.item > a"));
+    }
+
+    [Theory]
+    [InlineData(
+        "monday meeting notes",
+        "Added 'meeting notes' to the inbox, due Mon 23 Nov")]
+    [InlineData(
+        "every friday eat a snack",
+        "Added 'eat a snack' to the inbox, due Fri 27 Nov,"
+            + " every week on Friday")]
+    [InlineData("plain thought", "Added 'plain thought' to the inbox")]
+    public async Task Capture_SaysWhatWasReadAndWhereItWent(
+        string text,
+        string description)
+    {
+        var today = new DateOnly(2026, 11, 23);
+
+        var result = await InCircuitAsync(
+            writes => writes.CaptureAsync(
+                WebWrites.NewKey(),
+                CapturePhrase.Read(text, today),
+                today));
+
+        AssertWebChange(result, description, "POST", "/api/items");
     }
 
     // A project's page captures into the project, as a next action,
@@ -155,7 +183,7 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
 
         var change = AssertWebChange(
             result,
-            "Create item",
+            "Added 'Buy paint' to Kitchen",
             "POST",
             "/api/items");
         var page = await UiPage.OpenAsync(_host, $"/projects/{project}");
@@ -164,7 +192,7 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
         Assert.Empty(
             (await UiPage.OpenAsync(_host, "/inbox")).Texts("li.item > a"));
 
-        await UndoAsync(change, "Create item");
+        await UndoAsync(change, "Added 'Buy paint' to Kitchen");
         Assert.Empty(
             (await UiPage.OpenAsync(_host, $"/projects/{project}"))
                 .Texts("li.item > a"));
@@ -185,7 +213,7 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
 
         AssertWebChange(
             result,
-            "Create item 'Buy paint', due Sat 14 Nov",
+            "Added 'Buy paint' to Kitchen, due Sat 14 Nov",
             "POST",
             "/api/items");
         var page = await UiPage.OpenAsync(_host, $"/projects/{project}");

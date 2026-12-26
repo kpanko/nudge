@@ -71,6 +71,21 @@ class QuickAddTest {
     }
 
     @Test
+    fun added_SaysWhereItWentAndWhen() {
+        fun said(line: String, chosen: LocalDate? = null, into: CaptureName? = null): String {
+            val captured = read(line)
+            return QuickAdd.added(QuickAdd.newItem(captured, chosen, into), captured, into, today)
+        }
+        assertEquals("Added to Inbox: milk", said("milk"))
+        assertEquals("Added to Grocery: milk", said("milk", into = CaptureName("g", "Grocery")))
+        assertEquals("Added to Home: soap", said("soap #Home", into = CaptureName("g", "Grocery")))
+        assertEquals(
+            "Added to Inbox: call, due ${Words.movedTo(DueView(today.toString()), today)}",
+            said("call", chosen = today),
+        )
+    }
+
+    @Test
     fun choose_PutsTheNameAndASpace() {
         val value = TextFieldValue("call #ho", TextRange(8))
         val typed = CaptureText.typedName(value.text, 8, projects, contexts)!!

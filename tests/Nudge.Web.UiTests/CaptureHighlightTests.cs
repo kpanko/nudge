@@ -67,7 +67,7 @@ public sealed class CaptureHighlightTests
 
         await field.PressAsync("Enter");
         await Expect(notice).ToContainTextAsync(
-            "Create item 'eat a snack', due ");
+            "Added 'eat a snack' to the inbox, due ");
         await Expect(field).ToHaveValueAsync("");
         await Expect(date).ToHaveCountAsync(0);
         var parsed = await ItemAsync(host, "eat a snack");
@@ -84,7 +84,7 @@ public sealed class CaptureHighlightTests
         await Expect(date).ToHaveCountAsync(0);
         await field.PressAsync("Enter");
         await Expect(field).ToHaveValueAsync("");
-        await Expect(notice).ToContainTextAsync("Create item");
+        await Expect(notice).ToContainTextAsync("Added 'friday night dinner'");
         var plain = await ItemAsync(host, "friday night dinner");
         Assert.Null(plain.DueDate);
         Assert.Null(plain.Recurrence);
@@ -111,7 +111,7 @@ public sealed class CaptureHighlightTests
         await Expect(pending).ToHaveCountAsync(0);
         await field.PressAsync("Enter");
         await Expect(notice).ToContainTextAsync(
-            "Create item 'eat a snack', due ");
+            "Added 'eat a snack' to the inbox, due ");
         await Expect(field).ToHaveValueAsync("");
         var parsed = await ItemAsync(host, "eat a snack");
         Assert.NotNull(parsed.DueDate);
@@ -124,7 +124,7 @@ public sealed class CaptureHighlightTests
         await Expect(field).ToHaveValueAsync("Plan for monday ");
         await field.PressAsync("Enter");
         await Expect(field).ToHaveValueAsync("");
-        await Expect(notice).ToContainTextAsync("Create item");
+        await Expect(notice).ToContainTextAsync("Added 'Plan for monday'");
         var plain = await ItemAsync(host, "Plan for monday");
         Assert.Null(plain.DueDate);
         Assert.Null(plain.Recurrence);

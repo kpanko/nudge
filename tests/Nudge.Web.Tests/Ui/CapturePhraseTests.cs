@@ -589,25 +589,6 @@ public sealed class CapturePhraseTests : IAsyncLifetime
         Assert.Equal(new DateOnly(2026, 11, 24), read.Due!.Date);
     }
 
-    [Theory]
-    [InlineData(
-        "monday meeting notes",
-        "Create item 'meeting notes', due Mon 23 Nov")]
-    [InlineData(
-        "every friday eat a snack",
-        "Create item 'eat a snack', due Fri 27 Nov, every week on Friday")]
-    [InlineData("plain thought", "Create item 'plain thought'")]
-    public void CaptureDescription_NamesTheTitleAndDueDate(
-        string text,
-        string description)
-    {
-        var read = CapturePhrase.Read(text, Today);
-
-        Assert.Equal(
-            description,
-            WebWrites.CaptureDescription(read, Today));
-    }
-
     // The header's quick-add is a posted form; the inbox's capture
     // updates in place, and is tried in the browser tests.
     [Theory]
@@ -625,7 +606,9 @@ public sealed class CapturePhraseTests : IAsyncLifetime
         var inbox = await UiPage.OpenAsync(_host, "/inbox");
         Assert.Equal(["friday night dinner"], inbox.Texts("li.item > a"));
         Assert.Empty(inbox.Texts("li.item .fact"));
-        Assert.Equal("Create item", _host.LastChange()!.Value.Description);
+        Assert.Equal(
+            "Added 'friday night dinner' to the inbox",
+            _host.LastChange()!.Value.Description);
     }
 
     // A refused capture comes back with its text, and with its words
@@ -694,7 +677,7 @@ public sealed class CapturePhraseTests : IAsyncLifetime
                 "Every week on Friday",
                 StringComparison.Ordinal));
         Assert.StartsWith(
-            "Create item 'eat a snack', due ",
+            "Added 'eat a snack' to the inbox, due ",
             _host.LastChange()!.Value.Description,
             StringComparison.Ordinal);
     }

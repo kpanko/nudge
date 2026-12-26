@@ -210,7 +210,9 @@ public sealed class QuickAddTests : IAsyncLifetime
         Assert.StartsWith($"{path}?change=", PathOf(reply), StringComparison.Ordinal);
         Assert.Equal(["Buy stamps"], await InboxAsync());
         Assert.Equal("web", _host.LastChange()!.Value.Source);
-        Assert.Equal("Create item", _host.LastChange()!.Value.Description);
+        Assert.Equal(
+            "Added 'Buy stamps' to the inbox",
+            _host.LastChange()!.Value.Description);
 
         var after = await UiPage.OpenAsync(_host, PathOf(reply));
         Assert.Equal(
@@ -246,7 +248,7 @@ public sealed class QuickAddTests : IAsyncLifetime
         Assert.NotNull(item["deadline"]);
         var description = _host.LastChange()!.Value.Description;
         Assert.StartsWith(
-            "Create item 'Buy caulk', in Home Repairs, @errands,"
+            "Added 'Buy caulk' to Home Repairs, @errands,"
                 + " high priority, deadline ",
             description,
             StringComparison.Ordinal);

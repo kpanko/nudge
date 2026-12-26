@@ -304,6 +304,6 @@ public sealed class UiViewTests : IAsyncLifetime
         Assert.Equal(2, rows.Count);
         Assert.Equal("web", rows[0][3]);
         Assert.StartsWith("api:", rows[1][3], StringComparison.Ordinal);
-        Assert.Equal("Create item", rows[0][2]);
+        Assert.Equal("Added 'From the browser' to the inbox", rows[0][2]);
     }
 }

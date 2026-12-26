@@ -113,7 +113,7 @@ public sealed class InPlaceTests
 
         var row = Row(page, "Invented chore");
         await Expect(row).ToHaveCountAsync(1);
-        await Expect(notice).ToContainTextAsync("Create item.");
+        await Expect(notice).ToContainTextAsync("Added 'Invented chore' to the inbox.");
         await Expect(notice).Not.ToContainTextAsync("change");
         await Expect(capture).ToHaveValueAsync("");
         await Expect(capture).ToBeFocusedAsync();
@@ -409,7 +409,7 @@ public sealed class InPlaceTests
 
         var shown = page.Locator(".notice:visible");
         await Expect(shown).ToHaveCountAsync(1);
-        await Expect(shown).ToContainTextAsync("Create item");
+        await Expect(shown).ToContainTextAsync("Added 'Invented next thing' to the inbox.");
     }
 
     // A dropped connection shows the reconnect bar, and the page comes

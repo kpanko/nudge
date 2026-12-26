@@ -9,11 +9,13 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.SystemClock
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -48,7 +50,14 @@ object Alarms {
 
     internal const val CHANNEL_ID = "reminders"
 
+    /** How long a completed reminder says so before it goes. */
+    private const val CONFIRM_MS = 6_000L
+
     private val lock = Any()
+
+    /** The notifications that say "Completed" and until when, by
+     * code: the refreshes after a completion leave them up. */
+    private val confirming = ConcurrentHashMap<Int, Long>()
     private val _completed = MutableStateFlow(0L)
 
     /** Counts changes made on the phone (Complete, Reschedule), so
@@ -172,7 +181,7 @@ object Alarms {
         store.save(plan.book)
         for (firing in plan.dropped) {
             alarmManager(context).cancel(fireIntent(context, firing))
-            notifications(context).cancel(firing.code)
+            takeDown(context, firing.code)
         }
 
         for (firing in plan.book.firings) {
@@ -189,10 +198,22 @@ object Alarms {
                 FiringState.Done -> {
                     // Ones that just ran out of time may still show.
                     alarmManager(context).cancel(fireIntent(context, firing))
-                    notifications(context).cancel(firing.code)
+                    takeDown(context, firing.code)
                 }
             }
         }
+    }
+
+    /** Takes a notification down, but for one just completed, which
+     * says so and goes by itself. */
+    private fun takeDown(context: Context, code: Int) {
+        val until = confirming[code]
+        if (until != null && SystemClock.elapsedRealtime() < until) {
+            return
+        }
+
+        confirming.remove(code)
+        notifications(context).cancel(code)
     }
 
     /** A re-post stops the sound of an alert still playing, so one
@@ -278,11 +299,13 @@ object Alarms {
                 action == ACTION_COMPLETE -> {
                     // Queued first: if that fails, the notification
                     // stays and can be tapped again.
+                    val title = titleOf(context, firing.itemId)
                     try {
                         completes(context).add(
                             PendingComplete(firing.itemId, firing.occurrence),
                         )
                     } catch (e: IOException) {
+                        Feedback.say(context, "Could not complete it. Try again.")
                         return
                     }
 
@@ -295,9 +318,12 @@ object Alarms {
                     for (done in book.firings) {
                         if (done.itemId == firing.itemId) {
                             alarmManager(context).cancel(fireIntent(context, done))
-                            notifications(context).cancel(done.code)
+                            if (done.code != firing.code) {
+                                notifications(context).cancel(done.code)
+                            }
                         }
                     }
+                    confirmCompleted(context, firing, title)
                     _completed.value += 1
                 }
 
@@ -337,6 +363,43 @@ object Alarms {
             CompleteWorker.sendSoon(context)
             refresh(context)
         }
+    }
+
+    private fun titleOf(context: Context, itemId: String): String? =
+        try {
+            overlaid(context)?.copy?.items?.find { it.id == itemId }?.title
+        } catch (e: IOException) {
+            null
+        }
+
+    /** Turns the reminder just completed into a word that it was,
+     * with a repeating item's next date, in the same place: a toast
+     * would be hidden behind the open notification shade. */
+    private fun confirmCompleted(context: Context, firing: Firing, title: String?) {
+        val copy = try {
+            overlaid(context)?.copy
+        } catch (e: IOException) {
+            null
+        }
+        val next = copy?.items?.find { it.id == firing.itemId }
+            ?.takeIf { it.repeat != null && it.repeat.occurrence != firing.occurrence }
+            ?.due
+        val today = LocalDate.now(copy?.let { zoneOf(it.timeZone) } ?: ZoneId.systemDefault())
+        val shownAt = SystemClock.elapsedRealtime()
+        confirming.values.removeIf { it <= shownAt }
+        confirming[firing.code] = shownAt + CONFIRM_MS
+        val notification = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Completed: ${title ?: "Reminder"}")
+            .setContentText(next?.let { "Next: ${Words.movedTo(it, today)}" })
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(CONFIRM_MS)
+            .setGroup(firing.key)
+            .setContentIntent(openApp(context, firing.code))
+            .build()
+        notifications(context).notify(firing.code, notification)
     }
 
     /** Takes a showing notification down until [untilMs]. */
@@ -433,7 +496,7 @@ object Alarms {
                 val item = copy?.items?.find { it.id == firing.itemId }
                 if (to == RescheduleTo.NextOccurrence
                     && copy != null
-                    && isLast(copy, item, firing)
+                    && isLast(copy, item, firing.occurrence)
                 ) {
                     return Rescheduled.LastTime
                 }
@@ -477,9 +540,9 @@ object Alarms {
     }
 
     /** Whether the server's dates say [item] does not repeat again
-     * after the occurrence of [firing]. */
-    private fun isLast(copy: LocalCopy, item: ItemView?, firing: Firing): Boolean {
-        if (item?.repeat == null || item.repeat.occurrence != firing.occurrence) {
+     * after [occurrence]. */
+    private fun isLast(copy: LocalCopy, item: ItemView?, occurrence: String?): Boolean {
+        if (item?.repeat == null || item.repeat.occurrence != occurrence) {
             return false
         }
 
@@ -569,7 +632,7 @@ object Alarms {
 
     /**
      * Moves [itemId] from the app's lists, as the Reschedule sheet of
-     * a reminder does. False if the item is not shown, has moved on
+     * a reminder does. Failed if the item is not shown, has moved on
      * from [occurrence] (the one the sheet showed), cannot skip, or
      * the queue cannot be read or saved.
      */
@@ -578,10 +641,19 @@ object Alarms {
         itemId: String,
         occurrence: String?,
         to: RescheduleTo,
-    ): Boolean {
-        synchronized(lock) {
-            try {
-                val item = shownAt(context, itemId, occurrence) ?: return false
+    ): Rescheduled {
+        val change = synchronized(lock) {
+            val queued = try {
+                val item = shownAt(context, itemId, occurrence)
+                    ?: return Rescheduled.Failed
+                val copy = overlaid(context)?.copy
+                if (to == RescheduleTo.NextOccurrence
+                    && copy != null
+                    && isLast(copy, item, occurrence)
+                ) {
+                    return Rescheduled.LastTime
+                }
+
                 val pending = when (to) {
                     is RescheduleTo.Day -> PendingReschedule(
                         itemId,
@@ -592,21 +664,23 @@ object Alarms {
 
                     RescheduleTo.NextOccurrence -> PendingReschedule(
                         itemId,
-                        skip = occurrence ?: return false,
+                        skip = occurrence ?: return Rescheduled.Failed,
                     )
                 }
                 reschedules(context).add(pending)
+                pending
             } catch (e: IOException) {
-                return false
+                return Rescheduled.Failed
             }
 
             putDownQuietly(context, itemId) { book ->
                 rescheduleItem(book, itemId)
             }
+            queued
         }
 
         changed(context)
-        return true
+        return Rescheduled.Moved(change, movedTo(context, change))
     }
 
     /**
@@ -851,6 +925,7 @@ object Alarms {
             .addAction(button("Snooze", sheetIntent(context, SHEET_SNOOZE, firing)))
             .addAction(button("Reschedule", sheetIntent(context, SHEET_RESCHEDULE, firing)))
             .build()
+        confirming.remove(firing.code)
         notifications.notify(firing.code, notification)
     }
 

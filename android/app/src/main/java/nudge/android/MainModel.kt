@@ -2,7 +2,6 @@ package nudge.android
 
 import android.app.Application
 import android.os.Build
-import android.widget.Toast
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -99,8 +98,9 @@ class MainModel(app: Application) : AndroidViewModel(app) {
 
     /** Adds a new item, shown at once and sent when there is a
      * network: as a next action in the project the line named or
-     * else [into], or to the Inbox. False if it could not be saved. */
-    fun quickAdd(captured: Captured, due: LocalDate?, into: CaptureName?): Boolean {
+     * else [into], or to the Inbox. The item, or null if it could not
+     * be saved. */
+    fun quickAdd(captured: Captured, due: LocalDate?, into: CaptureName?): NewItem? {
         val item = QuickAdd.newItem(captured, due, into)
         val added = Alarms.addItem(getApplication(), item) != null
         if (!added) {
@@ -110,7 +110,7 @@ class MainModel(app: Application) : AndroidViewModel(app) {
             settings.lastError = ""
         }
         reload()
-        return added
+        return item.takeIf { added }
     }
 
     /** Puts [project] on the app icon's long-press menu, or takes it
@@ -127,7 +127,7 @@ class MainModel(app: Application) : AndroidViewModel(app) {
             else ->
                 "The app icon has room for ${Shortcuts.MOST} projects. Take one off first."
         }
-        Toast.makeText(app, said, Toast.LENGTH_LONG).show()
+        Feedback.say(app, said)
         reload()
     }
 
@@ -142,7 +142,7 @@ class MainModel(app: Application) : AndroidViewModel(app) {
             else ->
                 "${project.name} is a checklist: its items stay out of Next and the counts."
         }
-        Toast.makeText(app, said, Toast.LENGTH_LONG).show()
+        Feedback.say(app, said)
         reload()
     }
 
@@ -190,11 +190,7 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         pending.job.cancel()
         val app = getApplication<Application>()
         if (!Alarms.completeItem(app, itemId, pending.occurrence)) {
-            Toast.makeText(
-                app,
-                "Could not complete it. Open it again.",
-                Toast.LENGTH_LONG,
-            ).show()
+            Feedback.say(app, "Could not complete it. Open it again.")
         }
         reload()
     }
@@ -269,6 +265,10 @@ class MainModel(app: Application) : AndroidViewModel(app) {
             || server.isEmpty()
             || PhoneSignIn.challengeOf(verifier) != challenge
         ) {
+            Feedback.say(
+                getApplication(),
+                "That sign-in is from an earlier try, so it was not used.",
+            )
             return
         }
 

@@ -37,6 +37,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -99,6 +102,17 @@ object QuickAdd {
         return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
     }
 
+    /** What the sheet says once [item], made from [captured], is
+     * saved: where it went and when it is due. */
+    fun added(item: NewItem, captured: Captured, into: CaptureName?, today: LocalDate): String {
+        val place = (captured.project ?: into)?.name ?: "Inbox"
+        val due = item.due ?: captured.repeatStart
+            ?.takeIf { captured.repeatRule != null }
+            ?.let { DueView(it.toString()) }
+        return "Added to $place: ${item.title}" +
+            due?.let { ", due ${Words.movedTo(it, today)}" }.orEmpty()
+    }
+
     /** The line with [typed]'s name put in place of what was typed
      * after the mark, and a space after it. */
     fun choose(value: TextFieldValue, typed: CaptureText.TypedName, name: CaptureName): TextFieldValue {
@@ -158,7 +172,7 @@ fun QuickAddSheet(
     into: CaptureName?,
     startDay: Int,
     opening: Int,
-    onAdd: (Captured, LocalDate?) -> Boolean,
+    onAdd: (Captured, LocalDate?) -> NewItem?,
     onClose: () -> Unit,
 ) {
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
@@ -166,6 +180,9 @@ fun QuickAddSheet(
     }
     var dismissed by rememberSaveable { mutableStateOf<String?>(null) }
     var dayChoice by rememberSaveable(startDay, opening) { mutableIntStateOf(startDay) }
+    // What came of the last Add, until the next line is typed.
+    var said by rememberSaveable { mutableStateOf<String?>(null) }
+    var failed by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     // The lists' today, in the owner's zone.
     val today = LocalDate.now(zone)
@@ -193,9 +210,16 @@ fun QuickAddSheet(
             2 -> now.plusDays(1)
             else -> null
         }
-        if (sent.title.isNotBlank() && onAdd(sent, chosen)) {
-            field = TextFieldValue("")
-            dismissed = null
+        if (sent.title.isNotBlank()) {
+            val item = onAdd(sent, chosen)
+            failed = item == null
+            if (item == null) {
+                said = "Could not save it. Try again."
+            } else {
+                said = QuickAdd.added(item, sent, into, now)
+                field = TextFieldValue("")
+                dismissed = null
+            }
         }
     }
     ModalBottomSheet(onDismissRequest = onClose) {
@@ -217,6 +241,9 @@ fun QuickAddSheet(
             OutlinedTextField(
                 value = field,
                 onValueChange = {
+                    if (it.text != field.text) {
+                        said = null
+                    }
                     field = it
                     // Over once its words are no longer where they were.
                     if (!CaptureText.stillDismissed(it.text, dismissed, projects, contexts)) {
@@ -233,6 +260,14 @@ fun QuickAddSheet(
                 keyboardActions = KeyboardActions(onDone = { add() }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
+            said?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (failed) colors.error else colors.primary,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
             if (typed != null) {
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()),

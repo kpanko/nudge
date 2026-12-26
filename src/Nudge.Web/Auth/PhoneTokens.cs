@@ -62,6 +62,28 @@ public static partial class PhoneTokens
             .ToList();
     }
 
+    /// <summary>What a phone that has been signed out called itself,
+    /// or null if this token id is not one's.</summary>
+    public static async Task<string?> SignedOutAsync(
+        NudgeDbContext db,
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var row = await db.ApiTokens
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                token => token.Id == id && token.RevokedAt != null,
+                cancellationToken);
+        if (row is null || !IsPhoneToken(row.Name))
+        {
+            return null;
+        }
+
+        return LabelOf(row.Name) is { Length: > 0 } label
+            ? label
+            : "a phone";
+    }
+
     /// <summary>Whether a token's name is one a phone sign-in
     /// made.</summary>
     public static bool IsPhoneToken(string tokenName)
