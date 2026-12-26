@@ -339,6 +339,7 @@ object Alarms {
                     // Gone at the end of its day; it does not return.
                     sayOnce(context, "It will not come back. It is listed in Missed.")
                     store.save(book.replace(firing.copy(state = FiringState.Done)))
+                    Undo.answered(firing)
                     report(
                         context,
                         listOf(DeliveryEntry.of(firing, DeliveryKind.Swiped, now)),
@@ -400,44 +401,62 @@ object Alarms {
         synchronized(lock) {
             val step = Undo.take(key) ?: return false
             val itemId = step.before.itemId
+            val was: FiringBook
+            val restored: FiringBook
             try {
-                val queue = changes(context)
-                if (step.changedSince(queue.rowsOf(itemId).map { it.key }.toSet())) {
-                    report(context, step.entries)
+                val queue = changes(context, step.server)
+                if (step.server != Settings(context).serverUrl
+                    || step.changedSince(queue.rowsOf(itemId).map { it.key }.toSet())
+                ) {
+                    Undo.release(context, step)
                     return false
                 }
 
-                queue.undo(step.keys, step.replaced)
+                val store = firings(context)
+                was = store.load()
+                restored = restoreItem(was, itemId, step.before.firings, step.answered)
+                // All or nothing: a completion taken back with its
+                // reminder still done would never ring again.
+                io {
+                    NudgeDb.get(context).runInTransaction {
+                        queue.undo(step.keys, step.replaced)
+                        deliveries(context, step.server).remove(step.entries)
+                        store.save(restored)
+                    }
+                }
             } catch (e: IOException) {
-                report(context, step.entries)
+                // The change stands, and is sent.
+                Undo.release(context, step)
                 return false
             }
 
-            try {
-                val store = firings(context)
-                val book = store.load()
-                val kept = step.before.firings.map { it.code }.toSet()
-                for (firing in book.firings) {
-                    if (firing.itemId == itemId) {
-                        alarmManager(context).cancel(fireIntent(context, firing))
-                        if (firing.code !in kept) {
-                            notifications(context).cancel(firing.code)
-                        }
+            // One it replaced is waiting again, with no worker.
+            if (step.replaced.any { !it.sent }) {
+                CompleteWorker.sendSoon(context)
+            }
+
+            val now = restored.firings.filter { it.itemId == itemId }
+            val kept = now.map { it.code }.toSet()
+            for (firing in was.firings) {
+                if (firing.itemId == itemId) {
+                    alarmManager(context).cancel(fireIntent(context, firing))
+                    if (firing.code !in kept) {
+                        notifications(context).cancel(firing.code)
                     }
                 }
-                store.save(restoreItem(book, itemId, step.before.firings))
+            }
+            try {
                 // At once, over the "Completed" the notification may
                 // still say, which a refresh would leave alone.
                 val copy = overlaid(context)?.copy
-                for (firing in step.before.firings) {
+                for (firing in now) {
                     if (firing.state == FiringState.Showing) {
                         show(context, firing, copy)
                     }
                 }
                 refresh(context)
             } catch (e: IOException) {
-                // The change is off the queue; the next refresh sets
-                // the alarms.
+                // It is undone; the next refresh sets the alarms.
             }
         }
 
@@ -507,6 +526,7 @@ object Alarms {
             swiped = swiped,
         )
         store.save(book.replace(again))
+        Undo.answered(firing)
         set(context, again)
         report(
             context,

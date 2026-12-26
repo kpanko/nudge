@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES
 import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
@@ -105,6 +106,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : ComponentActivity() {
     private val model: MainModel by viewModels()
@@ -404,12 +406,16 @@ fun MainScreen(
     LaunchedEffect(offer) {
         if (offer != null) {
             snackbar.currentSnackbarData?.dismiss()
-            val answer = snackbar.showSnackbar(
-                message = offer.text,
-                actionLabel = "Undo",
-                // Ten seconds, within Undo.HOLD_MS.
-                duration = SnackbarDuration.Long,
-            )
+            // Until the offer's own end, also when the phone is
+            // turned meanwhile.
+            val left = offer.untilMs - SystemClock.elapsedRealtime()
+            val answer = withTimeoutOrNull(left) {
+                snackbar.showSnackbar(
+                    message = offer.text,
+                    actionLabel = "Undo",
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
             onAnswered(offer, answer == SnackbarResult.ActionPerformed)
         }
     }
