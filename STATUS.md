@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 
 One page on where things stand. Keep it short: replace what is out
 of date rather than adding to it. Lasting how-to notes are in
@@ -118,6 +118,12 @@ history.
   was taken out again the same day, as the owner did not find it useful
   (DECISIONS.md, "Adding by voice"). To do by hand: delete the test
   branch `claude/voice-check`.
+- Done 2026-12-26: PR #124 (APK 0.1.170), a reminder's Reschedule
+  says the new date and whether it has synced, or why the item was
+  not moved; "Next time it repeats" names its day in the menu.
+  Snooze still closes without a word. Seen on Android 12 and 15
+  emulators, not yet on a real phone. To do by hand: delete the test
+  branch `claude/reschedule-notice-check`.
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
   check mark instead of an alarm clock. Not yet seen on a real
   phone. Android may also show its own alarm symbol while a
