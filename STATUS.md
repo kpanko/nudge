@@ -127,14 +127,18 @@ history.
   did, on the phone and the web (DECISIONS.md, same day). Snooze says
   until when; Complete on a reminder shows "Completed" and the next
   date for six seconds. Seen on Android 12 and 15 emulators, not yet
-  on a real phone. The same audit found UX problems for the owner to
-  choose from: typed edits lost on Back in the phone's editor; no
-  Undo for changes made from a phone reminder; a swiped reminder
-  returning unexplained; no due time or priority in the phone's
-  editor; no Waiting, Someday, search or Review on the phone; Snooze
-  and Dismiss on the web not reaching the phone; the web header cut
-  off between about 640 and 1100 px. To do by hand: delete the test
-  branch `claude/feedback-check`.
+  on a real phone. To do by hand: delete the test branches
+  `claude/feedback-check`, `claude/lists-check` and
+  `claude/answers-check`.
+- The same audit found seven UX problems; the owner asked for all to
+  be fixed. Done 2026-12-26: PR #126 (APK 0.1.179), Undo on the phone
+  for Complete, Reschedule, Save and Delete; the editor asks before it
+  drops typed edits; a swiped reminder says why it returned. Seen on
+  Android 12 and 15 emulators, not yet on a real phone. In review:
+  PR #127, due time and priority in the phone's editor, and search,
+  Waiting, Someday and Review on the phone. Built, next PR: Snooze and
+  Dismiss on the web reaching the phone, and the web header cut off in
+  a half-width window (branch `claude/web-header`).
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
   check mark instead of an alarm clock. Not yet seen on a real
   phone. Android may also show its own alarm symbol while a

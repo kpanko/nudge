@@ -4395,3 +4395,16 @@ answer and says that the phone may still ring.
 back, wherever it was snoozed. Replaces "kept in this browser only" of
 the reminder alerts' entry. A phone hears of another phone's snooze at
 its next sync, as only the web's answers ask for a push.
+
+## 2026-12-26 A reminder stays until it is answered
+
+**Decision:** A swiped phone reminder comes back after one minute (it
+was ten), every time, until the item is completed, snoozed or
+rescheduled. A reminder on the phone no longer goes by itself after a
+day. One that is new to the phone and more than a day old is still not
+rung, so that signing in does not ring everything in Missed.
+
+**Why:** The owner: a swipe may be a slip, so it should come back soon,
+and keep coming back until he chooses to do something. This replaces
+"re-notify stays every 10 minutes" of the M5 plan, which had no reason
+recorded.

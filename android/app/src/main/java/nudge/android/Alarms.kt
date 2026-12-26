@@ -24,8 +24,8 @@ import kotlinx.coroutines.flow.StateFlow
  * (`AlarmManager.setAlarmClock`, which fires in Doze and with no
  * signal) and their notifications: Complete, Snooze 10 minutes,
  * Snooze 1 hour. Swiping one away is not an answer: it comes back
- * in [RENOTIFY_MS]. One left showing waits quietly: putting it up
- * again (every refresh does) only updates it, with no new sound or
+ * in [RENOTIFY_MS], each time. One left showing waits quietly:
+ * putting it up again (every refresh does) only updates it, with no new sound or
  * pop-up. Built on what the alarm spike (M2) proved on the
  * owner's phone. Everything it needs is in files, so the receivers
  * work in a process started just for them.
@@ -50,7 +50,10 @@ object Alarms {
     const val SNOOZE_LONG_MS = 60L * 60 * 1000
 
     /** A swiped notification comes back this much later. */
-    const val RENOTIFY_MS = 10L * 60 * 1000
+    const val RENOTIFY_MS = 60L * 1000
+
+    /** As good as forever, for a reminder's notification. */
+    private const val STAY_MS = 365L * 24 * 60 * 60 * 1000
 
     internal const val CHANNEL_ID = "reminders"
 
@@ -319,7 +322,6 @@ object Alarms {
             }
 
             val now = System.currentTimeMillis()
-            val expired = firing.dueMs <= now - Firings.SHOW_FOR_MS
             when {
                 action == ACTION_COMPLETE -> {
                     // Queued first: if that fails, the notification
@@ -353,25 +355,6 @@ object Alarms {
                     }
                     confirmCompleted(context, firing, title)
                     _completed.value += 1
-                }
-
-                action == ACTION_SWIPED && expired -> {
-                    // Gone at the end of its day; it does not return.
-                    sayOnce(context, "It will not come back. It is listed in Missed.")
-                    store.save(
-                        book.replace(
-                            firing.copy(
-                                state = FiringState.Done,
-                                answeredAtMs = now,
-                                answerId = null,
-                            ),
-                        ),
-                    )
-                    Undo.answered(firing)
-                    report(
-                        context,
-                        listOf(DeliveryEntry.of(firing, DeliveryKind.Swiped, now)),
-                    )
                 }
 
                 action == ACTION_SNOOZE_SHORT
@@ -1037,14 +1020,13 @@ object Alarms {
         ensureChannel(notifications)
         val item = copy?.items?.find { it.id == firing.itemId }
         val occurrence = item?.repeat?.occurrence
-        if (occurrence != firing.occurrence) {
+        val dueWas = firing.dueWas ?: item?.let { Firings.dueKey(it) }
+        if (occurrence != firing.occurrence || dueWas != firing.dueWas) {
             val store = firings(context)
-            val shown = firing.copy(occurrence = occurrence)
+            val shown = firing.copy(occurrence = occurrence, dueWas = dueWas)
             store.save(store.load().replace(shown))
         }
 
-        val left = firing.dueMs + Firings.SHOW_FOR_MS -
-            System.currentTimeMillis()
         val zone = copy?.let { zoneOf(it.timeZone) } ?: ZoneId.systemDefault()
         val text = item?.due?.let { Words.due(it, LocalDate.now(zone)) }
             ?: Words.instant(Instant.ofEpochMilli(firing.fireAtMs), zone)
@@ -1066,7 +1048,10 @@ object Alarms {
             // Refreshes after each sync put it up again; only the
             // first time, or after a swipe, may sound or pop up.
             .setOnlyAlertOnce(true)
-            .setTimeoutAfter(maxOf(left, 1L))
+            // It stays until it is answered. A timeout is set all the
+            // same: without one Android keeps that of a "Completed"
+            // that stood here, and takes this one down (after Undo).
+            .setTimeoutAfter(STAY_MS)
             .setContentIntent(editIntent(context, firing))
             // Each on its own: Android bundles ungrouped ones, and a
             // tap on the bundle only opens the app.
