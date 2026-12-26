@@ -110,7 +110,7 @@ public sealed class ProjectPageTests
 
         var row = Row(page, "Sand the door");
         await Expect(row).ToHaveCountAsync(1);
-        await Expect(notice).ToContainTextAsync("Added 'Sand the door' to Kitchen.");
+        await Expect(notice).ToContainTextAsync("Added 'Sand the door' to Repaint the kitchen.");
         await Expect(capture).ToHaveValueAsync("");
         // Filed into the project as a next action; no row names the
         // project.
