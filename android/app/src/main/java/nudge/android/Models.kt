@@ -31,6 +31,22 @@ data class SyncView(
     val itemsGone: List<String>,
     val projectsGone: List<String>,
     val contextsGone: List<String>,
+    /** The firings last answered with a snooze or a dismissal, on
+     * any device or the web; null from a server that does not say. */
+    val answers: List<ReminderAnswer>? = null,
+)
+
+/** The last answer to one firing, wherever it was given. */
+@Serializable
+data class ReminderAnswer(
+    val id: String,
+    val reminderId: String,
+    val fireAt: String,
+    /** snoozed or dismissed. */
+    val kind: String,
+    val at: String,
+    /** For a snooze: when it comes back. */
+    val until: String? = null,
 )
 
 @Serializable

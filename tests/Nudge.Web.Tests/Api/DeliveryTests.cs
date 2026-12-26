@@ -328,4 +328,39 @@ public sealed class DeliveryTests : IDisposable
         Assert.Equal(new DeliverySummary(1, 0, 0, 0), summary);
         Assert.True(summary.AllOnTime);
     }
+
+    // What a phone is told: the last answer to a firing, if it was a
+    // snooze or a dismissal, for as long as the log is kept.
+    [Fact]
+    public async Task Sync_GivesTheLastSnooze_UntilItIsSwipedOrOld()
+    {
+        var (item, reminder) = await ItemAsync();
+        _api.Clock.Now = FireAt.AddMinutes(5);
+        async Task<JsonArray> AnswersAsync()
+        {
+            var reply = await _api.SendAsync("GET", "/api/sync");
+            return JsonNode.Parse(reply.Body)!["answers"]!.AsArray();
+        }
+
+        Assert.Empty(await AnswersAsync());
+        await PostAsync(
+            Entry(
+                item,
+                reminder,
+                "snoozed",
+                FireAt.AddMinutes(1),
+                until: FireAt.AddMinutes(11)));
+        var given = Assert.Single(await AnswersAsync())!;
+        Assert.Equal(reminder, given["reminderId"]!.GetValue<string>());
+
+        _api.Clock.Now = FireAt.AddDays(29);
+        Assert.Single(await AnswersAsync());
+        _api.Clock.Now = FireAt.AddDays(31);
+        Assert.Empty(await AnswersAsync());
+
+        _api.Clock.Now = FireAt.AddMinutes(20);
+        await PostAsync(
+            Entry(item, reminder, "swiped", FireAt.AddMinutes(12)));
+        Assert.Empty(await AnswersAsync());
+    }
 }

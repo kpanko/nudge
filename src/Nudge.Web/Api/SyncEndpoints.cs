@@ -40,7 +40,11 @@ internal static class SyncEndpoints
                 + " current occurrence moves to when it is completed or"
                 + " skipped, by the day that is done, for the"
                 + " owner's next 14 days, so a copy can move it on"
-                + " with no network. A cursor ahead of the server's (the database"
+                + " with no network. answers, always whole, gives the"
+                + " firings of reminders last answered with a snooze"
+                + " or a dismissal, on any device or the web, so a"
+                + " phone can quiet its own; one no longer given was"
+                + " taken back. A cursor ahead of the server's (the database"
                 + " was restored) gives a full answer. Something may"
                 + " be sent twice, never missed. Send cursorCheck"
                 + " back as check: if the change the cursor names is"
@@ -73,6 +77,11 @@ internal static class SyncEndpoints
                 TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone.Zone)
                     .DateTime);
 
+            var answers = await DeliveryLog.AnswersAsync(
+                db,
+                clock.GetUtcNow(),
+                aborted);
+
             // The cursor is read before the rows, so a change saved
             // in between is sent now and again next time rather than
             // never.
@@ -87,7 +96,7 @@ internal static class SyncEndpoints
                 || !await SameChangeAsync(db, since, check, aborted))
             {
                 return TypedResults.Ok(
-                    await FullAsync(db, zone, today, cursor, aborted));
+                    await FullAsync(db, zone, today, cursor, answers, aborted));
             }
 
             var changes = await db.Changes
@@ -96,7 +105,7 @@ internal static class SyncEndpoints
                 .ToListAsync(aborted);
             var touched = await TouchedAsync(db, changes, aborted);
             return TypedResults.Ok(
-                await DeltaAsync(db, zone, today, cursor, touched, aborted));
+                await DeltaAsync(db, zone, today, cursor, touched, answers, aborted));
         }
         catch (ApiProblem problem)
         {
@@ -145,6 +154,7 @@ internal static class SyncEndpoints
         OwnerTimeZone zone,
         DateOnly today,
         long cursor,
+        IReadOnlyList<ReminderAnswer> answers,
         CancellationToken aborted)
     {
         var items = Sorted(
@@ -166,7 +176,8 @@ internal static class SyncEndpoints
             Sorted(contexts, c => c.Id).Select(ContextView.Of).ToList(),
             [],
             [],
-            []);
+            [],
+            answers);
     }
 
     private static async Task<SyncView> DeltaAsync(
@@ -175,6 +186,7 @@ internal static class SyncEndpoints
         DateOnly today,
         long cursor,
         Touched touched,
+        IReadOnlyList<ReminderAnswer> answers,
         CancellationToken aborted)
     {
         var items = Sorted(
@@ -204,7 +216,8 @@ internal static class SyncEndpoints
             Sorted(contexts, c => c.Id).Select(ContextView.Of).ToList(),
             Gone(touched.Items, items.Select(i => i.Id)),
             Gone(touched.Projects, projects.Select(p => p.Id)),
-            Gone(touched.Contexts, contexts.Select(c => c.Id)));
+            Gone(touched.Contexts, contexts.Select(c => c.Id)),
+            answers);
     }
 
     /// <summary>The items, projects and contexts that the changes
@@ -448,6 +461,8 @@ internal static class SyncEndpoints
 /// owner's zone.</param>
 /// <param name="ItemsGone">Items that changed and are no longer
 /// open; always empty on a full answer.</param>
+/// <param name="Answers">Every firing last answered with a snooze or
+/// a dismissal, on a full answer and on any other.</param>
 public sealed record SyncView(
     long Cursor,
     long? CursorCheck,
@@ -460,7 +475,8 @@ public sealed record SyncView(
     IReadOnlyList<ContextView> Contexts,
     IReadOnlyList<Guid> ItemsGone,
     IReadOnlyList<Guid> ProjectsGone,
-    IReadOnlyList<Guid> ContextsGone);
+    IReadOnlyList<Guid> ContextsGone,
+    IReadOnlyList<ReminderAnswer> Answers);
 
 /// <summary>When one reminder fires.</summary>
 public sealed record ReminderTime(

@@ -1,23 +1,29 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.EntityFrameworkCore;
 using Nudge.Web.Auth;
+using Nudge.Web.Data;
+using Nudge.Web.Push;
 
 namespace Nudge.Web.Components;
 
 /// <summary>
 /// What the reminder alerts (<c>wwwroot/reminders.js</c>) ask the
-/// server: which reminders have come due, and to complete an item
-/// from its alert. Both need the owner signed in, as every page does;
-/// completing also needs the antiforgery token the layout puts on the
-/// page, and a key, so that it is carried out once however often it
-/// is sent. Dismiss and Snooze are the browser's own and write
-/// nothing: until the phone records acknowledgements (M5) there is
-/// nowhere on the server to keep them.
+/// server: which reminders have come due, to complete an item from
+/// its alert, and to keep a Snooze or Dismiss. All need the owner
+/// signed in, as every page does; the writes also need the
+/// antiforgery token the layout puts on the page. Completing has a
+/// key, so that it is carried out once however often it is sent.
+/// Snooze and Dismiss go in the delivery log, where the phone's own
+/// answers are, and a push has the phones sync and quiet theirs.
 /// </summary>
 public static class ReminderAlertEndpoints
 {
     public const string DuePath = "/reminders/due";
 
     public const string CompletePath = "/reminders/complete";
+
+    public const string AnswerPath = "/reminders/answer";
 
     /// <summary>One reminder that has come due, as the page shows it.
     /// </summary>
@@ -30,6 +36,8 @@ public static class ReminderAlertEndpoints
     /// <param name="Occurrence">The occurrence it is for, for a
     /// repeating item (empty otherwise), sent back to complete it, so
     /// that an alert left open cannot complete the next one.</param>
+    /// <param name="Since">When it was last to show: its fire time, or
+    /// the end of a later snooze, wherever that was picked.</param>
     public sealed record DueReminder(
         string Key,
         Guid ItemId,
@@ -37,7 +45,9 @@ public static class ReminderAlertEndpoints
         string Url,
         DateTimeOffset FiredAt,
         string When,
-        string Occurrence);
+        string Occurrence,
+        Guid ReminderId,
+        DateTimeOffset Since);
 
     /// <param name="Next">When the next reminder comes due, if one
     /// does.</param>
@@ -64,6 +74,10 @@ public static class ReminderAlertEndpoints
             .RequireAuthorization(OwnerAuthentication.Policy)
             .WithMetadata(new RequireAntiforgeryTokenAttribute())
             .ExcludeFromDescription();
+        app.MapPost(AnswerPath, AnswerAsync)
+            .RequireAuthorization(OwnerAuthentication.Policy)
+            .WithMetadata(new RequireAntiforgeryTokenAttribute())
+            .ExcludeFromDescription();
     }
 
     private static async Task<IResult> DueAsync(
@@ -84,7 +98,12 @@ public static class ReminderAlertEndpoints
                     Plain.Instant(missed.FiredAt, queries.Zone, today),
                     missed.Item.Recurrence is null
                         ? ""
-                        : Words.Date(missed.Item.OccurrenceDate)))
+                        : Words.Date(missed.Item.OccurrenceDate),
+                    missed.Reminder.Id,
+                    missed.Phone?.SnoozedUntil is { } until
+                        && until > missed.FiredAt
+                            ? until
+                            : missed.FiredAt))
             .ToList();
         // Never kept: the list changes as the clock moves.
         http.Response.Headers.CacheControl = "no-store";
@@ -102,17 +121,9 @@ public static class ReminderAlertEndpoints
         HttpContext http,
         WebWrites writes)
     {
-        if (http.Features.Get<IAntiforgeryValidationFeature>()
-                is not { IsValid: true }
-            || !http.Request.HasFormContentType)
+        if (!IsFromPage(http))
         {
-            // With a body: one without would be answered again by the
-            // web UI's not-found page, which reads the form.
-            return Results.Json(
-                new CompleteReply(
-                    null,
-                    "The page is out of date. Reload it and try again."),
-                statusCode: StatusCodes.Status400BadRequest);
+            return OutOfDate();
         }
 
         var form = await http.Request.ReadFormAsync(http.RequestAborted);
@@ -134,6 +145,127 @@ public static class ReminderAlertEndpoints
         return result.Error is { } error
             ? Refused(error)
             : Results.Json(new CompleteReply(result.ChangeId, null));
+    }
+
+    /// <summary>
+    /// Keeps a Snooze or Dismiss made on an alert, or takes it back.
+    /// The form's fields are <c>id</c>, made by the page, so that one
+    /// sent twice is kept once; <c>item</c>, <c>reminder</c> and
+    /// <c>firedAt</c>, the firing; <c>until</c> for a snooze; and
+    /// <c>ago</c>, how many milliseconds before sending it was made,
+    /// so that one held up is not taken for later than an answer the
+    /// phone gave meanwhile. To take it back: <c>undo</c>, the id.
+    /// With the antiforgery token.
+    /// </summary>
+    private static async Task<IResult> AnswerAsync(
+        HttpContext http,
+        NudgeDbContext db,
+        UiQueries queries,
+        PushSignal push)
+    {
+        if (!IsFromPage(http))
+        {
+            return OutOfDate();
+        }
+
+        var aborted = http.RequestAborted;
+        var form = await http.Request.ReadFormAsync(aborted);
+        http.Response.Headers.CacheControl = "no-store";
+        if (Guid.TryParse(form["undo"], out var undo))
+        {
+            await db.Deliveries
+                .Where(
+                    delivery => delivery.Id == undo
+                        && delivery.Device == DeliveryLog.WebDevice)
+                .ExecuteDeleteAsync(aborted);
+            push.Ask();
+            return Results.Json(new CompleteReply(null, null));
+        }
+
+        if (!Guid.TryParse(form["id"], out var id)
+            || !Guid.TryParse(form["item"], out var itemId)
+            || !Guid.TryParse(form["reminder"], out var reminderId)
+            || !TryInstant(form["firedAt"], out var firedAt))
+        {
+            return Refused("The reminder is not known.");
+        }
+
+        DateTimeOffset? until = null;
+        if (form["until"].ToString() is { Length: > 0 } text)
+        {
+            if (!TryInstant(text, out var end))
+            {
+                return Refused("The end of the snooze is not a time.");
+            }
+
+            until = end;
+        }
+
+        if (!await queries.FiresAtAsync(itemId, reminderId, firedAt, aborted))
+        {
+            return Refused("The item was completed or changed meanwhile.");
+        }
+
+        if (!await db.Deliveries.AnyAsync(d => d.Id == id, aborted))
+        {
+            var now = queries.Now();
+            var ago = int.TryParse(
+                form["ago"],
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var ms)
+                    ? TimeSpan.FromMilliseconds(Math.Min(ms, MaxAgoMs))
+                    : TimeSpan.Zero;
+            db.Source = DeliveryLog.WebDevice;
+            db.Description = "Answer a reminder";
+            db.Deliveries.Add(
+                new Delivery(
+                    id,
+                    itemId,
+                    reminderId,
+                    firedAt,
+                    until is null
+                        ? DeliveryKind.Dismissed
+                        : DeliveryKind.Snoozed,
+                    now - ago,
+                    until,
+                    DeliveryLog.WebDevice,
+                    now));
+            await db.SaveChangesAsync(aborted);
+            push.Ask();
+        }
+
+        return Results.Json(new CompleteReply(null, null));
+    }
+
+    /// <summary>The page gives up on a send well before this.</summary>
+    private const int MaxAgoMs = 5 * 60 * 1000;
+
+    private static bool TryInstant(string? text, out DateTimeOffset at)
+    {
+        return DateTimeOffset.TryParse(
+            text,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal,
+            out at);
+    }
+
+    private static bool IsFromPage(HttpContext http)
+    {
+        return http.Features.Get<IAntiforgeryValidationFeature>()
+                is { IsValid: true }
+            && http.Request.HasFormContentType;
+    }
+
+    private static IResult OutOfDate()
+    {
+        // With a body: one without would be answered again by the
+        // web UI's not-found page, which reads the form.
+        return Results.Json(
+            new CompleteReply(
+                null,
+                "The page is out of date. Reload it and try again."),
+            statusCode: StatusCodes.Status400BadRequest);
     }
 
     private static IResult Refused(string error)

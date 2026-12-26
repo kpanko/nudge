@@ -6,14 +6,17 @@
 <PageTitle>Today - Nudge</PageTitle>
 
 <h1>Today</h1>
-<p class="hint">
-    What is late, due today
-    (@Plain.Absolute(Queries.Today(), Queries.Today())),
-    and due in the next seven days, from every list but Someday.
-    Items deferred past today are left out until their day, except
-    from the next seven days, where they are shown dimmed, with no
-    complete button on the row.
-</p>
+<details class="hint about">
+    <summary>
+        @Plain.Absolute(Queries.Today(), Queries.Today()), what is late,
+        and the week ahead
+    </summary>
+    <p>
+        From every list but Someday. Items deferred past today are left
+        out until their day, except from the next seven days, where they
+        are shown dimmed, with no complete button on the row.
+    </p>
+</details>
 
 @* Updates in place; see TodayLive. *@
 <TodayLive @rendermode="InteractiveServer" />

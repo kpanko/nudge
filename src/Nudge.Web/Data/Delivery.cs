@@ -1,7 +1,7 @@
 namespace Nudge.Web.Data;
 
-/// <summary>What happened to one firing of a reminder on a phone.
-/// </summary>
+/// <summary>What happened to one firing of a reminder on a phone,
+/// or how it was answered on the web.</summary>
 public enum DeliveryKind
 {
     /// <summary>The phone set an alarm for it.</summary>
@@ -37,6 +37,11 @@ public enum DeliveryKind
     /// from the notification. The item's new due date reaches the
     /// server as an ordinary write.</summary>
     Rescheduled,
+
+    /// <summary>Dismissed from the web page's alert, never sent by a
+    /// phone: no phone rings for it any more, but it stays on the
+    /// Missed page.</summary>
+    Dismissed,
 }
 
 /// <summary>

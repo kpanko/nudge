@@ -59,6 +59,11 @@ data class Firing(
     /** Swiped away since it last rang, so it comes back; its
      * notification then says why. */
     val swiped: Boolean = false,
+    /** When it was last answered or swiped on this phone. */
+    val answeredAtMs: Long? = null,
+    /** The answer given elsewhere that it follows now; see
+     * [Firings.answered]. */
+    val answerId: String? = null,
     /** The item's due date and time when it first rang, as
      * [Firings.dueKey] writes them; null before that. */
     val dueWas: String? = null,
@@ -86,6 +91,10 @@ object Firings {
      * is not shown: the web app's Missed page lists it. One the
      * phone knows stays until it is answered. */
     const val SHOW_FOR_MS = 24L * 60 * 60 * 1000
+
+    /** The server gives answers for 30 days from the firing. One
+     * missing for an older firing has expired, not been undone. */
+    const val ANSWERS_FOR_MS = 29L * 24 * 60 * 60 * 1000
 
     fun dueKey(item: ItemView): String =
         item.due?.let { "${it.date} ${it.time.orEmpty()}" }.orEmpty()
@@ -181,6 +190,89 @@ object Firings {
             book.firings.filter { it.key !in keptKeys },
         )
     }
+
+    /**
+     * The book with the snoozes and dismissals the server gave,
+     * from the web or another phone, taken over: dismissed is done
+     * though still in Missed, snoozed rings again at its end. One
+     * given before this phone's own last answer is left be. A
+     * firing whose answer the server no longer gives (its Undo)
+     * rings again.
+     */
+    fun answered(
+        book: FiringBook,
+        answers: List<ReminderAnswer>,
+        nowMs: Long,
+    ): FiringBook {
+        val byFiring = answers.associateBy {
+            it.reminderId to Instant.parse(it.fireAt).toEpochMilli()
+        }
+        return book.copy(
+            firings = book.firings.map { firing ->
+                val answer = byFiring[firing.reminderId to firing.fireAtMs]
+                when {
+                    firing.completed || firing.rescheduled -> firing
+                    answer == null -> takenBack(firing, nowMs)
+                    answer.id == firing.answerId -> firing
+                    firing.answerId == null
+                        && Instant.parse(answer.at).toEpochMilli()
+                        <= (firing.answeredAtMs ?: 0) -> firing
+                    else -> follow(firing, answer, nowMs)
+                }
+            },
+        )
+    }
+
+    private fun follow(firing: Firing, answer: ReminderAnswer, nowMs: Long): Firing {
+        val until = answer.until?.let { Instant.parse(it).toEpochMilli() }
+            ?: return firing.copy(
+                state = FiringState.Done,
+                snoozedUntilMs = null,
+                swiped = false,
+                answerId = answer.id,
+            )
+        if (until <= nowMs) {
+            // Over already: it shows, unless it was too old when new
+            // to this phone and the snooze ended long ago too.
+            val snoozed = firing.copy(snoozeEndMs = until, answerId = answer.id)
+            val old = firing.state == FiringState.Done
+                && firing.answerId == null
+                && snoozed.dueMs <= nowMs - SHOW_FOR_MS
+            return if (firing.state == FiringState.Showing || old) {
+                snoozed
+            } else {
+                ringNow(snoozed, nowMs)
+            }
+        }
+
+        return firing.copy(
+            state = FiringState.Pending,
+            alarmAtMs = until,
+            snoozedUntilMs = until,
+            snoozeEndMs = until,
+            shown = false,
+            swiped = false,
+            answerId = answer.id,
+        )
+    }
+
+    private fun takenBack(firing: Firing, nowMs: Long): Firing =
+        when {
+            firing.answerId == null -> firing
+            firing.fireAtMs <= nowMs - ANSWERS_FOR_MS -> firing
+            // Rang again since, so there is nothing to bring back.
+            firing.state == FiringState.Showing -> firing.copy(answerId = null)
+            else -> ringNow(firing.copy(snoozeEndMs = null, answerId = null), nowMs)
+        }
+
+    private fun ringNow(firing: Firing, nowMs: Long): Firing =
+        firing.copy(
+            state = FiringState.Pending,
+            alarmAtMs = maxOf(firing.fireAtMs, nowMs),
+            snoozedUntilMs = null,
+            shown = false,
+            swiped = false,
+        )
 
     /**
      * The book with every firing of [itemId] done, not only the one

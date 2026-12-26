@@ -397,10 +397,66 @@ a {
     }
 }
 
-/* Between phone and desktop, leave the view links more room. */
-@media (max-width: 60rem) {
+/* Between a phone and a laptop, as in half a window, they do not:
+   the last four are behind More, as on a phone, opening below it.
+   The row must not scroll then, or it would cut the panel off. */
+@media (min-width: 40.01rem) and (max-width: 78rem) {
+    .views {
+        position: relative;
+        flex: none;
+        overflow: visible;
+    }
+
+    .views .more {
+        display: inline-flex;
+    }
+
+    .views .more[aria-expanded="true"]:not(.active) {
+        background: var(--surface-2);
+    }
+
+    .views .more[aria-expanded="false"] + .more-views {
+        display: none;
+    }
+
+    .more-views {
+        position: absolute;
+        top: calc(100% + var(--space-1));
+        right: 0;
+        z-index: 3;
+        display: flex;
+        flex-direction: column;
+        min-width: 10rem;
+        padding: var(--space-1);
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.15);
+    }
+
+    .more-views > a {
+        justify-content: space-between;
+        min-height: var(--control-height);
+    }
+
     .quick-add {
-        flex-basis: 10rem;
+        flex: 1 1 8rem;
+        max-width: 20rem;
+    }
+}
+
+/* Narrower still, the box to add an item would be too small to type
+   in: it takes a row of its own. */
+@media (min-width: 40.01rem) and (max-width: 58rem) {
+    .top {
+        flex-wrap: wrap;
+        row-gap: var(--space-2);
+    }
+
+    .quick-add {
+        flex-basis: 100%;
+        order: 1;
+        max-width: none;
     }
 }
 
@@ -1487,6 +1543,27 @@ html:has(.notice) {
 
 .hint {
     font-size: 0.875rem;
+}
+
+/* What a page is about in one line; the rest opens under it. */
+.about {
+    margin: 0 0 var(--space-3);
+}
+
+.about summary {
+    cursor: pointer;
+}
+
+.about p {
+    margin: var(--space-2) 0 0;
+}
+
+/* As tall as a button where it is tapped. */
+@media (max-width: 40rem) {
+    .about summary {
+        min-height: var(--control-height);
+        align-content: center;
+    }
 }
 
 .empty {

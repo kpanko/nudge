@@ -283,7 +283,7 @@ public sealed class UiQueries(
     /// reminder's fire time for the item as it stands (so for the
     /// current occurrence of a repeating item) is in the past. One
     /// stays here until the item is completed or rescheduled, or the
-    /// reminder removed, except while the phone has it snoozed.
+    /// reminder removed, except while it is snoozed.
     /// Each comes with what the delivery log says about it.
     /// </summary>
     public async Task<IReadOnlyList<MissedReminder>> MissedAsync(
@@ -304,8 +304,8 @@ public sealed class UiQueries(
     }
 
     /// <summary>
-    /// The reminders of <paramref name="fired"/> that the phone does
-    /// not have snoozed or rescheduled, earliest first, each with what the delivery
+    /// The reminders of <paramref name="fired"/> that are not snoozed,
+    /// here or on the phone, nor rescheduled there, earliest first, each with what the delivery
     /// log says about it.
     /// </summary>
     private async Task<IReadOnlyList<MissedReminder>> NotSnoozedAsync(
@@ -337,7 +337,8 @@ public sealed class UiQueries(
 
     /// <summary>
     /// What the web page's reminder alerts need: every reminder on the
-    /// Missed page (<see cref="MissedAsync"/>), and the instant the
+    /// Missed page (<see cref="MissedAsync"/>) but those dismissed from
+    /// an alert, and the instant the
     /// next one comes due, if any, so the page can ask again then.
     /// </summary>
     public async Task<ReminderAlerts> AlertsAsync(
@@ -353,19 +354,36 @@ public sealed class UiQueries(
                         at: FireTime(item, reminder))))
             .Where(r => r.at is not null)
             .ToList();
-        var due = await NotSnoozedAsync(
+        var due = (await NotSnoozedAsync(
             fireTimes
                 .Where(r => r.at <= now)
                 .Select(
                     r => new MissedReminder(r.item, r.reminder, r.at!.Value))
                 .ToList(),
             now,
-            cancellationToken);
+            cancellationToken))
+            .Where(r => r.Phone?.Answer != DeliveryKind.Dismissed)
+            .ToList();
         var next = fireTimes
             .Where(r => r.at > now)
             .Select(r => r.at)
             .Min();
         return new ReminderAlerts(due, next);
+    }
+
+    /// <summary>Whether the reminder of an open item fires at that
+    /// instant, as the item stands.</summary>
+    public async Task<bool> FiresAtAsync(
+        Guid itemId,
+        Guid reminderId,
+        DateTimeOffset at,
+        CancellationToken cancellationToken = default)
+    {
+        return await ItemAsync(itemId, cancellationToken)
+                is { IsCompleted: false } item
+            && item.Reminders.Any(
+                reminder => reminder.Id == reminderId
+                    && FireTime(item, reminder) == at);
     }
 
     /// <summary>How many days back the delivery log page goes.
