@@ -468,6 +468,23 @@ public sealed class ReminderAlertTests : IAsyncLifetime
             back["since"]!.GetValue<string>());
     }
 
+    // One held up on its way counts from when it was made, so that
+    // it does not beat what the phone answered meanwhile.
+    [Fact]
+    public async Task AnAnswerHeldUp_CountsFromWhenItWasMade()
+    {
+        await FiredAsync();
+        var fields = await OnlyAlertAsync();
+        fields["ago"] = "20000";
+
+        await AnswerAsync(fields);
+
+        var answer = Assert.Single(await SyncedAnswersAsync())!;
+        Assert.Equal(
+            Now.AddSeconds(-20),
+            answer["at"]!.GetValue<DateTimeOffset>());
+    }
+
     [Fact]
     public async Task Answer_ToWhatNoLongerFires_IsRefused()
     {

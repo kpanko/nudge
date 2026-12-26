@@ -151,8 +151,11 @@ public static class ReminderAlertEndpoints
     /// Keeps a Snooze or Dismiss made on an alert, or takes it back.
     /// The form's fields are <c>id</c>, made by the page, so that one
     /// sent twice is kept once; <c>item</c>, <c>reminder</c> and
-    /// <c>firedAt</c>, the firing; and <c>until</c> for a snooze. To
-    /// take it back: <c>undo</c>, the id. With the antiforgery token.
+    /// <c>firedAt</c>, the firing; <c>until</c> for a snooze; and
+    /// <c>ago</c>, how many milliseconds before sending it was made,
+    /// so that one held up is not taken for later than an answer the
+    /// phone gave meanwhile. To take it back: <c>undo</c>, the id.
+    /// With the antiforgery token.
     /// </summary>
     private static async Task<IResult> AnswerAsync(
         HttpContext http,
@@ -206,6 +209,13 @@ public static class ReminderAlertEndpoints
         if (!await db.Deliveries.AnyAsync(d => d.Id == id, aborted))
         {
             var now = queries.Now();
+            var ago = int.TryParse(
+                form["ago"],
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var ms)
+                    ? TimeSpan.FromMilliseconds(Math.Min(ms, MaxAgoMs))
+                    : TimeSpan.Zero;
             db.Source = DeliveryLog.WebDevice;
             db.Description = "Answer a reminder";
             db.Deliveries.Add(
@@ -217,7 +227,7 @@ public static class ReminderAlertEndpoints
                     until is null
                         ? DeliveryKind.Dismissed
                         : DeliveryKind.Snoozed,
-                    now,
+                    now - ago,
                     until,
                     DeliveryLog.WebDevice,
                     now));
@@ -227,6 +237,9 @@ public static class ReminderAlertEndpoints
 
         return Results.Json(new CompleteReply(null, null));
     }
+
+    /// <summary>The page gives up on a send well before this.</summary>
+    private const int MaxAgoMs = 5 * 60 * 1000;
 
     private static bool TryInstant(string? text, out DateTimeOffset at)
     {
