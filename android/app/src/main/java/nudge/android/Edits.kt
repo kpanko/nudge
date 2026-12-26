@@ -1,6 +1,8 @@
 package nudge.android
 
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -13,13 +15,16 @@ data class ItemDraft(
     val list: String,
     val projectId: String?,
     val contextIds: List<String>,
-    /** The due date; the time of day stays as it was. */
     val due: LocalDate?,
     /** Null if it does not repeat; one that does has a [due]. */
     val repeat: RepeatDraft? = null,
     val reminders: List<ReminderView> = emptyList(),
     /** Apart from [due]; null if none. */
     val deadline: LocalDate? = null,
+    /** The time of day it is due; counts only with a [due] date. */
+    val time: LocalTime? = null,
+    /** none, low, medium or high. */
+    val priority: String = "none",
 ) {
     /** Whether leaving the editor would lose something; the order
      * the contexts were ticked in does not count. */
@@ -38,12 +43,17 @@ data class ItemDraft(
             repeat = item.repeat?.let { RepeatDraft(it.rule, it.mode) },
             reminders = item.reminders,
             deadline = item.deadline?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            time = item.due?.time?.let { runCatching { LocalTime.parse(it) }.getOrNull() },
+            priority = item.priority,
         )
     }
 }
 
 /** The changes that take an item to what the editor holds. */
 object Edits {
+    /** As the server writes a time of day. */
+    private val TIME = DateTimeFormatter.ofPattern("HH:mm:ss")
+
     /** The new repeat rules in [waiting] made after [refused], a new
      * date the server refused: each was to start from that date, and
      * sent alone would start from another. */
@@ -73,6 +83,9 @@ object Edits {
             if (draft.list != before.list) {
                 put("list", JsonPrimitive(draft.list))
             }
+            if (draft.priority != before.priority) {
+                put("priority", JsonPrimitive(draft.priority))
+            }
             if (draft.projectId != before.projectId) {
                 put("projectId", draft.projectId?.let { JsonPrimitive(it) } ?: JsonNull)
             }
@@ -96,18 +109,19 @@ object Edits {
         // a date taken away goes after Stop: a repeating item must
         // have one.
         val due = draft.due
+        val sameTime = draft.time == before.time
         val stop = draft.repeat == null && before.repeat != null
         if (stop && due == null) {
             changes += PendingChange(ChangeRow.STOP_REPEAT, item.id)
         }
         when {
-            due == before.due -> Unit
+            due == before.due && (due == null || sameTime) -> Unit
             due != null -> changes += PendingChange(
                 ChangeRow.DUE,
                 item.id,
                 occurrence = item.repeat?.occurrence,
                 date = due.toString(),
-                time = item.due?.time,
+                time = if (sameTime) item.due?.time else draft.time?.format(TIME),
             )
             // A repeating item must keep a due date.
             draft.repeat == null -> changes += PendingChange(ChangeRow.CLEAR_DUE, item.id)

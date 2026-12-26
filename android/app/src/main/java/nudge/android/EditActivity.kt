@@ -1,6 +1,7 @@
 package nudge.android
 
 import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -52,13 +53,14 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.util.Calendar
 import kotlinx.serialization.builtins.ListSerializer
 
 /**
- * The item editor: title, notes, list, project, contexts, due date,
- * deadline, repeat rule and reminders, or delete. Saving queues the changes and
+ * The item editor: title, notes, list, priority, project, contexts,
+ * due date and time, deadline, repeat rule and reminders, or delete. Saving queues the changes and
  * shows them at once, signal or not.
  */
 class EditActivity : ComponentActivity() {
@@ -169,6 +171,9 @@ class EditActivity : ComponentActivity() {
                         )
                     }
                 }
+                PrioritySection(draft.priority) {
+                    draft = draft.copy(priority = it)
+                }
                 ProjectPicker(copy, draft.projectId) {
                     draft = draft.copy(projectId = it)
                 }
@@ -208,10 +213,23 @@ class EditActivity : ComponentActivity() {
                         Text(due?.let { ReminderChoices.dayLabel(it) } ?: "No date")
                     }
                     if (draft.repeat == null && due != null) {
-                        TextButton(onClick = { draft = draft.copy(due = null) }) {
+                        TextButton(onClick = {
+                            draft = draft.copy(due = null, time = null)
+                        }) {
                             Text("Clear")
                         }
                     }
+                }
+                if (draft.due != null) {
+                    TimeRow(
+                        time = draft.time,
+                        onPick = {
+                            pickTime(draft.time ?: LocalTime.of(9, 0)) {
+                                draft = draft.copy(time = it)
+                            }
+                        },
+                        onClear = { draft = draft.copy(time = null) },
+                    )
                 }
                 val zone = zoneOf(copy.timeZone)
                 val today = LocalDate.now(zone)
@@ -244,7 +262,7 @@ class EditActivity : ComponentActivity() {
                 }
                 ReminderSection(
                     item = item.copy(
-                        due = (first ?: draft.due)?.let { DueView(it.toString(), item.due?.time) },
+                        due = (first ?: draft.due)?.let { DueView(it.toString(), draft.time?.toString()) },
                         reminders = draft.reminders,
                     ),
                     zone = zone,
@@ -378,6 +396,16 @@ class EditActivity : ComponentActivity() {
         dialog.show()
     }
 
+    private fun pickTime(start: LocalTime, then: (LocalTime) -> Unit) {
+        TimePickerDialog(
+            this,
+            { _, hour, minute -> then(LocalTime.of(hour, minute)) },
+            start.hour,
+            start.minute,
+            true,
+        ).show()
+    }
+
     private companion object {
         const val OPENED = "opened"
 
@@ -397,6 +425,8 @@ class EditActivity : ComponentActivity() {
                     },
                     NudgeJson.encodeToString(REMINDERS, it.reminders),
                     it.deadline?.toString(),
+                    it.time?.toString(),
+                    it.priority,
                 ) + it.contextIds
             },
             restore = {
@@ -405,13 +435,15 @@ class EditActivity : ComponentActivity() {
                     notes = it[1].orEmpty(),
                     list = it[2].orEmpty(),
                     projectId = it[3],
-                    contextIds = it.drop(8).filterNotNull(),
+                    contextIds = it.drop(10).filterNotNull(),
                     due = it[4]?.let { day -> LocalDate.parse(day) },
                     repeat = it[5]?.let { json ->
                         NudgeJson.decodeFromString(RepeatDraft.serializer(), json)
                     },
                     reminders = NudgeJson.decodeFromString(REMINDERS, it[6].orEmpty()),
                     deadline = it[7]?.let { day -> LocalDate.parse(day) },
+                    time = it[8]?.let { time -> LocalTime.parse(time) },
+                    priority = it[9].orEmpty(),
                 )
             },
         )

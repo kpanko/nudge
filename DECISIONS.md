@@ -4367,3 +4367,14 @@ ten seconds, with Undo.
 **Limits:** Only the latest change of an item can be undone, and not
 once the item has been changed again. Later undos stay on the web's
 Changes page.
+
+## 2026-12-26 A swiped reminder comes back once
+
+**Decision:** The first swipe of a phone reminder brings it back after
+10 minutes; a second one ends it. It then shows only in Missed until
+the item is completed, moved or snoozed there. A snooze in between
+starts over.
+
+**Why:** The owner: the only reason to bring it back is that the swipe
+could have been an accident. A second swipe, on a reminder that says so,
+is meant. Before this it came back every 10 minutes for a day.
