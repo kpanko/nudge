@@ -21,11 +21,8 @@ object Feedback {
     /** Shows [text] in the lists' bar with an Undo of the latest
      * change of [itemId], or alone if that can't be undone. */
     fun offerUndo(context: Context, text: String, itemId: String) {
-        val key = Undo.keyOf(itemId)
-        if (key == null) {
+        if (!Undo.offerNext(text, itemId)) {
             say(context, text)
-        } else {
-            Undo.offer.value = UndoOffer(text, key)
         }
     }
 

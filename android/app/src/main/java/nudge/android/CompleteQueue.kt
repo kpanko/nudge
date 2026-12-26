@@ -152,9 +152,9 @@ class ChangeQueue(
         db.queues().changes(server).filter { it.itemId == itemId }
     }
 
-    fun has(key: String): Boolean = io {
-        db.queues().changes(server).any { it.key == key }
-    }
+    /** Whether [change] is the item's oldest one not yet sent. */
+    fun isNext(change: PendingChange): Boolean =
+        rowsOf(change.itemId).firstOrNull { !it.sent }?.key == change.key
 
     /** Undoes a change: its rows [added] go, and those it [replaced]
      * come back in their old places. */
