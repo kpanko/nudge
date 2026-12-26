@@ -58,7 +58,7 @@ class H(http.server.BaseHTTPRequestHandler):
             if code == 200:
                 v = ITEMS[m[1]]
                 to = day(7) if m[2] == "skip" else json.loads(body)["date"]
-                v["due"]["date"] = to; if "time" in body: v["due"]["time"] = json.loads(body)["time"]
+                v["due"] = dict(date=to, time=json.loads(body).get("time"))
                 if "repeat" in v: v["repeat"]["occurrence"] = to
         elif self.path.startswith("/api/sync"): out = sync()
         elif self.command != "GET": calls.append((self.command, self.path, body, 200))
