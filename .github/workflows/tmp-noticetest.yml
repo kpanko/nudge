@@ -35,6 +35,7 @@ jobs:
       - name: Drive
         run: |
           timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emu.log; exit 1; }
+          pip install -q pillow
           python3 .github/noticetest.py
       - if: always()
         uses: actions/upload-artifact@v7

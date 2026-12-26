@@ -90,6 +90,10 @@ def shot(name):
         ["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
 def texts(): return [attr(n, "text") for n in nodes() if attr(n, "text")]
 def open_sheet(i):
+    """The sheet as the notification's button opens it (same extras)."""
+    print(sh(f"am start -W -f 0x10008000 -n {P}/nudge.android.ReminderActivity "
+       f"--es firing_key '{KEYS[i]}' --es sheet reschedule")[-120:])
+def open_from_shade(i):
     """The notification's own Reschedule button intent, by its key."""
     title = "Item " + i
     sh("cmd statusbar expand-notifications"); time.sleep(2)
@@ -100,6 +104,9 @@ def open_sheet(i):
             for n in ns[at[0]:]:
                 if attr(n, "text").startswith("Item ") and attr(n, "text") != title: break
                 if attr(n, "text") == "Reschedule":
+                    # Until the shade has stopped moving.
+                    time.sleep(1)
+                    if n not in nodes(): break
                     b = list(map(int, re.findall(r"\d+", attr(n, "bounds"))))
                     sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); return
             # collapsed: open it with its arrow
@@ -149,6 +156,18 @@ def gone(i):
             print("PASS closed by itself", i, flush=True); return
     FAILS.append("closed " + i); print("FAIL still open", i, texts())
 sh("input keyevent HOME")
+adb("pull", f"{D}/databases", "/tmp/dbs")
+import sqlite3, glob
+KEYS = {}
+for f in glob.glob("/tmp/dbs/*"):
+    if f.endswith(("-wal", "-shm", "-journal", ".lck")): continue
+    c = sqlite3.connect(f)
+    for (t,) in c.execute("select name from sqlite_master where type='table'").fetchall():
+        cur = c.execute(f'select * from "{t}"')
+        cols = [x[0] for x in cur.description]
+        if "itemId" in cols and "key" in cols and "firing" in t.lower():
+            for row in cur: r = dict(zip(cols, row)); KEYS[r["itemId"]] = r["key"]
+print("keys", KEYS)
 open_sheet("next"); expect("next-menu", f"Next time it repeats ({fmt(7)})")
 tap(lambda n: attr(n, "text").startswith("Next time it"), "next")
 expect("next-done", "Rescheduled", fmt(7) + " at 00:01", "Synced."); gone("next")
@@ -173,7 +192,7 @@ expect("refuse-turned", "Not rescheduled", "It has moved on")
 sh("settings put system user_rotation 0"); time.sleep(3); tap(text("OK"), "OK")
 MODE["write"] = 200
 adb("reverse", "--remove-all"); sh("svc wifi disable; svc data disable")
-open_sheet("offline"); tap(lambda n: attr(n, "text").startswith("Next time it"), "offline")
+open_from_shade("offline"); tap(lambda n: attr(n, "text").startswith("Next time it"), "offline")
 expect("offline-first", "Rescheduled", fmt(7), "Syncing", t=5)
 expect("offline-late", "Rescheduled", fmt(7), "not synced yet"); gone("offline")
 adb("reverse", "tcp:8000", "tcp:8000"); sh("svc wifi enable; svc data enable")
@@ -182,5 +201,12 @@ for _ in range(60):
     time.sleep(1)
 print("PASS sent once back" if "offline" in calls[-1][1] else "NOTE not sent within 60 s", calls[-1])
 print("calls", calls)
+import base64
+from PIL import Image
+for n in ("next-menu", "next-done", "refuse-done", "offline-late"):
+    if not os.path.exists(f"shots/{n}.png"): continue
+    im = Image.open(f"shots/{n}.png").convert("RGB"); im = im.resize((540, im.height * 540 // im.width))
+    im.save("/tmp/x.jpg", quality=70)
+    print(f"IMG {n} " + base64.b64encode(open("/tmp/x.jpg", "rb").read()).decode(), flush=True)
 print(adb("logcat", "-d", "-b", "crash")[-1500:])
 raise SystemExit("FAILED " + str(FAILS) if FAILS else 0)
