@@ -46,6 +46,10 @@ class RescheduledModel : ViewModel() {
     data class Done(val title: String, val zone: ZoneId, val result: Rescheduled)
 
     var done by mutableStateOf<Done?>(null)
+
+    /** The server's answer, kept here once seen: the worker keeps
+     * only the last few. */
+    var outcome by mutableStateOf<CompleteOutcome?>(null)
 }
 
 /**
@@ -82,19 +86,18 @@ class ReminderActivity : ComponentActivity() {
 
         val item = showing.second
         val title = item?.title ?: "Reminder"
-        val copy = try {
-            Alarms.overlaid(this)?.copy
+        val zone = try {
+            Alarms.overlaid(this)?.copy?.let { zoneOf(it.timeZone) }
         } catch (e: IOException) {
             null
-        }
-        val zone = copy?.let { zoneOf(it.timeZone) } ?: ZoneId.systemDefault()
+        } ?: ZoneId.systemDefault()
         setContent {
             Themed {
                 val done = model.done
                 if (done != null) {
                     DoneSheet(done)
                 } else if (sheet == Alarms.SHEET_RESCHEDULE) {
-                    RescheduleSheet(key, title, item, copy, zone)
+                    RescheduleSheet(key, title, item, zone)
                 } else {
                     SnoozeSheet(key, title)
                 }
@@ -118,7 +121,7 @@ class ReminderActivity : ComponentActivity() {
 
         setContent {
             Themed {
-                ItemSheet(item, copy, zoneOf(copy.timeZone))
+                ItemSheet(item, zoneOf(copy.timeZone))
             }
         }
     }
@@ -138,7 +141,7 @@ class ReminderActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ItemSheet(item: ItemView, copy: LocalCopy, zone: ZoneId) {
+    private fun ItemSheet(item: ItemView, zone: ZoneId) {
         // The lists' today, in the owner's zone, not the phone's.
         val today by rememberToday(zone)
         // Each choice is for the occurrence shown; one a sync moved
@@ -153,7 +156,7 @@ class ReminderActivity : ComponentActivity() {
                 )
             }
             if (item.repeat != null) {
-                Option(ReminderChoices.nextTime(nextDay(copy, item, today), today)) {
+                Option(ReminderChoices.nextTime(nextDay(item, today), today)) {
                     move(item.id, occurrence, RescheduleTo.NextOccurrence)
                 }
             }
@@ -210,7 +213,6 @@ class ReminderActivity : ComponentActivity() {
         key: String,
         title: String,
         item: ItemView?,
-        copy: LocalCopy?,
         zone: ZoneId,
     ) {
         val today by rememberToday(zone)
@@ -227,7 +229,7 @@ class ReminderActivity : ComponentActivity() {
         val due = item?.due?.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         Sheet("Reschedule", title) {
             if (item?.repeat != null) {
-                Option(ReminderChoices.nextTime(nextDay(copy, item, today), today)) {
+                Option(ReminderChoices.nextTime(nextDay(item, today), today)) {
                     choose(RescheduleTo.NextOccurrence)
                 }
             }
@@ -244,10 +246,21 @@ class ReminderActivity : ComponentActivity() {
         }
     }
 
-    /** The day "next time it repeats" means, if the phone knows. */
-    private fun nextDay(copy: LocalCopy?, item: ItemView, today: LocalDate): LocalDate? =
-        copy?.let { Overlay.nextOf(it, item.id, today)?.next }
-            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    /** The day "next time it repeats" means, if the phone knows;
+     * read again after a sync, which may bring it. */
+    @Composable
+    private fun nextDay(item: ItemView, today: LocalDate): LocalDate? {
+        val syncs by Syncer.finished.collectAsState()
+        return remember(item.id, today, syncs) {
+            val copy = try {
+                Alarms.overlaid(this)?.copy
+            } catch (e: IOException) {
+                null
+            }
+            copy?.let { Overlay.nextOf(it, item.id, today)?.next }
+                ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        }
+    }
 
     /** What the Reschedule sheet turns into after a choice: the new
      * date, and whether the server has it. Closes by itself once it
@@ -258,10 +271,18 @@ class ReminderActivity : ComponentActivity() {
         val outcomes by CompleteWorker.outcomes.collectAsState()
         val syncs by Syncer.finished.collectAsState()
         val moved = done.result as? Rescheduled.Moved
-        val outcome = moved?.let { outcomes[it.change.key] }
-        // A next date the phone did not know comes with the sync.
+        val answer = moved?.let { outcomes[it.change.key] }
+        LaunchedEffect(answer) {
+            if (answer != null) {
+                model.outcome = answer
+            }
+        }
+        val outcome = answer ?: model.outcome
+        // The sync brings a next date the phone did not know, or the
+        // server's own where the phone's was off (a skip sent after
+        // midnight).
         val due = remember(moved, syncs) {
-            moved?.let { it.due ?: Alarms.movedTo(this, it.change) }
+            moved?.let { Alarms.movedTo(this, it.change) ?: it.due }
         }
         var late by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
