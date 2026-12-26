@@ -2,7 +2,6 @@ package nudge.android
 
 import android.app.DatePickerDialog
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +51,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Calendar
 import kotlinx.serialization.builtins.ListSerializer
 
@@ -75,6 +75,7 @@ class EditActivity : ComponentActivity() {
             ?.let { runCatching { NudgeJson.decodeFromString(ItemView.serializer(), it) }.getOrNull() }
             ?: copy?.items?.find { it.id == itemId }
         if (copy == null || item == null) {
+            Feedback.say(this, "That item is no longer in Nudge.")
             finish()
             return
         }
@@ -259,7 +260,7 @@ class EditActivity : ComponentActivity() {
                 title = { Text("Delete this item?") },
                 text = { Text(item.title) },
                 confirmButton = {
-                    TextButton(onClick = { delete(item.id) }) { Text("Delete") }
+                    TextButton(onClick = { delete(item) }) { Text("Delete") }
                 },
                 dismissButton = {
                     TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
@@ -304,23 +305,38 @@ class EditActivity : ComponentActivity() {
     }
 
     private fun save(item: ItemView, draft: ItemDraft) {
-        done(
-            Alarms.editItem(this, item, draft),
-            "Could not save the changes. If it changed meanwhile, " +
-                "open it again.",
-        )
-    }
-
-    private fun delete(itemId: String) {
-        done(Alarms.deleteItem(this, itemId), "Could not delete it.")
-    }
-
-    /** Closes on success; on failure stays open, the draft kept. */
-    private fun done(ok: Boolean, failure: String) {
-        if (!ok) {
-            Toast.makeText(applicationContext, failure, Toast.LENGTH_LONG).show()
+        val changed = Edits.of(item, draft).isNotEmpty()
+        if (!Alarms.editItem(this, item, draft)) {
+            // Stays open, the draft kept.
+            Feedback.say(
+                this,
+                "Could not save the changes. If it changed meanwhile, " +
+                    "open it again.",
+            )
             return
         }
+
+        val copy = try {
+            Alarms.overlaid(this)?.copy
+        } catch (e: IOException) {
+            null
+        }
+        val now = copy?.items?.find { it.id == item.id }
+        val today = LocalDate.now(copy?.let { zoneOf(it.timeZone) } ?: ZoneId.systemDefault())
+        Feedback.say(
+            this,
+            Feedback.saved(changed, item.due, if (now == null) item.due else now.due, today),
+        )
+        finish()
+    }
+
+    private fun delete(item: ItemView) {
+        if (!Alarms.deleteItem(this, item.id)) {
+            Feedback.say(this, "Could not delete it. Try again.")
+            return
+        }
+
+        Feedback.say(this, "Deleted: ${item.title}")
         finish()
     }
 

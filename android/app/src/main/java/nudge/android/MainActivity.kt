@@ -1,6 +1,8 @@
 package nudge.android
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -8,9 +10,9 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES
 import android.text.format.DateUtils
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -208,7 +210,15 @@ class MainActivity : ComponentActivity() {
     /** Opens the server's Google sign-in for this phone. */
     private fun signInWithGoogle(server: String) {
         val page = model.startGoogleSignIn(server) ?: return
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)))
+        browse(page)
+    }
+
+    private fun browse(page: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)))
+        } catch (e: ActivityNotFoundException) {
+            Feedback.say(this, "This phone has no browser to open that with.")
+        }
     }
 
     /** Updates the app in place, once the owner lets Nudge install
@@ -229,7 +239,7 @@ class MainActivity : ComponentActivity() {
     /** For when updating in place fails: the browser downloads the
      * new build; tapping the download installs it over this one. */
     private fun openUpdate() {
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updates.APK_URL)))
+        browse(Updates.APK_URL)
     }
 
     override fun onResume() {
@@ -259,7 +269,7 @@ class MainActions(
     val cancelUpdate: () -> Unit,
     val updateInBrowser: () -> Unit,
     val google: (String) -> Unit,
-    val add: (Captured, LocalDate?, CaptureName?) -> Boolean,
+    val add: (Captured, LocalDate?, CaptureName?) -> NewItem?,
     /** Ticks an item: it leaves the lists, with an Undo offered. */
     val tick: (ItemView) -> Long?,
     val untick: (String, Long) -> Unit,
@@ -313,11 +323,7 @@ fun MainScreen(
             adding = there
             openings++
             if (!there) {
-                Toast.makeText(
-                    context,
-                    "That project is no longer in Nudge.",
-                    Toast.LENGTH_LONG,
-                ).show()
+                Feedback.say(context, "That project is no longer in Nudge.")
             }
             onOpened()
         }
@@ -343,13 +349,22 @@ fun MainScreen(
         }
     }
     val tick = { item: ItemView ->
+        val next = state.copy?.takeIf { item.repeat != null }?.let {
+            val today = LocalDate.now(zoneOf(it.timeZone))
+            val date = Overlay.nextOf(it, item.id, today)?.next
+            date?.let { day -> DueView(day, item.due?.time) } to today
+        }
         val ticked = actions.tick(item)
         if (ticked != null) {
             scope.launch {
                 snackbar.currentSnackbarData?.dismiss()
                 undoFor = item.id
                 val answer = snackbar.showSnackbar(
-                    message = "Completed: ${item.title}",
+                    message = Feedback.completed(
+                        item.title,
+                        next?.first,
+                        next?.second ?: LocalDate.now(),
+                    ),
                     actionLabel = "Undo",
                     duration = SnackbarDuration.Short,
                 )
@@ -365,6 +380,28 @@ fun MainScreen(
             }
         }
         Unit
+    }
+
+    // The menu of a row; its Complete is done here, with the Undo.
+    val menu = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val itemId = result.data?.getStringExtra(Alarms.EXTRA_ITEM)
+        if (result.resultCode == Activity.RESULT_OK && itemId != null) {
+            val occurrence = result.data?.getStringExtra(ReminderActivity.EXTRA_OCCURRENCE)
+            val item = state.copy?.items?.find { it.id == itemId }
+            if (item == null || item.repeat?.occurrence != occurrence) {
+                Feedback.say(context, "Could not complete it. Open it again.")
+            } else {
+                tick(item)
+            }
+        }
+    }
+    val openMenu = { item: ItemView ->
+        menu.launch(
+            Intent(context, ReminderActivity::class.java)
+                .putExtra(Alarms.EXTRA_ITEM, item.id),
+        )
     }
 
     Scaffold(
@@ -466,6 +503,7 @@ fun MainScreen(
                     onOpenProject = { openProject = it },
                     onSync = actions.sync,
                     onTick = tick,
+                    onMenu = openMenu,
                     onToggleOnIcon = actions.toggleOnIcon,
                     onToggleChecklist = actions.toggleChecklist,
                     modifier = Modifier.weight(1f),
@@ -549,6 +587,7 @@ private fun ListsView(
     onOpenProject: (String?) -> Unit,
     onSync: () -> Unit,
     onTick: (ItemView) -> Unit,
+    onMenu: (ItemView) -> Unit,
     onToggleOnIcon: (ProjectView) -> Unit,
     onToggleChecklist: (ProjectView) -> Unit,
     modifier: Modifier,
@@ -586,7 +625,7 @@ private fun ListsView(
 
             val projects = copy.projects.associate { it.id to it.name }
             val row: @Composable (ItemView, String?) -> Unit = { item, first ->
-                ItemRow(item, projects[item.projectId], today, onTick, first)
+                ItemRow(item, projects[item.projectId], today, onTick, onMenu, first)
             }
             when (tab) {
                 0 -> Grouped(
@@ -633,7 +672,7 @@ private fun ListsView(
                             onToggleChecklist = { onToggleChecklist(shown) },
                         ) { item ->
                             // Every row is in this project; none names it.
-                            ItemRow(item, null, today, onTick)
+                            ItemRow(item, null, today, onTick, onMenu)
                         }
                     }
                 }
@@ -977,18 +1016,13 @@ private fun ItemRow(
     project: String?,
     today: LocalDate,
     onTick: (ItemView) -> Unit,
+    onMenu: (ItemView) -> Unit,
     first: String? = null,
 ) {
-    val context = LocalContext.current
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable {
-                context.startActivity(
-                    Intent(context, ReminderActivity::class.java)
-                        .putExtra(Alarms.EXTRA_ITEM, item.id),
-                )
-            }
+            .clickable { onMenu(item) }
             .padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1228,15 +1262,23 @@ private const val SHOWN_REFUSALS = 3
 
 @Composable
 private fun StatusLine(state: MainState) {
+    // Read again each minute, so that "3 minutes ago" stays true.
+    val now by produceState(System.currentTimeMillis(), state.lastSyncAt, state.syncing) {
+        while (true) {
+            value = System.currentTimeMillis()
+            delay(DateUtils.MINUTE_IN_MILLIS)
+        }
+    }
     val text = when {
         !state.notifications -> "Notifications are off: reminders will not show."
         !state.exactAlarms -> "Alarms are not allowed: reminders will not fire."
         state.syncing -> "Syncing…"
         state.lastError.isNotEmpty() -> state.lastError
         state.lastSyncAt == 0L -> "Not synced yet."
+        now - state.lastSyncAt < DateUtils.MINUTE_IN_MILLIS -> "Synced just now"
         else -> "Synced " + DateUtils.getRelativeTimeSpanString(
             state.lastSyncAt,
-            System.currentTimeMillis(),
+            now,
             DateUtils.MINUTE_IN_MILLIS,
         )
     }

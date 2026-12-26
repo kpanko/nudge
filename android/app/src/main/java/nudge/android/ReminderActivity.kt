@@ -5,7 +5,6 @@ import android.app.TimePickerDialog
 import android.content.Intent
 import android.os.Bundle
 import android.text.format.DateFormat
-import android.widget.Toast
 import java.io.IOException
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -40,8 +39,9 @@ import java.time.ZonedDateTime
 import java.util.Calendar
 import kotlinx.coroutines.delay
 
-/** What the Reschedule sheet did, kept while the phone is turned: the
- * reminder is gone by then, so the sheet could not open again. */
+/** What the Reschedule or Snooze sheet did, kept while the phone is
+ * turned: the reminder is gone by then, so the sheet could not open
+ * again. */
 class RescheduledModel : ViewModel() {
     data class Done(val title: String, val zone: ZoneId, val result: Rescheduled)
 
@@ -50,6 +50,9 @@ class RescheduledModel : ViewModel() {
     /** The server's answer, kept here once seen: the worker keeps
      * only the last few. */
     var outcome by mutableStateOf<CompleteOutcome?>(null)
+
+    /** The item's title and what Snooze came to. */
+    var snoozed by mutableStateOf<Pair<String, RescheduleNotice>?>(null)
 }
 
 /**
@@ -57,9 +60,9 @@ class RescheduledModel : ViewModel() {
  * and the sheet of an item tapped in the lists (Complete, or a new
  * date).
  * Snooze moves only this alarm; Reschedule moves the item, keeping
- * a repeating item's rule. The sheet closes after one choice, and
- * closes at once if the reminder is no longer showing; a reminder's
- * Reschedule first says what came of it.
+ * a repeating item's rule. After one choice a reminder's sheet says
+ * what came of it, then closes; an item's closes at once, and the
+ * lists under it say it.
  */
 class ReminderActivity : ComponentActivity() {
     private val model: RescheduledModel by viewModels()
@@ -76,10 +79,16 @@ class ReminderActivity : ComponentActivity() {
             return
         }
 
+        model.snoozed?.let { (title, notice) ->
+            setContent { Themed { NoticeSheet(title, notice) } }
+            return
+        }
+
         val key = intent.getStringExtra(Alarms.EXTRA_KEY)
         val sheet = intent.getStringExtra(Alarms.EXTRA_SHEET)
         val showing = key?.let { Alarms.showing(this, it) }
         if (key == null || showing == null) {
+            Feedback.say(this, "That reminder is no longer showing.")
             finish()
             return
         }
@@ -94,8 +103,11 @@ class ReminderActivity : ComponentActivity() {
         setContent {
             Themed {
                 val done = model.done
+                val snoozed = model.snoozed
                 if (done != null) {
                     DoneSheet(done)
+                } else if (snoozed != null) {
+                    NoticeSheet(snoozed.first, snoozed.second)
                 } else if (sheet == Alarms.SHEET_RESCHEDULE) {
                     RescheduleSheet(key, title, item, zone)
                 } else {
@@ -115,6 +127,7 @@ class ReminderActivity : ComponentActivity() {
         }
         val item = copy?.items?.find { it.id == itemId }
         if (item == null) {
+            Feedback.say(this, "That item is no longer in Nudge.")
             finish()
             return
         }
@@ -150,24 +163,29 @@ class ReminderActivity : ComponentActivity() {
         val due = item.due?.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         Sheet(item.title, item.due?.let { Words.due(it, today) } ?: "No due date") {
             Option("Complete") {
-                done(
-                    Alarms.completeItem(this, item.id, occurrence),
-                    "Could not complete it. Open it again.",
+                // The lists complete it, as their round button does,
+                // so that it can be undone there.
+                setResult(
+                    RESULT_OK,
+                    Intent()
+                        .putExtra(Alarms.EXTRA_ITEM, item.id)
+                        .putExtra(EXTRA_OCCURRENCE, occurrence),
                 )
+                finish()
             }
             if (item.repeat != null) {
                 Option(ReminderChoices.nextTime(nextDay(item, today), today)) {
-                    move(item.id, occurrence, RescheduleTo.NextOccurrence)
+                    move(item.id, occurrence, RescheduleTo.NextOccurrence, today)
                 }
             }
             for (choice in ReminderChoices.reschedules(due, today)) {
                 Option(choice.label) {
-                    move(item.id, occurrence, RescheduleTo.Day(choice.value))
+                    move(item.id, occurrence, RescheduleTo.Day(choice.value), today)
                 }
             }
             Option("Pick a date…") {
                 pickDate(due ?: today, today) {
-                    move(item.id, occurrence, RescheduleTo.Day(it))
+                    move(item.id, occurrence, RescheduleTo.Day(it), today)
                 }
             }
             Option("Edit…") {
@@ -180,18 +198,18 @@ class ReminderActivity : ComponentActivity() {
         }
     }
 
-    private fun move(itemId: String, occurrence: String?, to: RescheduleTo) {
-        done(
-            Alarms.moveItem(this, itemId, occurrence, to),
-            "Could not reschedule it. Open it again.",
-        )
-    }
-
-    private fun done(ok: Boolean, failure: String) {
-        if (!ok) {
-            failed(failure)
+    private fun move(
+        itemId: String,
+        occurrence: String?,
+        to: RescheduleTo,
+        today: LocalDate,
+    ) {
+        val result = Alarms.moveItem(this, itemId, occurrence, to)
+        Feedback.say(this, Feedback.moved(result, today))
+        // With no next time, the menu stays for a date to be picked.
+        if (result != Rescheduled.LastTime) {
+            finish()
         }
-        finish()
     }
 
     @Composable
@@ -199,12 +217,12 @@ class ReminderActivity : ComponentActivity() {
         Sheet("Snooze", title) {
             // Counted from the tap, not from when the sheet opened.
             Option("10 minutes") {
-                snooze(key, fromNow(Alarms.SNOOZE_SHORT_MS))
+                snooze(key, title, fromNow(Alarms.SNOOZE_SHORT_MS))
             }
             Option("1 hour") {
-                snooze(key, fromNow(Alarms.SNOOZE_LONG_MS))
+                snooze(key, title, fromNow(Alarms.SNOOZE_LONG_MS))
             }
-            Option("Until a time…") { pickTime(key) }
+            Option("Until a time…") { pickTime(key, title) }
         }
     }
 
@@ -295,6 +313,12 @@ class ReminderActivity : ComponentActivity() {
             late,
             today,
         )
+        NoticeSheet(done.title, notice)
+    }
+
+    /** What was done, closing by itself once it has gone well. */
+    @Composable
+    private fun NoticeSheet(title: String, notice: RescheduleNotice) {
         val readMs = LocalAccessibilityManager.current
             ?.calculateRecommendedTimeoutMillis(READ_MS, containsText = true, containsControls = true)
             ?: READ_MS
@@ -304,7 +328,7 @@ class ReminderActivity : ComponentActivity() {
                 finish()
             }
         }
-        DoneContent(notice, done.title) { finish() }
+        DoneContent(notice, title) { finish() }
     }
 
     @Composable
@@ -353,18 +377,21 @@ class ReminderActivity : ComponentActivity() {
     private fun fromNow(ms: Long): ZonedDateTime =
         ZonedDateTime.now().plusNanos(ms * 1_000_000)
 
-    private fun snooze(key: String, until: ZonedDateTime) {
-        if (!Alarms.snooze(this, key, until.toInstant().toEpochMilli())) {
-            failed("Could not snooze: the reminder is no longer showing.")
+    private fun snooze(key: String, title: String, until: ZonedDateTime) {
+        // A second tap before the sheet changes is not a choice.
+        if (model.snoozed != null) {
+            return
         }
-        finish()
+
+        val ok = Alarms.snooze(this, key, until.toInstant().toEpochMilli())
+        model.snoozed = title to Feedback.snoozed(
+            until.takeIf { ok },
+            LocalDate.now(until.zone),
+            Alarms.canScheduleExact(this),
+        )
     }
 
-    private fun failed(text: String) {
-        Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
-    }
-
-    private fun pickTime(key: String) {
+    private fun pickTime(key: String, title: String) {
         val now = ZonedDateTime.now()
         val dialog = TimePickerDialog(
             this,
@@ -373,7 +400,7 @@ class ReminderActivity : ComponentActivity() {
                     LocalTime.of(hour, minute),
                     ZonedDateTime.now(),
                 )
-                snooze(key, until)
+                snooze(key, title, until)
             },
             now.hour,
             now.minute,
@@ -406,13 +433,17 @@ class ReminderActivity : ComponentActivity() {
         dialog.show()
     }
 
-    private companion object {
+    companion object {
+        /** With a completion handed back to the lists: the occurrence
+         * the sheet showed. */
+        const val EXTRA_OCCURRENCE = "occurrence"
+
         /** How long the sheet says "Syncing" before it says the
          * change is still waiting. */
-        const val SYNC_WAIT_MS = 5_000L
+        private const val SYNC_WAIT_MS = 5_000L
 
         /** How long the outcome stays up before the sheet closes. */
-        const val READ_MS = 4_000L
+        private const val READ_MS = 4_000L
     }
 }
 
