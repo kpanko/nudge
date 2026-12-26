@@ -134,11 +134,14 @@ history.
   be fixed. Done 2026-12-26: PR #126 (APK 0.1.179), Undo on the phone
   for Complete, Reschedule, Save and Delete; the editor asks before it
   drops typed edits; a swiped reminder says why it returned. Seen on
-  Android 12 and 15 emulators, not yet on a real phone. In review:
-  PR #127, due time and priority in the phone's editor, and search,
-  Waiting, Someday and Review on the phone. Built, next PR: Snooze and
+  Android 12 and 15 emulators, not yet on a real phone.
+- Done 2026-12-26: PR #127 (APK 0.1.186), due time and priority in the
+  phone's editor; search, Waiting for, Someday/maybe and Weekly review
+  on the phone; a swiped reminder returns after one minute, every time,
+  and none goes by itself after a day (DECISIONS.md, same day). Seen on
+  emulators, not yet on a real phone. In review: PR #128, Snooze and
   Dismiss on the web reaching the phone, and the web header cut off in
-  a half-width window (branch `claude/web-header`).
+  a half-width window.
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
   check mark instead of an alarm clock. Not yet seen on a real
   phone. Android may also show its own alarm symbol while a
