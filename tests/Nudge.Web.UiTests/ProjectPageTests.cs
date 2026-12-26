@@ -186,8 +186,8 @@ public sealed class ProjectPageTests
         await Expect(page.Locator(".notice")).ToContainTextAsync(
             "Completed 'Water the ferns'; next on Fri 9 Jan 2099");
         await Expect(row).ToContainTextAsync("Fri 9 Jan 2099");
-        // Past the list's hold, so a second completion would show.
-        await Expect(complete).ToBeEnabledAsync();
+        // Time for a second completion to land, had it been taken.
+        await page.WaitForTimeoutAsync(1500);
         var item = await ReadAsync(
             host,
             db => db.Items.AsNoTracking().SingleAsync(i => i.Id == ferns.Id));

@@ -15,8 +15,10 @@
     <Routes />
     <ConnectionState />
     <UpdateNotice />
-    @* Before Blazor's script: see ItemDialog.razor.js. *@
+    @* Before Blazor's script: see ItemDialog.razor.js, and so that a
+       click made while Blazor loads is kept (LiveRow.razor.js). *@
     <script src="@Assets["Components/InPlace/ItemDialog.razor.js"]"></script>
+    <script src="@Assets["Components/InPlace/LiveRow.razor.js"]"></script>
     <script src="_framework/blazor.web.js"></script>
     <script src="@Assets["Components/Shared/CaptureBox.razor.js"]"></script>
     <script src="@Assets["Components/InPlace/ItemLive.razor.js"]"></script>
