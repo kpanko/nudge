@@ -20,8 +20,8 @@ def item(i, title, repeat, due=0):
         r["repeat"] = dict(rule="FREQ=WEEKLY", mode="fixedSchedule",
                            start=day(due), occurrence=day(due))
     return r
-CASES = [("snooze", False), ("menu", True), ("move", False), ("edit", False),
-         ("gone", False), ("once", False), ("ring", True)]
+CASES = [("menu", True), ("edit", False), ("gone", False),
+         ("swipe", False), ("sheetb", False), ("sheet", True), ("once", False), ("ring", True)]
 ITEMS = {i: item(i, "Item " + i, r) for i, r in CASES}
 nexts = [dict(itemId=i, **{"from": day(-1), "through": day(5)},
               next=None if i == "last" else day(7))
@@ -201,31 +201,81 @@ def toast(name, want):
             shot(name); print("PASS toast", name, want, flush=True); return
     shot(name); print("LOOK toast", name, want, t[-300:], flush=True); LOOK.append(name)
 LOOK = []
-# Complete from the shade: polled right after the tap, since the
-# confirmation stays up for only a few seconds.
 def dumped(i):
     t = sh("dumpsys notification --noredact").split("Notification List")[-1]
     return [l.strip() for l in t.splitlines()
-            if re.search(r"android\.(title|text)=", l)]
-for i, more in (("ring", "Next: " + fmt(7)), ("once", "")):
-    button(i, "Complete")
-    hit, end = None, time.time() + 8
-    while time.time() < end and not hit:
-        got = dumped(i)
-        for k, l in enumerate(got):
-            if "Completed: Item " + i in l: hit = got[max(0, k-1):k+2]
-    time.sleep(1); shot("done-" + i); time.sleep(2); shot("late-" + i)
-    ok = hit and any(more in l for l in hit)
-    print("PASS" if ok else "FAIL", "done-" + i, hit or got, flush=True)
-    if not ok: FAILS.append("done-" + i)
-    end = time.time() + 20
-    while notif("Item " + i) and time.time() < end: time.sleep(.5)
-    if notif("Item " + i): FAILS.append("still up " + i); print("FAIL up", notif("Item " + i))
-    else: print("PASS went away by itself", i)
-print("calls", calls, "LOOK", LOOK)
+            if re.search(r"android\\.(title|text|bigText|subText)=", l) and i in l or "Back because" in l]
+def check(name, ok, *more):
+    shot(name); print("PASS" if ok else "FAIL", name, *more, flush=True)
+    if not ok: FAILS.append(name)
+def sent(i): return [(c[0], c[1]) for c in calls if f"/items/{i}" in c[1]]
+def until(f, t=12):
+    end = time.time() + t
+    while time.time() < end:
+        if f(): return True
+        time.sleep(.3)
+    return False
+def sheet(i, choice):
+    sh(f"am start -W -f 0x10008000 -n {P}/nudge.android.ReminderActivity --es firing_key '{KEYS[i]}' --es sheet reschedule")
+    tap(lambda n: attr(n, "text").startswith(choice), choice)
+def undo_in_shade():
+    for n in nodes():
+        if attr(n, "text") == "Undo":
+            b = list(map(int, re.findall(r"\d+", attr(n, "bounds"))))
+            sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); return True
+    return False
+# Complete in the shade, then Undo there
+button("ring", "Complete"); until(lambda: dumped("Completed: Item ring"), 6)
+time.sleep(.7); shot("done-ring"); tapped = undo_in_shade(); print("undo tapped", tapped)
+check("undone-ring", until(lambda: dumped("Item ring") and not dumped("Completed: Item ring"), 4), dumped("Item ring"))
+time.sleep(14); check("ring-not-sent", not sent("ring") and bool(dumped("Item ring")), sent("ring"))
+# Complete without it is sent
+button("once", "Complete"); check("once-sent", until(lambda: sent("once"), 30), sent("once"))
+# Swipe: the toast, then why it came back
+sh("cmd statusbar expand-notifications"); time.sleep(2)
+row = [n for n in nodes() if attr(n, "text") == "Item swipe"]
+if row:
+    b = list(map(int, re.findall(r"\d+", attr(row[0], "bounds")))); y = (b[1]+b[3])//2
+    sh(f"input swipe 200 {y} 1050 {y} 200")
+time.sleep(.8); check("swiped", until(lambda: not dumped("Item swipe"), 5), len(row))
+sh("cmd statusbar collapse"); time.sleep(1); shot("swiped-toast")
+sh("settings put global auto_time 0"); later = int(sh("date +%s")) + 11 * 60
+print(sh(f"date @{later}")); until(lambda: dumped("Item swipe"), 20)
+sh("cmd statusbar expand-notifications"); time.sleep(2)
+check("back", any("Back because" in l for l in dumped("Item swipe")), dumped("Item swipe"))
+sh("cmd statusbar collapse")
+# The Reschedule sheet with Undo, then without
+sheet("sheet", "Tomorrow"); expect("held", "Rescheduled", "Undo", "Saved on this phone", t=5)
+tap(text("Undo"), "Undo"); expect("sheet-undone", "Undone. The reminder is showing again.", t=4)
+time.sleep(14); check("sheet-not-sent", not sent("sheet") and bool(dumped("Item sheet")), sent("sheet"))
+sheet("sheetb", "Tomorrow"); expect("synced", "Synced.", t=20); print(sent("sheetb"))
+# The lists
+sh(f"am start -W -n {P}/nudge.android.MainActivity"); lists()
+has = lambda t: (lambda n: t in attr(n, "text"))
+tap(text("Today"), "today"); tap(text("Item menu"), "row"); tap(lambda n: attr(n, "text").startswith("Tomorrow ("), "Tomorrow")
+expect("moved", "Rescheduled to Tomorrow", "Undo", t=4); tap(text("Undo"), "Undo"); time.sleep(14)
+check("move-not-sent", not sent("menu"), sent("menu"))
+def editor():
+    tap(text("Item edit"), "row"); tap(text("Edit\u2026"), "edit"); find(text("Save"), "save")
+editor(); sh("input keyevent BACK"); lists(); print("PASS back with nothing changed")
+editor(); tap(text("Item edit"), "title"); sh("input text x"); sh("input keyevent BACK"); time.sleep(1); sh("input keyevent BACK")
+expect("discard", "Discard your changes?", "Keep editing", t=5)
+tap(text("Keep editing"), "keep"); find(lambda n: "x" in attr(n, "text") and attr(n, "text").startswith("Item"), "draft kept")
+tap(desc("Cancel"), "X"); tap(text("Discard"), "discard"); lists()
+check("nothing-saved", not sent("edit"), sent("edit"))
+editor()
+for _ in range(4):
+    if any(attr(n, "text") == "Delete" for n in nodes()): break
+    sh("input swipe 540 1700 540 500 200")
+tap(text("Delete"), "delete"); time.sleep(1)
+last = [n for n in nodes() if attr(n, "text") == "Delete"][-1]
+b = list(map(int, re.findall(r"\d+", attr(last, "bounds")))); sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}")
+expect("deleted", "Deleted: Item edit", "Undo", t=4); tap(text("Undo"), "Undo"); expect("delete-undone", "Item edit", t=4)
+time.sleep(14); check("delete-not-sent", not sent("edit"), sent("edit"))
+print("calls", [c[:2] for c in calls if "deliveries" not in c[1]])
 import base64
 from PIL import Image
-for n in ("done-ring", "late-ring", "done-once", "late-once"):
+for n in ("done-ring", "undone-ring", "swiped", "swiped-toast", "back", "held", "sheet-undone", "moved", "discard", "deleted"):
     if not os.path.exists(f"shots/{n}.png"): n = "FAIL-" + n
     if not os.path.exists(f"shots/{n}.png"): continue
     im = Image.open(f"shots/{n}.png").convert("RGB"); im = im.resize((540, im.height * 540 // im.width))
