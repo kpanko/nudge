@@ -206,9 +206,19 @@ fun rescheduleRefused(
     )
 
 /** The book with the firings of [itemId] as they were in [before],
- * for an Undo. */
-fun restoreItem(book: FiringBook, itemId: String, before: List<Firing>): FiringBook =
-    book.copy(firings = book.firings.filter { it.itemId != itemId } + before)
+ * for an Undo; those in [answered] stay as they are now. */
+fun restoreItem(
+    book: FiringBook,
+    itemId: String,
+    before: List<Firing>,
+    answered: Set<String> = emptySet(),
+): FiringBook {
+    val now = book.firings.filter { it.key in answered }.associateBy { it.key }
+    return book.copy(
+        firings = book.firings.filter { it.itemId != itemId } +
+            before.map { now[it.key] ?: it },
+    )
+}
 
 /** Every firing of the item done, as moved to another day. */
 fun rescheduleItem(book: FiringBook, itemId: String): FiringBook =

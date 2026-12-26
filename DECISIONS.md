@@ -4355,6 +4355,10 @@ no signal and cannot be refused. Asking the server to undo
 (`/api/changes/{id}/undo`) would need the change's number, a signal,
 and a way to show a refusal. The holds are in memory only: if Android
 ends the app, the change is sent, so nothing done is ever lost.
+Its delivery log entries are saved at once too, and only wait for the
+hold; Undo removes them, the queued change and the reminders' new state
+in one transaction. A reminder snoozed or swiped after the change keeps
+that answer when the change is undone.
 
 This replaces the toasts of the entry above for the menu and the editor
 with the lists' Undo bar, and the notification's outcome now stays for

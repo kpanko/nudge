@@ -15,7 +15,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Sends the delivery log entries made on the phone, in batches, as
  * soon as there is a network. A batch the server refuses for good
- * is dropped, so one bad entry cannot hold the rest back.
+ * is dropped, so one bad entry cannot hold the rest back. Those of
+ * a change that can still be undone wait (see [Undo]).
  */
 class DeliveryWorker(
     context: Context,
@@ -34,7 +35,10 @@ class DeliveryWorker(
         // which the server stores once.
         try {
             while (true) {
-                val batch = queue.load().take(DeliveryQueue.BATCH)
+                val batch = synchronized(Alarms.lock) {
+                    val held = Undo.heldEntries()
+                    queue.load().filter { it.id !in held }
+                }.take(DeliveryQueue.BATCH)
                 if (batch.isEmpty()) {
                     return Result.success()
                 }
