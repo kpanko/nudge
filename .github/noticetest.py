@@ -204,9 +204,9 @@ LOOK = []
 def dumped(i):
     t = sh("dumpsys notification --noredact").split("Notification List")[-1]
     return [l.strip() for l in t.splitlines()
-            if re.search(r"android\.(title|text|bigText|subText)=", l) and i in l or "Back because" in l]
+            if re.search(r"android\.(title|text|bigText|subText)=", l) and i in l or "Back once" in l]
 import atexit
-NAMES = ("done-ring", "undone-ring", "swiped", "swiped-toast", "back", "held", "sheet-undone", "moved", "discard", "deleted")
+NAMES = ("done-ring", "undone-ring", "swiped", "swiped-toast", "back", "stays-gone", "held", "sheet-undone", "moved", "discard", "deleted")
 def pics():
   import base64
   from PIL import Image
@@ -256,7 +256,16 @@ sh("cmd statusbar collapse"); time.sleep(1); shot("swiped-toast")
 sh("settings put global auto_time 0"); later = int(sh("date +%s")) + 11 * 60
 print("clock", sh("date"), sh(f"date @{later}"), sh("date")); until(lambda: dumped("Item swipe"), 20)
 sh("cmd statusbar expand-notifications"); time.sleep(2)
-check("back", any("Back because" in l for l in dumped("Item swipe")), dumped("Item swipe"))
+check("back", any("Back once" in l for l in dumped("Item swipe")), dumped("Item swipe"))
+for _ in range(4):
+    row = [n for n in nodes() if attr(n, "text") == "Item swipe"]
+    if not row: break
+    b = list(map(int, re.findall(r"\d+", attr(row[0], "bounds")))); y = (b[1]+b[3])//2
+    sh(f"input swipe 200 {y} 1050 {y} 200"); time.sleep(1)
+    if not dumped("Item swipe"): break
+check("swiped-again", until(lambda: not dumped("Item swipe"), 5), len(row))
+later = int(sh("date +%s")) + 11 * 60; sh(f"date @{later}"); time.sleep(20)
+check("stays-gone", not dumped("Item swipe") and bool(dumped("Item ring")), sh("date"))
 sh("cmd statusbar collapse")
 # The Reschedule sheet with Undo, then without
 sheet("sheet", "Tomorrow"); expect("held", "Rescheduled", "Undo", "Saved on this phone", t=5)
