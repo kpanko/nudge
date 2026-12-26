@@ -204,9 +204,9 @@ LOOK = []
 def dumped(i):
     t = sh("dumpsys notification --noredact").split("Notification List")[-1]
     return [l.strip() for l in t.splitlines()
-            if re.search(r"android\.(title|text|bigText|subText)=", l) and i in l or "Back once" in l]
+            if re.search(r"android\.(title|text|bigText|subText)=", l) and i in l or "Back because" in l]
 import atexit
-NAMES = ("done-ring", "undone-ring", "swiped", "swiped-toast", "back", "stays-gone", "held", "sheet-undone", "moved", "discard", "deleted")
+NAMES = ("done-ring", "undone-ring", "swiped", "swiped-toast", "back", "back-again", "held", "sheet-undone", "moved", "discard", "deleted")
 def pics():
   import base64
   from PIL import Image
@@ -253,10 +253,10 @@ for _ in range(4):
     if not dumped("Item swipe"): break
 time.sleep(.8); check("swiped", until(lambda: not dumped("Item swipe"), 5), len(row))
 sh("cmd statusbar collapse"); time.sleep(1); shot("swiped-toast")
-sh("settings put global auto_time 0"); later = int(sh("date +%s")) + 11 * 60
+sh("settings put global auto_time 0"); later = int(sh("date +%s")) + 65
 print("clock", sh("date"), sh(f"date @{later}"), sh("date")); until(lambda: dumped("Item swipe"), 20)
 sh("cmd statusbar expand-notifications"); time.sleep(2)
-check("back", any("Back once" in l for l in dumped("Item swipe")), dumped("Item swipe"))
+check("back", any("Back because" in l for l in dumped("Item swipe")), dumped("Item swipe"))
 for _ in range(4):
     row = [n for n in nodes() if attr(n, "text") == "Item swipe"]
     if not row: break
@@ -264,8 +264,8 @@ for _ in range(4):
     sh(f"input swipe 200 {y} 1050 {y} 200"); time.sleep(1)
     if not dumped("Item swipe"): break
 check("swiped-again", until(lambda: not dumped("Item swipe"), 5), len(row))
-later = int(sh("date +%s")) + 11 * 60; sh(f"date @{later}"); time.sleep(20)
-check("stays-gone", not dumped("Item swipe") and bool(dumped("Item ring")), sh("date"))
+later = int(sh("date +%s")) + 65; sh(f"date @{later}"); until(lambda: dumped("Item swipe"), 20)
+check("back-again", any("Back because" in l for l in dumped("Item swipe")), sh("date"))
 sh("cmd statusbar collapse")
 # The Reschedule sheet with Undo, then without
 sheet("sheet", "Tomorrow"); expect("held", "Rescheduled", "Undo", "Saved on this phone", t=5)
@@ -295,6 +295,9 @@ last = [n for n in nodes() if attr(n, "text") == "Delete"][-1]
 b = list(map(int, re.findall(r"\d+", attr(last, "bounds")))); sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}")
 expect("deleted", "Deleted: Item edit", "Undo", t=4); tap(text("Undo"), "Undo"); expect("delete-undone", "Item edit", t=4)
 time.sleep(14); check("delete-not-sent", not sent("edit"), sent("edit"))
+later = int(sh("date +%s")) + 25 * 3600; sh(f"date @{later}"); time.sleep(5)
+sh(f"am start -W -n {P}/nudge.android.MainActivity"); time.sleep(10)
+check("after-a-day", bool(dumped("Item swipe")) and bool(dumped("Item ring")), sh("date"))
 print("calls", [c[:2] for c in calls if "deliveries" not in c[1]])
 print(adb("logcat", "-d", "-b", "crash")[-1500:])
 raise SystemExit("FAILED " + str(FAILS) if FAILS else 0)
