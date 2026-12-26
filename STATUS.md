@@ -152,6 +152,11 @@ history.
   the priority's name in the review, on the item's page and in its
   editor. The orange is under 3:1 contrast on white, kept to match
   the phone.
+- Done 2026-12-26: PR #130, no click on a row's complete button on
+  the web is dropped (just after another completion, before the page
+  is live, or as the connection drops), and its ring fills at once
+  (DECISIONS.md, same day). Which of the three the owner hit is not
+  known.
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
   check mark instead of an alarm clock. Not yet seen on a real
   phone. Android may also show its own alarm symbol while a
