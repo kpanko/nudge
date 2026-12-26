@@ -86,9 +86,10 @@
     private Guid? Phone { get; set; }
 
     /// <summary>The token id of the phone just signed out, in the
-    /// address so that the page can say so.</summary>
+    /// address so that the page can say so. Text, since an address
+    /// with a damaged id must still open the page.</summary>
     [SupplyParameterFromQuery(Name = "out")]
-    private Guid? Out { get; set; }
+    private string? Out { get; set; }
 
     /// <summary>The phone just signed out, by name.</summary>
     private string? _signedOut;
@@ -96,7 +97,7 @@
     protected override async Task OnInitializedAsync()
     {
         _phones = await PhoneTokens.ListAsync(Db);
-        if (Out is { } id)
+        if (Guid.TryParse(Out, out var id))
         {
             _signedOut = await PhoneTokens.SignedOutAsync(Db, id);
         }

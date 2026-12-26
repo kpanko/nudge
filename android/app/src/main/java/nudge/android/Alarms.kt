@@ -385,7 +385,9 @@ object Alarms {
             ?.takeIf { it.repeat != null && it.repeat.occurrence != firing.occurrence }
             ?.due
         val today = LocalDate.now(copy?.let { zoneOf(it.timeZone) } ?: ZoneId.systemDefault())
-        confirming[firing.code] = SystemClock.elapsedRealtime() + CONFIRM_MS
+        val shownAt = SystemClock.elapsedRealtime()
+        confirming.values.removeIf { it <= shownAt }
+        confirming[firing.code] = shownAt + CONFIRM_MS
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Completed: ${title ?: "Reminder"}")

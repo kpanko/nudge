@@ -245,6 +245,80 @@ public sealed class ReminderAlertTests
         await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
     }
 
+    // An Undo the browser cannot keep says so and stays on offer.
+    [PlaywrightFact]
+    public async Task Undo_WithStorageFull_SaysSo_AndCanBeTriedAgain()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        await SeedAsync(host, (Call, clock.Now.AddMinutes(-5)));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "/projects");
+        await using var _ = context;
+        var said = page.Locator("#reminder-alerts .said");
+        await Named(AlertFor(page, Call), "Dismiss").ClickAsync();
+        await Expect(said).ToContainTextAsync("Dismissed");
+
+        await page.EvaluateAsync(
+            """
+            () => {
+                window.kept = Storage.prototype.setItem;
+                Storage.prototype.setItem = () => {
+                    throw new Error('full');
+                };
+            }
+            """);
+        await Named(said, "Undo").ClickAsync();
+
+        await Expect(said).ToContainTextAsync("it was not undone");
+        await Expect(AlertFor(page, Call)).ToHaveCountAsync(0);
+
+        await page.EvaluateAsync(
+            "() => { Storage.prototype.setItem = window.kept; }");
+        await Named(said, "Undo").ClickAsync();
+
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+        await Expect(said).ToBeHiddenAsync();
+    }
+
+    // Undo takes back its own act only, not what another tab has done
+    // to the reminder since.
+    [PlaywrightFact]
+    public async Task Undo_AfterAnotherTabsChange_LeavesThatChange()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        await SeedAsync(host, (Call, clock.Now.AddMinutes(-5)));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "/projects");
+        await using var _ = context;
+        var said = page.Locator("#reminder-alerts .said");
+        await Named(AlertFor(page, Call), "Dismiss").ClickAsync();
+        await Expect(said).ToContainTextAsync("Dismissed");
+
+        // As the other tab's own dismissal would leave the store.
+        await page.EvaluateAsync(
+            """
+            for (const name of Object.keys(localStorage)) {
+                const state = JSON.parse(localStorage[name]);
+                for (const kept of Object.values(state)) {
+                    if (kept?.act) {
+                        kept.act = "another tab's";
+                    }
+                }
+                localStorage[name] = JSON.stringify(state);
+            }
+            """);
+        await Named(said, "Undo").ClickAsync();
+
+        await Expect(said).ToContainTextAsync("changed in another tab");
+        await Expect(AlertFor(page, Call)).ToHaveCountAsync(0);
+    }
+
     // Allowed already: nothing offers to turn them on.
     [PlaywrightFact]
     public async Task NotificationsAllowed_AreNotOfferedAgain()
