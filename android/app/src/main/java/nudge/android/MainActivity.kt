@@ -394,7 +394,7 @@ fun MainScreen(
                         next?.second ?: LocalDate.now(),
                     ),
                     actionLabel = "Undo",
-                    duration = SnackbarDuration.Short,
+                    duration = SnackbarDuration.Long,
                 )
                 if (undoFor == item.id) {
                     undoFor = null
