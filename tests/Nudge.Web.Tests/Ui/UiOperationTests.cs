@@ -225,14 +225,13 @@ public sealed class UiOperationTests : IAsyncLifetime
             Capture,
             ("title", "  Book the dentist  "));
 
-        AssertWebChange(reply, "Create item");
-        // A capture without date words keeps the API's words, until
-        // it gets words of its own.
-        Assert.Equal(ChangeWords.Captured, AssertLikeTheApi());
+        AssertWebChange(reply, "Added 'Book the dentist' to the inbox");
         var after = await UiPage.OpenAsync(_host, "/inbox");
         Assert.Contains("Book the dentist", after.Texts("li.item > a"));
 
-        await UndoFromNoticeAsync(reply, "Create item");
+        await UndoFromNoticeAsync(
+            reply,
+            "Added 'Book the dentist' to the inbox");
         Assert.DoesNotContain(
             "Book the dentist",
             (await UiPage.OpenAsync(_host, "/inbox")).Texts("li.item > a"));
@@ -1122,7 +1121,9 @@ public sealed class UiOperationTests : IAsyncLifetime
         var second = PathOf(await page.SubmitAsync(Capture, ("title", "Two")));
         var notice = await UiPage.OpenAsync(_host, first);
         var fields = notice.Fields("undo-notice");
-        AssertWebChange(await notice.SendAsync(fields), "Undid: Create item");
+        AssertWebChange(
+            await notice.SendAsync(fields),
+            "Undid: Added 'One' to the inbox");
         var changes = _host.Count("Changes");
 
         var other = await UiPage.OpenAsync(_host, second);

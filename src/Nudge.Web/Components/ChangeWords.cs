@@ -13,12 +13,49 @@ namespace Nudge.Web.Components;
 /// </summary>
 public static class ChangeWords
 {
-    /// <summary>A capture without date words, in the API's words for
-    /// creating an item, which a test keeps them equal to.</summary>
-    public const string Captured = "Create item";
-
     private const string UndidPrefix = "Undid: ";
     private const string RedidPrefix = "Redid: ";
+
+    /// <summary>"Added 'meeting notes' to the inbox, due Mon 7 Dec",
+    /// and the repeat in words when there is one, then the contexts,
+    /// priority and deadline: what was read from the line, so that a
+    /// misread is seen at once.</summary>
+    public static string Captured(
+        Item item,
+        DateOnly today)
+    {
+        var place = item.Project is { } project
+            ? project.Name
+            : ListName(item.State);
+        var text = $"Added {Quoted(item.Title)} to {place}";
+        if (item.DueDate is { } due)
+        {
+            text += $", due {Plain.Absolute(due, today)}";
+        }
+
+        if (item.Recurrence is { } recurrence
+            && Plain.RuleWords(recurrence.Rule) is { Length: > 0 } words)
+        {
+            text += ", " + LowerFirst(words);
+        }
+
+        foreach (var context in item.Contexts.OrderBy(c => c.Name))
+        {
+            text += $", @{context.Name}";
+        }
+
+        if (item.Priority != Priority.None)
+        {
+            text += ", " + LowerFirst(Words.Priority(item.Priority));
+        }
+
+        if (item.Deadline is { } deadline)
+        {
+            text += $", deadline {Plain.Absolute(deadline, today)}";
+        }
+
+        return text;
+    }
 
     public static string Completed(
         Item item,

@@ -1350,6 +1350,25 @@ a.fact {
     color: var(--muted);
 }
 
+/* What was just done to a reminder, with its Undo. */
+.reminder-alerts > .said {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow-wrap: anywhere;
+}
+
+.reminder-alerts > .said[hidden] {
+    display: none;
+}
+
 /* Held at the bottom of the viewport while the page scrolls. It is
    last in main and keeps its place in the flow, so at the end of the
    page it rests below the last row instead of covering it. */

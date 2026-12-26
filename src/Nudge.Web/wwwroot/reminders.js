@@ -33,6 +33,8 @@
     // Completing waits longer than a look: it writes.
     const writeDeadline = 20 * 1000;
     const recent = 24 * hour;
+    // How long what was just done is said.
+    const sayFor = 10 * 1000;
     // How long what is kept for a firing outlives its last write once
     // the firing is no longer due. Not dropped at once: a look begun
     // before another tab dismissed a firing that had just come due
@@ -55,8 +57,10 @@
     function save(state) {
         try {
             localStorage.setItem(storeName, JSON.stringify(state));
+            return true;
         } catch {
             // Storage is off or full: the alert comes back next time.
+            return false;
         }
     }
 
@@ -78,12 +82,83 @@
         }
     }
 
-    function change(key, update) {
-        return locked(() => {
+    // Gives back what was kept before and whether the change was,
+    // which it is not when storage is off or full.
+    async function change(key, update) {
+        let before = {};
+        let done = false;
+        await locked(() => {
             const state = load();
-            state[key] = { ...update(state[key] ?? {}), at: Date.now() };
-            save(state);
+            before = state[key] ?? {};
+            state[key] = { ...update(before), at: Date.now() };
+            done = save(state);
         });
+        return { before, done };
+    }
+
+    // What was last done here, in words, with its Undo if it has one;
+    // it goes after a while, but not from under the pointer or the
+    // focus.
+    let saying = null;
+    let quiet = null;
+
+    function say(text, undo) {
+        saying = { text, undo };
+        const place = root()?.querySelector("[data-reminder-said]");
+        if (!place) {
+            return;
+        }
+        const words = document.createElement("span");
+        words.textContent = text;
+        place.replaceChildren(words);
+        if (undo) {
+            place.append(button("Undo", null, undo));
+        }
+        place.hidden = false;
+        clearTimeout(quiet);
+        quiet = setTimeout(hush, sayFor);
+    }
+
+    function hush(now) {
+        clearTimeout(quiet);
+        const place = root()?.querySelector("[data-reminder-said]");
+        if (now !== true && place?.matches(":hover, :focus-within")) {
+            quiet = setTimeout(hush, sayFor);
+            return;
+        }
+        saying = null;
+        if (place) {
+            place.hidden = true;
+            place.replaceChildren();
+        }
+        render(false);
+    }
+
+    // Says what was done to a reminder, and how to take it back.
+    function sayDone(reminder, { before, done }, text) {
+        if (!done) {
+            say("This browser could not keep that, so the reminder"
+                + " stays. Its storage may be off or full.");
+            return;
+        }
+        say(text, async () => {
+            await change(reminder.key, () => before);
+            hush(true);
+            render(true);
+            schedule();
+        });
+    }
+
+    // "14:30", "tomorrow at 09:00", by this computer's clock.
+    function clockTime(at) {
+        const date = new Date(at);
+        const time = date.toLocaleTimeString("en-GB", {
+            hour: "2-digit",
+            minute: "2-digit",
+        });
+        return date.toDateString() === new Date().toDateString()
+            ? time
+            : `tomorrow at ${time}`;
     }
 
     let due = [];
@@ -191,18 +266,28 @@
     ];
 
     async function snooze(reminder, until) {
-        await change(reminder.key, kept => ({
+        const changed = await change(reminder.key, kept => ({
             ...kept,
             until,
             // Notified again when it comes back.
             notified: false,
         }));
+        sayDone(
+            reminder,
+            changed,
+            `Snoozed '${reminder.title}' until ${clockTime(until)}.`);
         render(true);
         schedule();
     }
 
     async function dismiss(reminder) {
-        await change(reminder.key, kept => ({ ...kept, dismissed: true }));
+        const changed = await change(
+            reminder.key,
+            kept => ({ ...kept, dismissed: true }));
+        sayDone(
+            reminder,
+            changed,
+            `Dismissed '${reminder.title}'. It stays on the Missed page.`);
         render(true);
     }
 
@@ -339,6 +424,14 @@
         offer.append(button("Turn on", null, async () => {
             try {
                 await Notification.requestPermission();
+                if (Notification.permission === "granted") {
+                    say("Desktop notifications are on, while Nudge is"
+                        + " open in this browser.");
+                } else if (Notification.permission === "denied") {
+                    say("This browser does not let Nudge show"
+                        + " notifications. Allow them in its settings"
+                        + " for this site.");
+                }
             } catch {
                 // Refused or not supported: the alerts stay in the page.
             }
@@ -374,7 +467,7 @@
                 list.append(offerNotifications());
             }
         }
-        element.hidden = showing.length === 0;
+        element.hidden = showing.length === 0 && !saying;
         notify(showing);
     }
 

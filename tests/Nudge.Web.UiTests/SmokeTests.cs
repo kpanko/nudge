@@ -187,7 +187,7 @@ public sealed class SmokeTests
         await GoAsync(page, "Inbox", "Inbox");
         await page.GetByLabel("Capture").FillAsync(Title);
         await Button(page.Locator("body"), "Add to inbox").ClickAsync();
-        await ExpectNoticeAsync(page, "Create item");
+        await ExpectNoticeAsync(page, $"Added '{Title}' to the inbox.");
         var row = page.Locator("li.item", new PageLocatorOptions { HasText = Title });
         await Expect(row).ToHaveCountAsync(1);
 

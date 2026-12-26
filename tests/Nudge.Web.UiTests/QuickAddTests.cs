@@ -76,7 +76,7 @@ public sealed class QuickAddTests
             await field.PressAsync("Enter");
 
             var notice = page.Locator(".notice");
-            await Expect(notice).ToContainTextAsync("Create item");
+            await Expect(notice).ToContainTextAsync($"Added '{title}'");
             Assert.StartsWith(
                 host.BaseAddress + path + "?change=",
                 page.Url,
@@ -89,7 +89,7 @@ public sealed class QuickAddTests
                     AriaRole.Button,
                     new LocatorGetByRoleOptions { Name = "Undo", Exact = true })
                 .ClickAsync();
-            await Expect(notice).ToContainTextAsync("Undid: Create item.");
+            await Expect(notice).ToContainTextAsync($"Undid: Added '{title}' to the inbox.");
             Assert.Equal(0, await InboxCountAsync(host, title));
         }
     }
@@ -111,7 +111,7 @@ public sealed class QuickAddTests
         await page.Locator(".quick-add button").DblClickAsync();
 
         await Expect(page.Locator(".notice"))
-            .ToContainTextAsync("Create item");
+            .ToContainTextAsync($"Added '{Title}'");
         await Expect(page.Locator(".error")).ToHaveCountAsync(0);
         Assert.Equal(1, await InboxCountAsync(host, Title));
     }
@@ -179,7 +179,7 @@ public sealed class QuickAddTests
 
         await Expect(stale.Locator("h1")).ToHaveTextAsync("Inbox");
         await Expect(stale.Locator(".notice"))
-            .ToContainTextAsync("Create item");
+            .ToContainTextAsync($"Added '{Title}'");
         Assert.Equal(1, await InboxCountAsync(host, Title));
     }
 

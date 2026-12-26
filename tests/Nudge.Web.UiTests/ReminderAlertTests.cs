@@ -131,7 +131,6 @@ public sealed class ReminderAlertTests
         await AlertFor(page, Call).Locator("summary").ClickAsync();
         await Named(AlertFor(page, Call), "10 minutes").ClickAsync();
         await Expect(Alerts(page)).ToHaveCountAsync(0);
-        await Expect(page.Locator("#reminder-alerts")).ToBeHiddenAsync();
 
         // Kept in the browser: another page, and a reload, show
         // neither; the Missed page still lists all three.
@@ -178,6 +177,72 @@ public sealed class ReminderAlertTests
         await page.ReloadAsync();
         await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
         await Expect(Alerts(page)).ToHaveCountAsync(0);
+    }
+
+    // Each says what it did, and can be taken back; the word goes
+    // after a while, and the section with it.
+    [PlaywrightFact]
+    public async Task DismissAndSnooze_SayWhatTheyDid_AndCanBeUndone()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        await SeedAsync(host, (Call, clock.Now.AddMinutes(-5)));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "about:blank");
+        await using var _ = context;
+        await page.Clock.InstallAsync();
+        await page.GotoAsync("/projects");
+        var said = page.Locator("#reminder-alerts .said");
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+        await Expect(said).ToBeHiddenAsync();
+
+        await Named(AlertFor(page, Call), "Dismiss").ClickAsync();
+        await Expect(Alerts(page)).ToHaveCountAsync(0);
+        await Expect(said).ToContainTextAsync(
+            $"Dismissed '{Call}'. It stays on the Missed page.");
+        await Named(said, "Undo").ClickAsync();
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+        await Expect(said).ToBeHiddenAsync();
+
+        await AlertFor(page, Call).Locator("summary").ClickAsync();
+        await Named(AlertFor(page, Call), "Tomorrow 09:00").ClickAsync();
+        await Expect(Alerts(page)).ToHaveCountAsync(0);
+        await Expect(said).ToContainTextAsync(
+            $"Snoozed '{Call}' until tomorrow at 09:00.");
+        await Named(said, "Undo").ClickAsync();
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+
+        await Named(AlertFor(page, Call), "Dismiss").ClickAsync();
+        await Expect(said).ToBeVisibleAsync();
+        await page.Mouse.MoveAsync(1, 700);
+        await page.Clock.RunForAsync(11_000);
+        await Expect(page.Locator("#reminder-alerts")).ToBeHiddenAsync();
+    }
+
+    // With the browser's storage refused nothing is kept, so the page
+    // must not say that it was.
+    [PlaywrightFact]
+    public async Task Dismiss_WithStorageFull_SaysTheReminderStays()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        await SeedAsync(host, (Call, clock.Now.AddMinutes(-5)));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "about:blank");
+        await using var _ = context;
+        await context.AddInitScriptAsync(
+            "Storage.prototype.setItem = () => { throw new Error('full'); };");
+        await page.GotoAsync("/projects");
+
+        await Named(AlertFor(page, Call), "Dismiss").ClickAsync();
+
+        await Expect(page.Locator("#reminder-alerts .said"))
+            .ToContainTextAsync("could not keep that");
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
     }
 
     // Allowed already: nothing offers to turn them on.
@@ -243,6 +308,8 @@ public sealed class ReminderAlertTests
         await Named(offer, "Turn on").ClickAsync();
 
         await Expect(offer).ToHaveCountAsync(0);
+        await Expect(page.Locator("#reminder-alerts .said"))
+            .ToContainTextAsync("Desktop notifications are on");
         await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
     }
 

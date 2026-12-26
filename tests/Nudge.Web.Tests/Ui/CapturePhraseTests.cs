@@ -592,20 +592,21 @@ public sealed class CapturePhraseTests : IAsyncLifetime
     [Theory]
     [InlineData(
         "monday meeting notes",
-        "Create item 'meeting notes', due Mon 23 Nov")]
+        "Added 'meeting notes' to the inbox, due Mon 23 Nov")]
     [InlineData(
         "every friday eat a snack",
-        "Create item 'eat a snack', due Fri 27 Nov, every week on Friday")]
-    [InlineData("plain thought", "Create item 'plain thought'")]
-    public void CaptureDescription_NamesTheTitleAndDueDate(
+        "Added 'eat a snack' to the inbox, due Fri 27 Nov,"
+            + " every week on Friday")]
+    [InlineData("plain thought", "Added 'plain thought' to the inbox")]
+    public async Task Capture_SaysWhatWasReadAndWhereItWent(
         string text,
         string description)
     {
-        var read = CapturePhrase.Read(text, Today);
+        var page = await UiPage.OpenAsync(_host, "/next");
 
-        Assert.Equal(
-            description,
-            WebWrites.CaptureDescription(read, Today));
+        await page.SubmitAsync("quick-capture", ("title", text));
+
+        Assert.Equal(description, _host.LastChange()!.Value.Description);
     }
 
     // The header's quick-add is a posted form; the inbox's capture
@@ -625,7 +626,9 @@ public sealed class CapturePhraseTests : IAsyncLifetime
         var inbox = await UiPage.OpenAsync(_host, "/inbox");
         Assert.Equal(["friday night dinner"], inbox.Texts("li.item > a"));
         Assert.Empty(inbox.Texts("li.item .fact"));
-        Assert.Equal("Create item", _host.LastChange()!.Value.Description);
+        Assert.Equal(
+            "Added 'friday night dinner' to the inbox",
+            _host.LastChange()!.Value.Description);
     }
 
     // A refused capture comes back with its text, and with its words
@@ -694,7 +697,7 @@ public sealed class CapturePhraseTests : IAsyncLifetime
                 "Every week on Friday",
                 StringComparison.Ordinal));
         Assert.StartsWith(
-            "Create item 'eat a snack', due ",
+            "Added 'eat a snack' to the inbox, due ",
             _host.LastChange()!.Value.Description,
             StringComparison.Ordinal);
     }

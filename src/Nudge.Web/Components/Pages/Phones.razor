@@ -68,6 +68,15 @@
     }
 </form>
 
+@if (_signedOut is { } name)
+{
+    <div class="notice" role="status">
+        <span>
+            Signed out @name. It stops syncing until it signs in again.
+        </span>
+    </div>
+}
+
 @code {
     private List<SignedInPhone> _phones = [];
 
@@ -76,9 +85,21 @@
     [SupplyParameterFromForm(FormName = "sign-out")]
     private Guid? Phone { get; set; }
 
+    /// <summary>The token id of the phone just signed out, in the
+    /// address so that the page can say so.</summary>
+    [SupplyParameterFromQuery(Name = "out")]
+    private Guid? Out { get; set; }
+
+    /// <summary>The phone just signed out, by name.</summary>
+    private string? _signedOut;
+
     protected override async Task OnInitializedAsync()
     {
         _phones = await PhoneTokens.ListAsync(Db);
+        if (Out is { } id)
+        {
+            _signedOut = await PhoneTokens.SignedOutAsync(Db, id);
+        }
     }
 
     private async Task SignOutAsync()
@@ -89,6 +110,8 @@
             await PhoneTokens.SignOutAsync(Db, id, Queries.Now());
         }
 
-        Navigation.NavigateTo("/phones");
+        Navigation.NavigateTo(Phone is { } gone
+            ? $"/phones?out={gone}"
+            : "/phones");
     }
 }

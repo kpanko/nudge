@@ -278,6 +278,15 @@ public sealed class PhoneSignInTests : IDisposable
         var reply = await page.SubmitAsync("sign-out", ("Phone", ids[0]));
 
         Assert.Equal(HttpStatusCode.Redirect, reply.StatusCode);
+        var said = await UiPage.OpenAsync(
+            _host,
+            reply.Headers.Location!.OriginalString);
+        Assert.Equal(
+            [
+                "Signed out Invented Phone A. It stops syncing until it"
+                    + " signs in again.",
+            ],
+            said.Texts(".notice"));
         Assert.Equal(
             HttpStatusCode.Unauthorized,
             (await SyncWithAsync(first)).StatusCode);
