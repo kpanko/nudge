@@ -204,7 +204,19 @@ LOOK = []
 def dumped(i):
     t = sh("dumpsys notification --noredact").split("Notification List")[-1]
     return [l.strip() for l in t.splitlines()
-            if re.search(r"android\\.(title|text|bigText|subText)=", l) and i in l or "Back because" in l]
+            if re.search(r"android\.(title|text|bigText|subText)=", l) and i in l or "Back because" in l]
+import atexit
+NAMES = ("done-ring", "undone-ring", "swiped", "swiped-toast", "back", "held", "sheet-undone", "moved", "discard", "deleted")
+def pics():
+  import base64
+  from PIL import Image
+  for n in NAMES + tuple(f[:-4] for f in os.listdir("shots") if f.startswith(("FAIL","lost"))):
+    if not os.path.exists(f"shots/{n}.png"): n = "FAIL-" + n
+    if not os.path.exists(f"shots/{n}.png"): continue
+    im = Image.open(f"shots/{n}.png").convert("RGB"); im = im.resize((540, im.height * 540 // im.width))
+    im.save("/tmp/x.jpg", quality=70)
+    print(f"IMG {n} " + base64.b64encode(open("/tmp/x.jpg", "rb").read()).decode(), flush=True)
+atexit.register(pics)
 def check(name, ok, *more):
     shot(name); print("PASS" if ok else "FAIL", name, *more, flush=True)
     if not ok: FAILS.append(name)
@@ -240,7 +252,7 @@ if row:
 time.sleep(.8); check("swiped", until(lambda: not dumped("Item swipe"), 5), len(row))
 sh("cmd statusbar collapse"); time.sleep(1); shot("swiped-toast")
 sh("settings put global auto_time 0"); later = int(sh("date +%s")) + 11 * 60
-print(sh(f"date @{later}")); until(lambda: dumped("Item swipe"), 20)
+print("clock", sh("date"), sh(f"date @{later}"), sh("date")); until(lambda: dumped("Item swipe"), 20)
 sh("cmd statusbar expand-notifications"); time.sleep(2)
 check("back", any("Back because" in l for l in dumped("Item swipe")), dumped("Item swipe"))
 sh("cmd statusbar collapse")
@@ -273,13 +285,5 @@ b = list(map(int, re.findall(r"\d+", attr(last, "bounds")))); sh(f"input tap {(b
 expect("deleted", "Deleted: Item edit", "Undo", t=4); tap(text("Undo"), "Undo"); expect("delete-undone", "Item edit", t=4)
 time.sleep(14); check("delete-not-sent", not sent("edit"), sent("edit"))
 print("calls", [c[:2] for c in calls if "deliveries" not in c[1]])
-import base64
-from PIL import Image
-for n in ("done-ring", "undone-ring", "swiped", "swiped-toast", "back", "held", "sheet-undone", "moved", "discard", "deleted"):
-    if not os.path.exists(f"shots/{n}.png"): n = "FAIL-" + n
-    if not os.path.exists(f"shots/{n}.png"): continue
-    im = Image.open(f"shots/{n}.png").convert("RGB"); im = im.resize((540, im.height * 540 // im.width))
-    im.save("/tmp/x.jpg", quality=70)
-    print(f"IMG {n} " + base64.b64encode(open("/tmp/x.jpg", "rb").read()).decode(), flush=True)
 print(adb("logcat", "-d", "-b", "crash")[-1500:])
 raise SystemExit("FAILED " + str(FAILS) if FAILS else 0)
