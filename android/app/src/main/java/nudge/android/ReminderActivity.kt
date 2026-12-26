@@ -5,6 +5,7 @@ import android.app.TimePickerDialog
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.format.DateFormat
 import android.view.accessibility.AccessibilityManager
 import java.io.IOException
@@ -59,6 +60,9 @@ class RescheduledModel : ViewModel() {
 
     /** Whether the reschedule can still be undone. */
     var held by mutableStateOf(false)
+
+    /** When its Undo goes, by [SystemClock.elapsedRealtime]. */
+    var heldUntilMs = 0L
 
     /** What Undo came to. */
     var undone by mutableStateOf<RescheduleNotice?>(null)
@@ -257,6 +261,8 @@ class ReminderActivity : ComponentActivity() {
                     Alarms.reschedule(this, key, to),
                 )
                 model.held = model.done?.result is Rescheduled.Moved
+                model.heldUntilMs = SystemClock.elapsedRealtime() +
+                    readTime(UNDO_MS).coerceAtMost(Undo.HOLD_MS - 1_000)
             }
         }
         val due = item?.due?.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -326,7 +332,7 @@ class ReminderActivity : ComponentActivity() {
         // Undo is offered first; then it is sent.
         LaunchedEffect(model.held) {
             if (model.held) {
-                delay(readTime(UNDO_MS).coerceAtMost(Undo.HOLD_MS - 1_000))
+                delay(model.heldUntilMs - SystemClock.elapsedRealtime())
                 model.held = false
                 moved?.let { Undo.settle(it.change.key) }
             } else {
