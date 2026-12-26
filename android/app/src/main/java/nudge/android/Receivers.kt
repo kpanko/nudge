@@ -18,6 +18,9 @@ class AlarmReceiver : BroadcastReceiver() {
         try {
             when (val action = intent.action) {
                 Alarms.ACTION_FIRE -> Alarms.fire(context, key)
+                Alarms.ACTION_UNDO -> if (!Alarms.undo(context, key)) {
+                    Feedback.say(context, Feedback.TOO_LATE)
+                }
                 null -> Unit
                 else -> Alarms.answer(context, action, key)
             }

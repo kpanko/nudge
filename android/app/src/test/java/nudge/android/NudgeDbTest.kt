@@ -331,4 +331,51 @@ class NudgeDbTest {
         serializer: kotlinx.serialization.KSerializer<T>,
         value: T,
     ) = """{"$field":[${NudgeJson.encodeToString(serializer, value)}]}"""
+
+    @Test
+    fun undo_TakesTheNewMoveOff_AndPutsTheOneItReplacedBackInPlace() {
+        val queue = ChangeQueue(db, server)
+        val moves = RescheduleQueue(db, server)
+        moves.add(PendingReschedule("a", date = "2026-11-21", key = "first"))
+        queue.add(ChangeRow.DELETE, "b")
+        val before = Before("a", queue.rowsOf("a"), emptyList())
+        moves.add(PendingReschedule("a", date = "2026-11-23", key = "second"))
+        val step = Undo.Step(
+            before,
+            queue.rowsOf("a").map { it.key }.toSet(),
+            emptyList(),
+            untilMs = 0,
+        )
+        assertEquals(setOf("second"), step.keys)
+
+        queue.undo(step.keys, step.replaced)
+
+        assertEquals(listOf("a", "b"), queue.load().map { it.itemId })
+        assertEquals("2026-11-21", queue.load().first().date)
+        assertFalse(queue.has("second"))
+        assertTrue(queue.has("first"))
+    }
+
+    @Test
+    fun step_KnowsWhenTheItemChangedAgain() {
+        val queue = ChangeQueue(db, server)
+        val before = Before("a", queue.rowsOf("a"), emptyList())
+        CompleteQueue(db, server).add(PendingComplete("a", null, key = "done"))
+        val step = Undo.Step(before, setOf("done"), emptyList(), untilMs = 0)
+        assertFalse(step.changedSince(queue.rowsOf("a").map { it.key }.toSet()))
+
+        queue.add(ChangeRow.DELETE, "a")
+
+        assertTrue(step.changedSince(queue.rowsOf("a").map { it.key }.toSet()))
+    }
+
+    @Test
+    fun restoreItem_PutsItsReminderBackAsItShowed() {
+        val book = book().let { made ->
+            made.copy(firings = made.firings.map { it.copy(state = FiringState.Showing) })
+        }
+        val done = Firings.completeItem(book, "a")
+
+        assertEquals(book, restoreItem(done, "a", book.firings))
+    }
 }
