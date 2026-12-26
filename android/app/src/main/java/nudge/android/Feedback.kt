@@ -11,7 +11,7 @@ object Feedback {
     const val TOO_LATE = "Too late to undo: it was already sent, or changed again."
 
     /** Said when a reminder is swiped away. */
-    const val SWIPED = "Swiped reminders come back in 10 minutes. " +
+    const val SWIPED = "Swiped reminders come back in a minute. " +
         "To end one, complete or reschedule it."
 
     /** Said on a reminder that came back after a swipe. */

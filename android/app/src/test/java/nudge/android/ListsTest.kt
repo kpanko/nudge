@@ -2,6 +2,7 @@ package nudge.android
 
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ListsTest {
@@ -290,5 +291,84 @@ class ListsTest {
             ),
             Lists.project(copy, "p").map { g -> g.name to g.items.map { it.title } },
         )
+    }
+
+    @Test
+    fun onList_HasEveryOpenItemOfIt_DeferredToo() {
+        val copy = copyOf(
+            Fixtures.item("a", "Reply from the printer", list = "waitingFor"),
+            Fixtures.item("b", "Parcel", list = "waitingFor", due = "2026-11-14"),
+            Fixtures.item("c", "Quote", list = "waitingFor", deferUntil = "2027-01-01"),
+            Fixtures.item("d", "Learn to sail", list = "someday"),
+        )
+
+        assertEquals(
+            listOf("b", "a"),
+            Lists.onList(copy, "waitingFor", setOf("c")).map { it.id },
+        )
+        assertEquals(3, Lists.onList(copy, "waitingFor").size)
+        assertEquals(listOf("d"), Lists.onList(copy, "someday").map { it.id })
+    }
+
+    @Test
+    fun review_HasTheWebPagesParts() {
+        val copy = copyOf(
+            Fixtures.item("in", "Sort this", list = "inbox"),
+            Fixtures.item("milk", "Milk", list = "inbox").copy(projectId = "shop"),
+            Fixtures.item("next", "Dig", due = "2026-11-12").copy(projectId = "garden"),
+            Fixtures.item("wait", "Seeds", list = "waitingFor", due = "2026-11-19")
+                .copy(projectId = "porch"),
+            Fixtures.item("later", "Pond", list = "someday", due = "2026-11-20"),
+        ).copy(
+            projects = listOf(
+                ProjectView("garden", "Garden"),
+                ProjectView("porch", "Porch"),
+                ProjectView("shop", "Groceries", checklist = true),
+            ),
+        )
+
+        val review = Lists.review(copy, LocalDate.parse("2026-11-13"))
+
+        assertEquals(1, review.inbox)
+        assertEquals(listOf("porch"), review.stuck.map { it.project.id })
+        assertEquals(
+            listOf(
+                "Overdue" to listOf("next"),
+                "Due in the next seven days" to listOf("wait"),
+                "Waiting for" to listOf("wait"),
+                "Someday/maybe" to listOf("later"),
+            ),
+            review.groups.map { group -> group.name to group.items.map { it.id } },
+        )
+    }
+
+    @Test
+    fun search_EveryWordInTitleOrNotes_TitlesFirst() {
+        val copy = copyOf(
+            Fixtures.item("notes", "Shop", due = "2026-11-12").copy(notes = "garden HOSE"),
+            Fixtures.item("title", "Coil the garden hose", list = "someday"),
+            Fixtures.item("one", "Garden chairs"),
+        ).copy(projects = listOf(ProjectView("p", "My Garden"), ProjectView("q", "Porch")))
+
+        val both = Lists.search(copy, "  hose gard ")
+        assertEquals(listOf("title", "notes"), both.items.map { it.id })
+        assertTrue(both.projects.isEmpty())
+
+        val one = Lists.search(copy, "GARDEN", hidden = setOf("one"))
+        assertEquals(listOf("title", "notes"), one.items.map { it.id })
+        assertEquals(listOf("p"), one.projects.map { it.project.id })
+
+        assertTrue(Lists.search(copy, " ").items.isEmpty())
+    }
+
+    @Test
+    fun search_ShowsSoManyAtMost_AndSaysSo() {
+        val many = (1..Lists.MAX_FOUND + 1).map { Fixtures.item("i$it", "Bulb $it") }
+        val copy = copyOf(*many.toTypedArray())
+
+        val found = Lists.search(copy, "bulb")
+
+        assertEquals(Lists.MAX_FOUND, found.items.size)
+        assertTrue(found.capped)
     }
 }

@@ -1,6 +1,7 @@
 package nudge.android
 
 import java.time.LocalDate
+import java.time.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -239,5 +240,54 @@ class EditsTest {
         assertFalse(opened.copy(contextIds = listOf("y", "x")).differsFrom(opened))
         assertTrue(opened.copy(contextIds = listOf("x")).differsFrom(opened))
         assertTrue(opened.copy(title = "").differsFrom(opened))
+    }
+
+    @Test
+    fun aNewTime_AloneOrWithTheDate_GoesWithTheDate() {
+        val at = ItemDraft.of(item).copy(time = LocalTime.of(14, 30))
+        assertEquals(listOf("due 2026-11-20 14:30:00"), describe(Edits.of(item, at)))
+
+        val both = at.copy(due = LocalDate.parse("2026-11-21"))
+        assertEquals(listOf("due 2026-11-21 14:30:00"), describe(Edits.of(item, both)))
+    }
+
+    @Test
+    fun theTimeTakenAway_KeepsTheDate_AndTheOverlayShowsIt() {
+        val changes = Edits.of(item, ItemDraft.of(item).copy(time = null))
+
+        assertEquals(listOf("due 2026-11-20"), describe(changes))
+        val shown = Overlay.apply(copy(), changes, today).copy.items.single()
+        assertEquals(DueView("2026-11-20"), shown.due)
+    }
+
+    @Test
+    fun aTimeWithNoDate_IsNoChange() {
+        val undated = item.copy(due = null)
+        val draft = ItemDraft.of(undated).copy(time = LocalTime.of(9, 0))
+
+        assertTrue(Edits.of(undated, draft).isEmpty())
+    }
+
+    @Test
+    fun aNewTime_OfARepeatingItem_NamesItsOccurrence() {
+        val weekly = item.copy(
+            repeat = RepeatView("FREQ=WEEKLY", "fixedSchedule", "2026-11-20", "2026-11-20"),
+        )
+        val draft = ItemDraft.of(weekly).copy(time = LocalTime.of(8, 0))
+
+        val change = Edits.of(weekly, draft).single()
+
+        assertEquals(ChangeRow.DUE, change.kind)
+        assertEquals("2026-11-20", change.occurrence)
+        assertEquals("08:00:00", change.time)
+    }
+
+    @Test
+    fun thePriority_IsSetInTheEdit_AndShown() {
+        val changes = Edits.of(item, ItemDraft.of(item).copy(priority = "high"))
+
+        assertEquals(listOf("""edit {"priority":"high"}"""), describe(changes))
+        val shown = Overlay.apply(copy(), changes, today).copy.items.single()
+        assertEquals("high", shown.priority)
     }
 }
