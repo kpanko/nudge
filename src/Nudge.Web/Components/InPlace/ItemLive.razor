@@ -183,7 +183,15 @@ else if (_item is { } item)
             </form>
             <div class="fields line" data-section="priority">
                 <label>
-                    Priority
+                    <span>
+                        Priority
+                        @if (PriorityMark is { } mark)
+                        {
+                            <span class="ring"
+                                  data-priority="@mark"
+                                  aria-hidden="true"></span>
+                        }
+                    </span>
                     <select name="priority"
                             @bind="_priority"
                             @bind:after="SavePriorityAsync"
@@ -907,6 +915,13 @@ else if (_item is { } item)
             item => list == item.State.ToString(),
             key => Edits.ListAsync(key, Id, list));
     }
+
+    /// <summary>The colour of the priority chosen, beside its
+    /// field.</summary>
+    private string? PriorityMark =>
+        Enum.TryParse<Priority>(_priority, out var priority)
+            ? Words.PriorityMark(priority)
+            : null;
 
     private Task SavePriorityAsync()
     {

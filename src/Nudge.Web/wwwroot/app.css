@@ -21,6 +21,12 @@
     --danger-soft: #fcebe9;
     --on-danger: #ffffff;
 
+    /* The phone app's colours (priorityColor in Theme.kt), the same
+       in light and dark. */
+    --priority-high: #d1453b;
+    --priority-medium: #eb8909;
+    --priority-low: #246fe0;
+
     --space-1: 0.25rem;
     --space-2: 0.5rem;
     --space-3: 0.75rem;
@@ -836,6 +842,38 @@ main > .projects {
     display: none;
 }
 
+/* The ring colour of a priority: a row's complete button takes it,
+   and so does the ring beside the priority's name. */
+[data-priority="high"] {
+    --ring: var(--priority-high);
+}
+
+[data-priority="medium"] {
+    --ring: var(--priority-medium);
+}
+
+[data-priority="low"] {
+    --ring: var(--priority-low);
+}
+
+.ring {
+    display: inline-block;
+    width: 0.75em;
+    height: 0.75em;
+    border: 2px solid var(--ring);
+    border-radius: 50%;
+}
+
+.fact > .ring {
+    margin-right: 0.3em;
+    vertical-align: -0.05em;
+}
+
+/* Where the row's own round mark has the colour already. */
+.item:has(> form.inline, > .not-yet) .ring {
+    display: none;
+}
+
 /* The complete button: a round box, filled on hover and focus. The
    box is drawn inside a larger target. */
 button.check {
@@ -855,7 +893,7 @@ button.check::before {
     box-sizing: border-box;
     width: 1.25rem;
     height: 1.25rem;
-    border: 2px solid var(--field-line);
+    border: 2px solid var(--ring, var(--field-line));
     border-radius: 50%;
 }
 
@@ -899,7 +937,7 @@ button.check:disabled {
     box-sizing: border-box;
     width: 1.25rem;
     height: 1.25rem;
-    border: 2px dashed var(--line);
+    border: 2px dashed var(--ring, var(--line));
     border-radius: 50%;
 }
 

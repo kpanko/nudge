@@ -53,7 +53,9 @@
     }
     @if (Item.Priority != Nudge.Core.Priority.None)
     {
-        <span class="fact">@Words.Priority(Item.Priority)</span>
+        <span class="fact priority"
+              data-priority="@Words.PriorityMark(Item.Priority)"><span class="ring"
+                  aria-hidden="true"></span>@Words.Priority(Item.Priority)</span>
     }
 </span>
 

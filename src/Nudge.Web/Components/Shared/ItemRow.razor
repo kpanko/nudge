@@ -3,7 +3,7 @@
 @* An item in a list: a round button to complete it, its title as a
    link to its page, a line of its notes when it has any, and what is
    set on it on one line. *@
-<li class="item">
+<li class="item" data-priority="@Words.PriorityMark(Item.Priority)">
     <ActionForm Name="@($"complete-{Scope}{Item.Id:N}")"
                 Action="CompleteAsync"
                 Class="inline">
