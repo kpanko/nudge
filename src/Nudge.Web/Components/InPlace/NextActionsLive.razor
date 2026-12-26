@@ -57,7 +57,8 @@
         string key,
         DateOnly? occurrence)
     {
-        return WriteAsync(() => Writes.CompleteAsync(key, item.Id, occurrence));
+        return CompleteInTurnAsync(
+            () => Writes.CompleteAsync(key, item.Id, occurrence));
     }
 
     private Task<WebWriteResult?> SetDueAsync(

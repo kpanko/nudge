@@ -912,6 +912,12 @@ button.check:disabled {
     cursor: default;
 }
 
+/* Clicked, and not yet done (LiveRow.razor.js). */
+button.check[data-clicked]::before {
+    border-color: var(--complete);
+    background: var(--complete);
+}
+
 /* A row shown for planning but deferred past today: the same grid
    as a row with a complete button, an empty dashed mark in its
    place, and a quieter title. */

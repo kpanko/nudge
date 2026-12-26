@@ -4,7 +4,10 @@
    of its notes when it has any, what is set on it on one line, and, where the list has one, a quick date control. The
    same markup as ItemRow, whose forms post the page instead. A row
    marked Deferred is drawn dimmed, with an empty mark in place of
-   the complete button: shown for planning, not to be done yet. *@
+   the complete button: shown for planning, not to be done yet. The
+   complete button is never disabled: LiveRow.razor.js shows a click
+   at once, and keeps one made before the circuit is up
+   (data-waits) until it can be taken. *@
 <li class="@(Deferred ? "item deferred" : "item")"
     data-priority="@Words.PriorityMark(Item.Priority)">
     @if (Deferred)
@@ -13,12 +16,21 @@
     }
     else
     {
-        <form class="inline" @onsubmit="CompleteAsync">
-            <button type="submit"
+        @* As drawn: a click that reaches the server after the row was
+           drawn again is still for the occurrence that was shown. *@
+        var (key, occurrence) = (_key, Occurrence);
+        <form class="inline"
+              @onsubmit="() => CompleteAsync(key, occurrence)">
+            @* Not a submit button until the circuit takes it: before
+               the scripts load, the browser would send the form. *@
+            <button type="@(RendererInfo.IsInteractive
+                              ? "submit"
+                              : "button")"
                     class="complete check"
                     aria-label="@($"Complete '{Item.Title}'")"
                     title="Complete"
-                    disabled="@(!Ready)">
+                    data-completes="@($"{Item.Id:N}/{occurrence:yyyy-MM-dd}")"
+                    data-waits="@(!RendererInfo.IsInteractive)">
             </button>
             @if (_error is not null)
             {
@@ -55,9 +67,15 @@
     private (Guid, DateOnly?)? _shown;
     private string? _error;
 
+    /// <summary>The key of the completion sent, until it is refused:
+    /// a second click on the same occurrence is not sent again.
+    /// </summary>
+    private string? _sent;
+
     [Parameter, EditorRequired]
     public Nudge.Core.Item Item { get; set; } = default!;
 
+    /// <summary>Whether the date control takes a choice.</summary>
     [Parameter]
     public bool Ready { get; set; }
 
@@ -126,17 +144,22 @@
         }
     }
 
-    private async Task CompleteAsync()
+    private async Task CompleteAsync(string key, DateOnly? occurrence)
     {
-        if (!Ready)
+        if (_sent == key)
         {
             return;
         }
 
-        var result = await Complete(_key, Occurrence);
-        if (result?.Error is { } error)
+        _sent = key;
+        _error = null;
+        var result = await Complete(key, occurrence);
+        if (result?.Error is not null || result is null)
         {
-            _error = error;
+            // Can be tried again. The error is for the occurrence it
+            // was about, not one drawn since.
+            _sent = null;
+            _error = key == _key ? result?.Error : _error;
         }
     }
 }

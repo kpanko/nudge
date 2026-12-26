@@ -22,7 +22,10 @@ namespace Nudge.Web.Components;
 /// own Undo in place of the last, a repeating item on its next
 /// occurrence): the second click of a double click would land on
 /// that. The capture does not wait, so that one item can be typed
-/// after another.
+/// after another. Nor do the rows' complete buttons, so that several
+/// can be clicked one after another: each click takes its turn
+/// (<see cref="CompleteInTurnAsync"/>), and LiveRow.razor.js tells
+/// a double click from a click on another row.
 /// </remarks>
 public abstract class InPlaceView : ComponentBase
 {
@@ -91,6 +94,19 @@ public abstract class InPlaceView : ComponentBase
 
     /// <summary>Reads what the list shows.</summary>
     protected abstract Task LoadAsync(UiQueries queries);
+
+    /// <summary>Completes an item once no write is running: a click
+    /// made while one is waits for it, and is not dropped.</summary>
+    protected async Task<WebWriteResult?> CompleteInTurnAsync(
+        Func<Task<WebWriteResult>> write)
+    {
+        while (Busy)
+        {
+            await _idle.Task;
+        }
+
+        return await WriteAsync(write);
+    }
 
     /// <summary>
     /// Carries out one write, unless one is running. Afterwards the

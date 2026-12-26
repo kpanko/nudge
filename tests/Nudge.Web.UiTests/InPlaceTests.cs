@@ -252,8 +252,8 @@ public sealed class InPlaceTests
 
         await Expect(page.Locator(".notice")).ToContainTextAsync(Completed);
         await Expect(row).ToContainTextAsync("Fri 9 Jan 2099");
-        // Past the list's hold, so a second completion would show.
-        await Expect(complete).ToBeEnabledAsync();
+        // Time for a second completion to land, had it been taken.
+        await page.WaitForTimeoutAsync(1500);
         var item = await ReadAsync(
             host,
             db => db.Items.AsNoTracking().SingleAsync(i => i.Id == ferns.Id));
@@ -296,12 +296,11 @@ public sealed class InPlaceTests
         var page = await OpenAsync(browser, host);
         await page.GotoAsync("/next");
 
-        // The second click proves something only if it comes within the
-        // hold. The hold starts after the first click (once the list is
-        // drawn again), so time counted from just before the first click
-        // is an upper bound. A slow runner may miss it, and the pair is
-        // tried again on the next two rows.
-        const int Within = InPlaceView.HoldMilliseconds - 100;
+        // The second click proves something only if it comes as soon as
+        // a double click's does (doubleMs in LiveRow.razor.js). A slow
+        // runner may miss it, and the pair is tried again on the next
+        // two rows.
+        const int Within = 450;
         for (var attempt = 1; attempt <= 3; attempt++)
         {
             await BrowserHost.WaitUntilLiveAsync(page);
@@ -347,6 +346,154 @@ public sealed class InPlaceTests
         }
 
         Assert.Fail($"No second click came within {Within} ms in 3 tries.");
+    }
+
+    // Items completed one right after another are all completed: a
+    // click made while another is being saved, or just after the list
+    // was drawn again, is not dropped, and shows at once.
+    [PlaywrightFact]
+    public async Task CompletingSeveralInARow_CompletesThemAll()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        await SeedAsync(host, Numbered(4));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host);
+        await page.GotoAsync("/next");
+        await BrowserHost.WaitUntilLiveAsync(page);
+
+        host.Saves.Hold();
+        await ClickNowAsync(page, "Invented 4");
+        await host.Saves.ReachedAsync();
+        await ClickNowAsync(page, "Invented 3");
+        await Expect(page.Locator("button[data-clicked]"))
+            .ToHaveCountAsync(2);
+        host.Saves.Release();
+        await Expect(Row(page, "Invented 3")).ToHaveCountAsync(0);
+        await ClickNowAsync(page, "Invented 2");
+
+        await Expect(Row(page, "Invented 2")).ToHaveCountAsync(0);
+        await Expect(Row(page, "Invented 4")).ToHaveCountAsync(0);
+        await Expect(Row(page, "Invented 1")).ToHaveCountAsync(1);
+        await Expect(page.Locator("button[data-clicked]"))
+            .ToHaveCountAsync(0);
+    }
+
+    // A click made when the page is drawn but not yet live is kept,
+    // shown, and carried out once it is.
+    [PlaywrightFact]
+    public async Task CompletingBeforeThePageIsLive_IsKept()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        await SeedAsync(host, Numbered(2));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host);
+        var clicked = new TaskCompletionSource();
+        await page.RouteAsync(
+            new Regex("/_framework/blazor\\.web"),
+            async route =>
+            {
+                await clicked.Task;
+                await route.ContinueAsync();
+            });
+        await page.GotoAsync(
+            "/next",
+            new PageGotoOptions { WaitUntil = WaitUntilState.Commit });
+
+        await ClickNowAsync(page, "Invented 2");
+        await Expect(page.Locator("button[data-clicked]"))
+            .ToHaveCountAsync(1);
+        await Expect(page.Locator("[data-live]")).ToHaveCountAsync(0);
+        clicked.SetResult();
+
+        await Expect(Row(page, "Invented 2")).ToHaveCountAsync(0);
+        await Expect(Row(page, "Invented 1")).ToHaveCountAsync(1);
+        await Expect(page.Locator(".notice")).ToContainTextAsync(
+            "Completed 'Invented 2'.");
+    }
+
+    // A click that a dying connection swallowed is made again when
+    // the connection is back, and completes the item once.
+    [PlaywrightFact]
+    public async Task CompletingAsTheConnectionDrops_IsMadeAgain()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        await SeedAsync(host, Numbered(2));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var page = await OpenAsync(browser, host);
+        var dead = false;
+        IWebSocketRoute? circuit = null;
+        await page.RouteWebSocketAsync(
+            new Regex("/_blazor"),
+            socket =>
+            {
+                circuit ??= socket;
+                var first = circuit == socket;
+                var server = socket.ConnectToServer();
+                socket.OnMessage(
+                    frame =>
+                    {
+                        // Lost on the way, as on a connection that has
+                        // died without the browser knowing it.
+                        if (first && dead)
+                        {
+                            return;
+                        }
+
+                        if (frame.Binary is { } bytes)
+                        {
+                            server.Send(bytes);
+                        }
+                        else
+                        {
+                            server.Send(frame.Text!);
+                        }
+                    });
+            });
+        await page.GotoAsync("/next");
+        await BrowserHost.WaitUntilLiveAsync(page);
+
+        dead = true;
+        await ClickNowAsync(page, "Invented 2");
+        await page.WaitForTimeoutAsync(500);
+        await Expect(Row(page, "Invented 2")).ToHaveCountAsync(1);
+        await circuit!.CloseAsync();
+
+        await Expect(Row(page, "Invented 2")).ToHaveCountAsync(
+            0,
+            new LocatorAssertionsToHaveCountOptions { Timeout = 30_000 });
+        Assert.Equal(
+            1,
+            await ReadAsync(host, db => db.Completions.CountAsync()));
+    }
+
+    private static Item[] Numbered(int count)
+    {
+        return Enumerable.Range(1, count)
+            .Select(
+                n => new Item($"Invented {n}")
+                {
+                    State = ItemState.NextAction,
+                })
+            .ToArray();
+    }
+
+    /// <summary>Clicks the item's complete button where it is, as a
+    /// person does, without waiting for it to be ready.</summary>
+    private static async Task ClickNowAsync(
+        IPage page,
+        string title)
+    {
+        var box = (await Complete(Row(page, title), title)
+            .BoundingBoxAsync())!;
+        await page.Mouse.ClickAsync(
+            box.X + (box.Width / 2),
+            box.Y + (box.Height / 2));
     }
 
     // A double click on Undo takes the change back once; the bar's

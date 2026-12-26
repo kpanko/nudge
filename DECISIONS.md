@@ -4417,3 +4417,28 @@ rung, so that signing in does not ring everything in Missed.
 and keep coming back until he chooses to do something. This replaces
 "re-notify stays every 10 minutes" of the M5 plan, which had no reason
 recorded.
+
+## 2026-12-26 No click on a complete button is dropped
+
+**Context:** The owner had to click twice to complete a task on the
+web, and the first click showed nothing. A row's complete button was
+disabled for a second after every write (the hold of 2026-11-29) and
+until the circuit was up, and a click on it then was dropped. One sent
+on a connection that had died was lost too.
+
+**Decision:** The complete buttons are never disabled. `LiveRow.razor.js`
+fills the ring as soon as one is clicked, until the row goes, moves to
+its next occurrence or shows an error. It keeps a click made before the
+circuit is up and makes it again once it is, and does the same after a
+reconnect. On the server a completion waits its turn behind a running
+write (`CompleteInTurnAsync`), and is for the occurrence that was drawn
+when it was clicked, taken once.
+
+The hold guarded against the second click of a double click landing on
+the row that moved up. The script does that now: a click in the same
+place as the last one is ignored within 500 ms of it, or within 400 ms
+of the list being drawn again. A click on any other row counts at once.
+
+**Not changed:** Undo, the date menus and the inbox's Organize still
+wait out the hold, disabled. A page that could not reconnect and is
+reloaded forgets the click; its row then shows an empty ring.
