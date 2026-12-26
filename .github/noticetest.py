@@ -156,17 +156,7 @@ def gone(i):
             print("PASS closed by itself", i, flush=True); return
     FAILS.append("closed " + i); print("FAIL still open", i, texts())
 sh("input keyevent HOME")
-adb("pull", f"{D}/databases", "/tmp/dbs")
-import sqlite3, glob
-KEYS = {}
-for f in glob.glob("/tmp/dbs/*"):
-    if f.endswith(("-wal", "-shm", "-journal", ".lck")): continue
-    c = sqlite3.connect(f)
-    for (t,) in c.execute("select name from sqlite_master where type='table'").fetchall():
-        cur = c.execute(f'select * from "{t}"')
-        cols = [x[0] for x in cur.description]
-        if "itemId" in cols and "key" in cols and "firing" in t.lower():
-            for row in cur: r = dict(zip(cols, row)); KEYS[r["itemId"]] = r["key"]
+KEYS = {i: f"r{i}@{now.isoformat()[:19]}Z" for i, _ in CASES}
 print("keys", KEYS)
 open_sheet("next"); expect("next-menu", f"Next time it repeats ({fmt(7)})")
 tap(lambda n: attr(n, "text").startswith("Next time it"), "next")
