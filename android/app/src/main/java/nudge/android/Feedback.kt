@@ -8,6 +8,24 @@ import java.time.ZonedDateTime
 /** What the app says once something has been done, so that nothing
  * the owner does ends without a word. */
 object Feedback {
+    const val TOO_LATE = "Too late to undo: it was already sent, or changed again."
+
+    /** Said when a reminder is swiped away. */
+    const val SWIPED = "Swiped reminders come back in 10 minutes. " +
+        "To end one, complete or reschedule it."
+
+    /** Said on a reminder that came back after a swipe. */
+    const val CAME_BACK = "Back because it was swiped away. " +
+        "Complete, snooze or reschedule it to end it."
+
+    /** Shows [text] in the lists' bar with an Undo of the latest
+     * change of [itemId], or alone if that can't be undone. */
+    fun offerUndo(context: Context, text: String, itemId: String) {
+        if (!Undo.offerNext(text, itemId)) {
+            say(context, text)
+        }
+    }
+
     /** Says [text] over whatever shows next: the screen it was done
      * on is mostly closing. */
     fun say(context: Context, text: String) {

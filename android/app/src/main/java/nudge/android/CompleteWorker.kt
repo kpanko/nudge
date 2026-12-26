@@ -59,6 +59,11 @@ class CompleteWorker(
                 continue
             }
 
+            // One just made waits here for its Undo to go.
+            if (!Undo.claim(applicationContext, signIn.serverUrl, pending)) {
+                continue
+            }
+
             try {
                 val outcome = send(client, pending)
                 answered(pending.key, outcome)

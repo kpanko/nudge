@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES
 import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
@@ -105,6 +106,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : ComponentActivity() {
     private val model: MainModel by viewModels()
@@ -159,6 +161,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             NudgeTheme {
                 val state by model.state.collectAsStateWithLifecycle()
+                val offer by Undo.offer.collectAsStateWithLifecycle()
                 val step by AppUpdate.step.collectAsStateWithLifecycle()
                 MainScreen(
                     state,
@@ -180,9 +183,21 @@ class MainActivity : ComponentActivity() {
                     ),
                     opening,
                     onOpened = { opening = null },
+                    offer = offer,
+                    onAnswered = ::answered,
                 )
             }
         }
+    }
+
+    /** The bar that offered to undo something is gone. */
+    private fun answered(offer: UndoOffer, undo: Boolean) {
+        if (!undo) {
+            Undo.settle(offer.key)
+        } else if (!Alarms.undo(this, offer.key)) {
+            Feedback.say(this, Feedback.TOO_LATE)
+        }
+        Undo.offer.compareAndSet(offer, null)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -253,6 +268,9 @@ class MainActivity : ComponentActivity() {
         // The Undo bar goes with the screen; what it offered to undo
         // is completed now.
         model.completeAll()
+        if (!isChangingConfigurations) {
+            Undo.settleOffer()
+        }
         super.onStop()
     }
 
@@ -294,6 +312,9 @@ fun MainScreen(
     actions: MainActions,
     opening: String? = null,
     onOpened: () -> Unit = {},
+    /** What was just done in a menu or the editor, to undo. */
+    offer: UndoOffer? = null,
+    onAnswered: (UndoOffer, Boolean) -> Unit = { _, _ -> },
 ) {
     var page by rememberSaveable { mutableStateOf(Page.Lists) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -380,6 +401,23 @@ fun MainScreen(
             }
         }
         Unit
+    }
+
+    LaunchedEffect(offer) {
+        if (offer != null) {
+            snackbar.currentSnackbarData?.dismiss()
+            // Until the offer's own end, also when the phone is
+            // turned meanwhile.
+            val left = offer.untilMs - SystemClock.elapsedRealtime()
+            val answer = withTimeoutOrNull(left) {
+                snackbar.showSnackbar(
+                    message = offer.text,
+                    actionLabel = "Undo",
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            onAnswered(offer, answer == SnackbarResult.ActionPerformed)
+        }
     }
 
     // The menu of a row; its Complete is done here, with the Undo.

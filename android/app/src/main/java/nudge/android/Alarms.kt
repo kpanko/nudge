@@ -36,6 +36,10 @@ object Alarms {
     const val ACTION_SNOOZE_SHORT = "nudge.android.SNOOZE_SHORT"
     const val ACTION_SNOOZE_LONG = "nudge.android.SNOOZE_LONG"
     const val ACTION_SWIPED = "nudge.android.SWIPED"
+
+    /** Takes back a Complete made on a notification; its key is the
+     * change's. */
+    const val ACTION_UNDO = "nudge.android.UNDO"
     const val EXTRA_KEY = "firing_key"
     const val EXTRA_SHEET = "sheet"
     const val EXTRA_ITEM = "item_id"
@@ -50,10 +54,11 @@ object Alarms {
 
     internal const val CHANNEL_ID = "reminders"
 
-    /** How long a completed reminder says so before it goes. */
-    private const val CONFIRM_MS = 6_000L
+    /** How long a completed reminder says so, with its Undo, before
+     * it goes. */
+    private const val CONFIRM_MS = 10_000L
 
-    private val lock = Any()
+    internal val lock = Any()
 
     /** The notifications that say "Completed" and until when, by
      * code: the refreshes after a completion leave them up. */
@@ -131,7 +136,7 @@ object Alarms {
      * more, and the server then shows those reminders as not
      * confirmed.
      */
-    private fun report(context: Context, entries: List<DeliveryEntry>) {
+    internal fun report(context: Context, entries: List<DeliveryEntry>) {
         if (entries.isEmpty()) {
             return
         }
@@ -300,10 +305,12 @@ object Alarms {
                     // Queued first: if that fails, the notification
                     // stays and can be tapped again.
                     val title = titleOf(context, firing.itemId)
-                    try {
+                    val before = try {
+                        val before = Undo.before(context, firing.itemId)
                         completes(context).add(
                             PendingComplete(firing.itemId, firing.occurrence),
                         )
+                        before
                     } catch (e: IOException) {
                         Feedback.say(context, "Could not complete it. Try again.")
                         return
@@ -311,8 +318,9 @@ object Alarms {
 
                     // Every firing of the item, before it is sent.
                     store.save(Firings.completeItem(book, firing.itemId))
-                    report(
+                    Undo.hold(
                         context,
+                        before,
                         listOf(DeliveryEntry.of(firing, DeliveryKind.Completed, now)),
                     )
                     for (done in book.firings) {
@@ -329,7 +337,9 @@ object Alarms {
 
                 action == ACTION_SWIPED && expired -> {
                     // Gone at the end of its day; it does not return.
+                    sayOnce(context, "It will not come back. It is listed in Missed.")
                     store.save(book.replace(firing.copy(state = FiringState.Done)))
+                    Undo.answered(firing)
                     report(
                         context,
                         listOf(DeliveryEntry.of(firing, DeliveryKind.Swiped, now)),
@@ -353,6 +363,9 @@ object Alarms {
                         swiped = action == ACTION_SWIPED,
                         now,
                     )
+                    if (action == ACTION_SWIPED) {
+                        sayOnce(context, Feedback.SWIPED)
+                    }
                 }
 
                 else -> return
@@ -363,6 +376,92 @@ object Alarms {
             CompleteWorker.sendSoon(context)
             refresh(context)
         }
+    }
+
+    private var saidAt = 0L
+
+    /** Says [text] once for a "Clear all", not for each reminder. */
+    private fun sayOnce(context: Context, text: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (saidAt == 0L || now - saidAt > SAY_AGAIN_MS) {
+            saidAt = now
+            Feedback.say(context, text)
+        }
+    }
+
+    private const val SAY_AGAIN_MS = 5_000L
+
+    /**
+     * Takes back the change that queued [key]: off the queue, and the
+     * item's reminders as they were, those that showed showing again.
+     * False if it is too late: it was sent, or the item has been
+     * changed again since.
+     */
+    fun undo(context: Context, key: String): Boolean {
+        synchronized(lock) {
+            val step = Undo.take(key) ?: return false
+            val itemId = step.before.itemId
+            val was: FiringBook
+            val restored: FiringBook
+            try {
+                val queue = changes(context, step.server)
+                if (step.server != Settings(context).serverUrl
+                    || step.changedSince(queue.rowsOf(itemId).map { it.key }.toSet())
+                ) {
+                    Undo.release(context, step)
+                    return false
+                }
+
+                val store = firings(context)
+                was = store.load()
+                restored = restoreItem(was, itemId, step.before.firings, step.answered)
+                // All or nothing: a completion taken back with its
+                // reminder still done would never ring again.
+                io {
+                    NudgeDb.get(context).runInTransaction {
+                        queue.undo(step.keys, step.replaced)
+                        deliveries(context, step.server).remove(step.entries)
+                        store.save(restored)
+                    }
+                }
+            } catch (e: IOException) {
+                // The change stands, and is sent.
+                Undo.release(context, step)
+                return false
+            }
+
+            // One it replaced is waiting again, with no worker.
+            if (step.replaced.any { !it.sent }) {
+                CompleteWorker.sendSoon(context)
+            }
+
+            val now = restored.firings.filter { it.itemId == itemId }
+            val kept = now.map { it.code }.toSet()
+            for (firing in was.firings) {
+                if (firing.itemId == itemId) {
+                    alarmManager(context).cancel(fireIntent(context, firing))
+                    if (firing.code !in kept) {
+                        notifications(context).cancel(firing.code)
+                    }
+                }
+            }
+            try {
+                // At once, over the "Completed" the notification may
+                // still say, which a refresh would leave alone.
+                val copy = overlaid(context)?.copy
+                for (firing in now) {
+                    if (firing.state == FiringState.Showing) {
+                        show(context, firing, copy)
+                    }
+                }
+                refresh(context)
+            } catch (e: IOException) {
+                // It is undone; the next refresh sets the alarms.
+            }
+        }
+
+        _completed.value += 1
+        return true
     }
 
     private fun titleOf(context: Context, itemId: String): String? =
@@ -397,6 +496,11 @@ object Alarms {
             .setAutoCancel(true)
             .setTimeoutAfter(CONFIRM_MS)
             .setGroup(firing.key)
+            .apply {
+                Undo.keyOf(firing.itemId)?.let {
+                    addAction(button("Undo", undoIntent(context, firing.code, it)))
+                }
+            }
             .setContentIntent(openApp(context, firing.code))
             .build()
         notifications(context).notify(firing.code, notification)
@@ -419,8 +523,10 @@ object Alarms {
             snoozedUntilMs = if (swiped) null else untilMs,
             snoozeEndMs = if (swiped) firing.snoozeEndMs else untilMs,
             shown = false,
+            swiped = swiped,
         )
         store.save(book.replace(again))
+        Undo.answered(firing)
         set(context, again)
         report(
             context,
@@ -491,6 +597,7 @@ object Alarms {
                 return Rescheduled.Failed
             }
 
+            val now = System.currentTimeMillis()
             val queued = try {
                 val copy = overlaid(context)?.copy
                 val item = copy?.items?.find { it.id == firing.itemId }
@@ -514,18 +621,19 @@ object Alarms {
                         skip = firing.occurrence ?: return Rescheduled.Failed,
                     )
                 }
+                val before = Undo.before(context, firing.itemId)
                 reschedules(context).add(pending)
+                Undo.hold(
+                    context,
+                    before,
+                    listOf(DeliveryEntry.of(firing, DeliveryKind.Rescheduled, now)),
+                )
                 pending
             } catch (e: IOException) {
                 return Rescheduled.Failed
             }
 
-            val now = System.currentTimeMillis()
             store.save(rescheduleItem(book, firing.itemId))
-            report(
-                context,
-                listOf(DeliveryEntry.of(firing, DeliveryKind.Rescheduled, now)),
-            )
             for (done in book.firings) {
                 if (done.itemId == firing.itemId) {
                     alarmManager(context).cancel(fireIntent(context, done))
@@ -667,7 +775,9 @@ object Alarms {
                         skip = occurrence ?: return Rescheduled.Failed,
                     )
                 }
+                val before = Undo.before(context, itemId)
                 reschedules(context).add(pending)
+                Undo.hold(context, before)
                 pending
             } catch (e: IOException) {
                 return Rescheduled.Failed
@@ -736,7 +846,9 @@ object Alarms {
                     ?: return false
                 Edits.of(opened, draft).also {
                     if (it.isNotEmpty()) {
+                        val before = Undo.before(context, itemId)
                         changes(context).addAll(it)
+                        Undo.hold(context, before)
                     }
                 }
             } catch (e: IOException) {
@@ -778,7 +890,9 @@ object Alarms {
     fun deleteItem(context: Context, itemId: String): Boolean {
         synchronized(lock) {
             try {
+                val before = Undo.before(context, itemId)
                 changes(context).add(ChangeRow.DELETE, itemId)
+                Undo.hold(context, before)
             } catch (e: IOException) {
                 return false
             }
@@ -908,6 +1022,13 @@ object Alarms {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(item?.title ?: "Reminder")
             .setContentText(text)
+            .apply {
+                if (firing.swiped) {
+                    val why = "$text\n${Feedback.CAME_BACK}"
+                    setSubText("Back after a swipe")
+                    setStyle(Notification.BigTextStyle().bigText(why))
+                }
+            }
             .setCategory(Notification.CATEGORY_REMINDER)
             .setWhen(firing.fireAtMs)
             .setShowWhen(true)
@@ -973,6 +1094,18 @@ object Alarms {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
+
+    /** Undoes the change that queued [key], from the notification
+     * that says it was made. */
+    private fun undoIntent(context: Context, code: Int, key: String): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            code * 8,
+            Intent(context, AlarmReceiver::class.java)
+                .setAction(ACTION_UNDO)
+                .putExtra(EXTRA_KEY, key),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
     /** Opens the Snooze or Reschedule sheet for the firing. */
     private fun sheetIntent(

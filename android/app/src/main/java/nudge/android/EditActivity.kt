@@ -3,6 +3,7 @@ package nudge.android
 import android.app.DatePickerDialog
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -107,12 +108,16 @@ class EditActivity : ComponentActivity() {
             mutableStateOf(ItemDraft.of(item))
         }
         var confirmDelete by remember { mutableStateOf(false) }
+        var confirmLeave by rememberSaveable { mutableStateOf(false) }
+        val edited = draft.differsFrom(ItemDraft.of(item))
+        val leave = { if (edited) confirmLeave = true else finish() }
+        BackHandler(enabled = edited) { confirmLeave = true }
         Scaffold(
             topBar = {
                 TopAppBar(
                     title = { Text("Edit") },
                     navigationIcon = {
-                        IconButton(onClick = { finish() }) {
+                        IconButton(onClick = { leave() }) {
                             Icon(Icons.Filled.Close, contentDescription = "Cancel")
                         }
                     },
@@ -254,6 +259,20 @@ class EditActivity : ComponentActivity() {
             }
         }
 
+        if (confirmLeave) {
+            AlertDialog(
+                onDismissRequest = { confirmLeave = false },
+                title = { Text("Discard your changes?") },
+                text = { Text("What you changed here has not been saved.") },
+                confirmButton = {
+                    TextButton(onClick = { finish() }) { Text("Discard") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmLeave = false }) { Text("Keep editing") }
+                },
+            )
+        }
+
         if (confirmDelete) {
             AlertDialog(
                 onDismissRequest = { confirmDelete = false },
@@ -323,10 +342,17 @@ class EditActivity : ComponentActivity() {
         }
         val now = copy?.items?.find { it.id == item.id }
         val today = LocalDate.now(copy?.let { zoneOf(it.timeZone) } ?: ZoneId.systemDefault())
-        Feedback.say(
-            this,
-            Feedback.saved(changed, item.due, if (now == null) item.due else now.due, today),
+        val said = Feedback.saved(
+            changed,
+            item.due,
+            if (now == null) item.due else now.due,
+            today,
         )
+        if (changed) {
+            Feedback.offerUndo(this, said, item.id)
+        } else {
+            Feedback.say(this, said)
+        }
         finish()
     }
 
@@ -336,7 +362,7 @@ class EditActivity : ComponentActivity() {
             return
         }
 
-        Feedback.say(this, "Deleted: ${item.title}")
+        Feedback.offerUndo(this, "Deleted: ${item.title}", item.id)
         finish()
     }
 
