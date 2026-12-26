@@ -257,9 +257,10 @@ sh("settings put global auto_time 0"); later = int(sh("date +%s")) + 65
 print("clock", sh("date"), sh(f"date @{later}"), sh("date")); until(lambda: dumped("Item swipe"), 20)
 sh("cmd statusbar expand-notifications"); time.sleep(2)
 check("back", any("Back because" in l for l in dumped("Item swipe")), dumped("Item swipe"))
-for _ in range(4):
+for _ in range(10):
     row = [n for n in nodes() if attr(n, "text") == "Item swipe"]
-    if not row: break
+    if not row:
+        sh("input swipe 540 1500 540 1100 300"); time.sleep(1); continue
     b = list(map(int, re.findall(r"\d+", attr(row[0], "bounds")))); y = (b[1]+b[3])//2
     sh(f"input swipe 200 {y} 1050 {y} 200"); time.sleep(1)
     if not dumped("Item swipe"): break
