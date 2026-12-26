@@ -224,6 +224,7 @@ class FiringsTest {
 
         assertEquals(done, after(done, answer("x")))
         assertEquals(showing(), after(showing()))
+    }
 
     @Test
     fun aSecondSwipe_EndsTheReminder() {
