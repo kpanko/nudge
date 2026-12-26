@@ -52,6 +52,9 @@ object Alarms {
     /** A swiped notification comes back this much later. */
     const val RENOTIFY_MS = 60L * 1000
 
+    /** As good as forever, for a reminder's notification. */
+    private const val STAY_MS = 365L * 24 * 60 * 60 * 1000
+
     internal const val CHANNEL_ID = "reminders"
 
     /** How long a completed reminder says so, with its Undo, before
@@ -1022,6 +1025,10 @@ object Alarms {
             // Refreshes after each sync put it up again; only the
             // first time, or after a swipe, may sound or pop up.
             .setOnlyAlertOnce(true)
+            // It stays until it is answered. A timeout is set all the
+            // same: without one Android keeps that of a "Completed"
+            // that stood here, and takes this one down (after Undo).
+            .setTimeoutAfter(STAY_MS)
             .setContentIntent(editIntent(context, firing))
             // Each on its own: Android bundles ungrouped ones, and a
             // tap on the bundle only opens the app.
