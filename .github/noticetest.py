@@ -262,6 +262,14 @@ resync()
 check("quieted", until(lambda: not up("gone") and not up("once") and not up("swipe"), 10), up("gone"), up("once"), up("swipe"))
 check("others-stay", up("ring"))
 sh("cmd statusbar expand-notifications"); time.sleep(2); shot("quiet"); sh("cmd statusbar collapse")
+for how in (0, 0, 1, 2):
+    for n in nodes():
+        if attr(n, "text") in ("Missed", "Next") or "Missed" in attr(n, "content-desc"): print("NODE", n)
+    b = list(map(int, re.findall(r"\d+", attr(find(text("Missed"), "Missed"), "bounds")))); x = (b[0]+b[2])//2; y = (b[1]+b[3])//2
+    print("try", how, x, y, sh("dumpsys window | grep -E 'mCurrentFocus|mObscuringWindow'"))
+    print(sh([f"input tap {x} {y}", f"input tap {x} {y-70}", f"input swipe {x} {y-70} {x} {y-70} 120"][how]))
+    time.sleep(2); print("now", texts()[:6], flush=True)
+    if any("reminded" in t for t in texts()): break
 for _ in range(4):
     tap(text("Missed"), "missed"); time.sleep(2); t = texts()
     if any("reminded" in x for x in t): break
