@@ -4368,13 +4368,15 @@ ten seconds, with Undo.
 once the item has been changed again. Later undos stay on the web's
 Changes page.
 
-## 2026-12-26 A swiped reminder comes back once
+## 2026-12-26 A reminder stays until it is answered
 
-**Decision:** The first swipe of a phone reminder brings it back after
-10 minutes; a second one ends it. It then shows only in Missed until
-the item is completed, moved or snoozed there. A snooze in between
-starts over.
+**Decision:** A swiped phone reminder comes back after one minute (it
+was ten), every time, until the item is completed, snoozed or
+rescheduled. A reminder on the phone no longer goes by itself after a
+day. One that is new to the phone and more than a day old is still not
+rung, so that signing in does not ring everything in Missed.
 
-**Why:** The owner: the only reason to bring it back is that the swipe
-could have been an accident. A second swipe, on a reminder that says so,
-is meant. Before this it came back every 10 minutes for a day.
+**Why:** The owner: a swipe may be a slip, so it should come back soon,
+and keep coming back until he chooses to do something. This replaces
+"re-notify stays every 10 minutes" of the M5 plan, which had no reason
+recorded.

@@ -121,28 +121,15 @@ class FiringsTest {
     }
 
     @Test
-    fun knownFiringsOlderThanADay_AreDone() {
+    fun knownFirings_StayUntilAnswered_HoweverOld() {
         val copy = copyWith(time("a", "r1", "2026-11-20T10:00:00Z"))
         val book = Firings.plan(copy, FiringBook(), emptySet(), now).book
         val showing = book.copy(
             firings = book.firings.map { it.copy(state = FiringState.Showing) },
         )
 
-        val nextDay = Firings.plan(copy, showing, emptySet(), now + 21 * hour)
-        val later = Firings.plan(copy, showing, emptySet(), now + 23 * hour)
+        val later = Firings.plan(copy, showing, emptySet(), now + 72 * hour)
 
-        assertEquals(FiringState.Showing, nextDay.book.firings.single().state)
-        assertEquals(FiringState.Done, later.book.firings.single().state)
-    }
-
-    @Test
-    fun aSecondSwipe_EndsTheReminder() {
-        val copy = copyWith(time("a", "r1", "2026-11-20T10:00:00Z"))
-        val firing = Firings.plan(copy, FiringBook(), emptySet(), now)
-            .book.firings.single()
-
-        assertFalse(Firings.swipeEnds(firing, now))
-        assertTrue(Firings.swipeEnds(firing.copy(swiped = true), now))
-        assertTrue(Firings.swipeEnds(firing, now + 24 * hour))
+        assertEquals(FiringState.Showing, later.book.firings.single().state)
     }
 }
