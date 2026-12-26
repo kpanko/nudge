@@ -211,6 +211,18 @@ def dumped(i):
     t = sh("dumpsys notification --noredact").split("Notification List")[-1]
     return [l.strip() for l in t.splitlines()
             if re.search(r"android\\.(title|text|bigText|subText)=", l) and i in l or "Back because" in l]
+import atexit
+NAMES = ("menu", "search", "search-nokb", "search-none", "waiting", "someday-ticked", "review", "review2", "editor", "clock", "time-set", "saved")
+def pics():
+  import base64
+  from PIL import Image
+  for n in NAMES + tuple(f[:-4] for f in os.listdir("shots") if f.startswith("FAIL")):
+    if not os.path.exists(f"shots/{n}.png"): n = "FAIL-" + n
+    if not os.path.exists(f"shots/{n}.png"): continue
+    im = Image.open(f"shots/{n}.png").convert("RGB"); im = im.resize((540, im.height * 540 // im.width))
+    im.save("/tmp/x.jpg", quality=70)
+    print(f"IMG {n} " + base64.b64encode(open("/tmp/x.jpg", "rb").read()).decode(), flush=True)
+atexit.register(pics)
 def check(name, ok, *more):
     shot(name); print("PASS" if ok else "FAIL", name, *more, flush=True)
     if not ok: FAILS.append(name)
@@ -251,7 +263,10 @@ sh("input swipe 540 1700 540 600 300"); time.sleep(1); shot("review2")
 sh("input swipe 540 600 540 1700 300"); time.sleep(1); tap(text("Fence and porch"), "project"); expect("review-project", "Parcel of bulbs", t=6)
 menu("Weekly review"); tap(text("1 item in the Inbox"), "inbox"); expect("review-inbox", "Water the ferns", t=6)
 def editor(i):
-    tap(text("Next"), "next"); tap(text(i), "row"); tap(text("Edit\u2026"), "edit"); find(text("Save"), "save")
+    for _ in range(4):
+        tap(text("Next"), "next"); time.sleep(1)
+        if any(attr(n, "text") == i for n in nodes()): break
+    tap(text(i), "row"); tap(text("Edit\u2026"), "edit"); find(text("Save"), "save")
 def seek(t):
     for _ in range(5):
         if any(attr(n, "text") == t for n in nodes()): return
@@ -263,13 +278,5 @@ check("time-sent", until(lambda: any("09:00:00" in c[2] for c in calls), 30) and
 editor("Item edit"); seek("At 09:00"); tap(text("No time"), "no time"); expect("time-off", "Add a time", t=5); tap(text("Save"), "save")
 n0 = len(calls); check("time-off-sent", until(lambda: [c for c in calls if c[1].endswith("/due") and "time" not in c[2]], 30), [c[:3] for c in calls if "deliver" not in c[1]][-1:])
 editor("No date here"); seek("No date"); check("no-time-without-date", not any(attr(n, "text") == "Add a time" for n in nodes()))
-import base64
-from PIL import Image
-for n in ("menu", "search", "search-nokb", "search-none", "waiting", "someday-ticked", "review", "review2", "editor", "clock", "time-set", "saved"):
-    if not os.path.exists(f"shots/{n}.png"): n = "FAIL-" + n
-    if not os.path.exists(f"shots/{n}.png"): continue
-    im = Image.open(f"shots/{n}.png").convert("RGB"); im = im.resize((540, im.height * 540 // im.width))
-    im.save("/tmp/x.jpg", quality=70)
-    print(f"IMG {n} " + base64.b64encode(open("/tmp/x.jpg", "rb").read()).decode(), flush=True)
 print(adb("logcat", "-d", "-b", "crash")[-1500:])
 raise SystemExit("FAILED " + str(FAILS) if FAILS else 0)
