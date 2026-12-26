@@ -47,6 +47,8 @@
     // by key: { dismissed, until, notified, takeBack, at }, where at is
     // when the entry was last written and takeBack the ids of answers
     // undone here that the server has not yet confirmed as undone.
+    // told is the act the server has: from then on what it lists as
+    // due is, as something newer was done elsewhere.
     function load() {
         try {
             const state = JSON.parse(localStorage.getItem(storeName));
@@ -201,7 +203,12 @@
             }
         };
         say(text, undo);
-        told.then(kept => {
+        told.then(async kept => {
+            if (kept) {
+                await change(reminder.key, state => state.act === act
+                    ? { ...state, told: act }
+                    : state);
+            }
             if (kept || takenBack) {
                 return;
             }
@@ -667,6 +674,26 @@
         }));
     }
 
+    // A snooze or dismissal made here, which the server had before the
+    // look, gives way where it lists the reminder all the same: a
+    // shorter snooze picked on the phone since, say.
+    async function giveWay(listed, before) {
+        const now = Date.now();
+        for (const { key } of listed) {
+            const { act, told, dismissed, until } = before[key] ?? {};
+            if (act && told === act && (dismissed || until > now)) {
+                await change(key, kept => kept.act === act
+                    ? {
+                        ...kept,
+                        dismissed: false,
+                        until: null,
+                        notified: false,
+                    }
+                    : kept);
+            }
+        }
+    }
+
     async function refresh() {
         const element = root();
         if (!element) {
@@ -681,6 +708,7 @@
         }
         busy = true;
         await takeBackAgain();
+        const before = load();
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), deadline);
         try {
@@ -692,6 +720,7 @@
             if (response.ok) {
                 const reply = await response.json();
                 due = withKept(reply.due ?? []);
+                await giveWay(reply.due ?? [], before);
                 next = reply.next ?? null;
                 await prune();
             }

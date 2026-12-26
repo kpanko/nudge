@@ -206,7 +206,8 @@ public sealed class ReminderAlertTests
     private static async Task SnoozedOnThePhoneAsync(
         BrowserHost host,
         Guid itemId,
-        DateTimeOffset until)
+        DateTimeOffset until,
+        DateTimeOffset? at = null)
     {
         using var scope = host.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<NudgeDbContext>();
@@ -220,10 +221,10 @@ public sealed class ReminderAlertTests
                 reminder.Id,
                 reminder.FireTime(item, TimeZoneInfo.Utc)!.Value,
                 DeliveryKind.Snoozed,
-                until.AddHours(-2),
+                at ?? until.AddHours(-2),
                 until,
                 "phone",
-                until.AddHours(-2)));
+                at ?? until.AddHours(-2)));
         await db.SaveChangesAsync();
     }
 
@@ -319,6 +320,41 @@ public sealed class ReminderAlertTests
             route => route.AbortAsync());
 
         await page.Clock.RunForAsync(10 * 60_000);
+
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+    }
+
+    // The phone's word is later than the page's, so the page shows the
+    // reminder when the phone's snooze ends, not when its own does.
+    [PlaywrightFact]
+    public async Task ASnooze_GivesWayToAShorterOneOnThePhone()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        var ids = await SeedAsync(host, (Call, clock.Now.AddMinutes(-5)));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "about:blank");
+        await using var _ = context;
+        await page.Clock.InstallAsync();
+        await page.GotoAsync("/projects");
+        await AlertFor(page, Call).Locator("summary").ClickAsync();
+        await page.RunAndWaitForResponseAsync(
+            () => Named(AlertFor(page, Call), "Tomorrow 09:00").ClickAsync(),
+            "**" + ReminderAlertEndpoints.AnswerPath);
+        await page.RunAndWaitForResponseAsync(
+            () => page.Clock.RunForAsync(61_000),
+            "**" + ReminderAlertEndpoints.DuePath);
+        await Expect(Alerts(page)).ToHaveCountAsync(0);
+        await SnoozedOnThePhoneAsync(
+            host,
+            ids[Call],
+            clock.Now.AddMinutes(5),
+            clock.Now.AddMinutes(1));
+
+        clock.Now = clock.Now.AddMinutes(6);
+        await page.Clock.RunForAsync(61_000);
 
         await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
     }
