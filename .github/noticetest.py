@@ -262,7 +262,9 @@ resync()
 check("quieted", until(lambda: not up("gone") and not up("once") and not up("swipe"), 10), up("gone"), up("once"), up("swipe"))
 check("others-stay", up("ring"))
 sh("cmd statusbar expand-notifications"); time.sleep(2); shot("quiet"); sh("cmd statusbar collapse")
-tap(text("Missed"), "missed"); time.sleep(2); t = texts()
+for _ in range(4):
+    tap(text("Missed"), "missed"); time.sleep(2); t = texts()
+    if any("reminded" in x for x in t): break
 check("missed", "Item gone" in t and "Item swipe" not in t, t)
 check("snooze-ends", until(lambda: up("once"), 60))
 ANSWERS[:] = [a for a in ANSWERS if a["id"] == "a2"]
