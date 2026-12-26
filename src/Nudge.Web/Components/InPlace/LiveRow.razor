@@ -21,7 +21,11 @@
         var (key, occurrence) = (_key, Occurrence);
         <form class="inline"
               @onsubmit="() => CompleteAsync(key, occurrence)">
-            <button type="submit"
+            @* Not a submit button until the circuit takes it: before
+               the scripts load, the browser would send the form. *@
+            <button type="@(RendererInfo.IsInteractive
+                              ? "submit"
+                              : "button")"
                     class="complete check"
                     aria-label="@($"Complete '{Item.Title}'")"
                     title="Complete"

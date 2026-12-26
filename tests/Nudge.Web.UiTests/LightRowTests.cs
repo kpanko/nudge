@@ -523,6 +523,8 @@ public sealed class LightRowTests
             await Expect(menu).ToBeVisibleAsync();
             await PressAsync(target);
             await Expect(menu).ToBeHiddenAsync();
+            await Expect(page.Locator("button[data-clicked]"))
+                .ToHaveCountAsync(0);
         }
 
         // Time for a write or a page load to happen, had either begun.

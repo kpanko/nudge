@@ -26,11 +26,9 @@
     const unseenMs = 400;
     // How far apart two clicks of a double click can be, in pixels.
     const near = 10;
-    // A click not answered by now is given up, and no longer shown.
-    const patienceMs = 30 * 1000;
 
-    // By the item and occurrence clicked: when, and whether it is
-    // still to be given to Blazor.
+    // By the item and occurrence clicked: the button, and whether the
+    // click is still to be given to Blazor.
     const clicked = new Map();
     let last = null;
     let settledAt = -Infinity;
@@ -74,9 +72,8 @@
         }
 
         const key = button.dataset.completes;
-        clicked.set(key, { at: now, kept: waits });
+        clicked.set(key, { button, kept: waits });
         button.setAttribute('data-clicked', '');
-        setTimeout(settle, patienceMs + 100);
     }, true);
 
     function again(button) {
@@ -96,8 +93,12 @@
             const buttons = [...buttonsFor(key)];
             const failed = buttons.some(
                 b => b.parentElement.querySelector('.error'));
-            const over = now - click.at > patienceMs;
-            if (over || (!click.kept && (failed || !buttons.length))) {
+            // Between the page as first sent and the live one there
+            // are no rows for a moment, so a kept click waits for the
+            // live list before its item is taken to have gone.
+            const gone = !buttons.length
+                && (!click.kept || document.querySelector('[data-live]'));
+            if (gone || (!click.kept && failed)) {
                 clicked.delete(key);
                 settledAt = now;
                 continue;
@@ -106,6 +107,7 @@
             const live = buttons.find(b => !b.hasAttribute('data-waits'));
             if (click.kept && live) {
                 click.kept = false;
+                click.button = live;
                 again(live);
             }
         }
@@ -135,10 +137,13 @@
         if (e.detail?.state !== 'hide') {
             return;
         }
-        for (const key of clicked.keys()) {
-            const button = buttonsFor(key)[0];
-            if (button && !button.hasAttribute('data-waits')) {
-                again(button);
+        for (const [key, click] of clicked) {
+            // The same button, not another row of the same item: the
+            // server knows a click made twice by the row it is on.
+            if (!click.kept
+                && click.button.isConnected
+                && click.button.dataset.completes === key) {
+                again(click.button);
             }
         }
     }, true);

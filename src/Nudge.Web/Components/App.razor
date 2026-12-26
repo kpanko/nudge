@@ -16,13 +16,14 @@
     <ConnectionState />
     <UpdateNotice />
     @* Before Blazor's script: see ItemDialog.razor.js, and so that a
-       click made while Blazor loads is kept (LiveRow.razor.js). *@
+       click made while Blazor loads is kept (LiveRow.razor.js). DateMenu
+       comes before LiveRow: a click it stops is not one on a row. *@
     <script src="@Assets["Components/InPlace/ItemDialog.razor.js"]"></script>
+    <script src="@Assets["Components/InPlace/DateMenu.razor.js"]"></script>
     <script src="@Assets["Components/InPlace/LiveRow.razor.js"]"></script>
     <script src="_framework/blazor.web.js"></script>
     <script src="@Assets["Components/Shared/CaptureBox.razor.js"]"></script>
     <script src="@Assets["Components/InPlace/ItemLive.razor.js"]"></script>
-    <script src="@Assets["Components/InPlace/DateMenu.razor.js"]"></script>
     <script src="@Assets["Components/InPlace/ProjectHead.razor.js"]"></script>
     <script src="@Assets["Components/InPlace/SearchLive.razor.js"]"></script>
     <script src="@Assets["version-check.js"]"></script>
