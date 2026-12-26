@@ -92,6 +92,10 @@ object Firings {
      * phone knows stays until it is answered. */
     const val SHOW_FOR_MS = 24L * 60 * 60 * 1000
 
+    /** The server gives answers for 30 days from the firing. One
+     * missing for an older firing has expired, not been undone. */
+    const val ANSWERS_FOR_MS = 29L * 24 * 60 * 60 * 1000
+
     fun dueKey(item: ItemView): String =
         item.due?.let { "${it.date} ${it.time.orEmpty()}" }.orEmpty()
 
@@ -228,9 +232,13 @@ object Firings {
                 answerId = answer.id,
             )
         if (until <= nowMs) {
-            // Over already: it shows, if it is not too old.
+            // Over already: it shows, unless it was too old when new
+            // to this phone and the snooze ended long ago too.
             val snoozed = firing.copy(snoozeEndMs = until, answerId = answer.id)
-            return if (firing.state == FiringState.Showing) {
+            val old = firing.state == FiringState.Done
+                && firing.answerId == null
+                && snoozed.dueMs <= nowMs - SHOW_FOR_MS
+            return if (firing.state == FiringState.Showing || old) {
                 snoozed
             } else {
                 ringNow(snoozed, nowMs)
@@ -251,6 +259,7 @@ object Firings {
     private fun takenBack(firing: Firing, nowMs: Long): Firing =
         when {
             firing.answerId == null -> firing
+            firing.fireAtMs <= nowMs - ANSWERS_FOR_MS -> firing
             // Rang again since, so there is nothing to bring back.
             firing.state == FiringState.Showing -> firing.copy(answerId = null)
             else -> ringNow(firing.copy(snoozeEndMs = null, answerId = null), nowMs)
@@ -258,11 +267,7 @@ object Firings {
 
     private fun ringNow(firing: Firing, nowMs: Long): Firing =
         firing.copy(
-            state = if (firing.dueMs > nowMs - SHOW_FOR_MS) {
-                FiringState.Pending
-            } else {
-                FiringState.Done
-            },
+            state = FiringState.Pending,
             alarmAtMs = maxOf(firing.fireAtMs, nowMs),
             snoozedUntilMs = null,
             shown = false,

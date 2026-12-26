@@ -87,6 +87,9 @@ public sealed class PushService(
         {
             while (await timer.WaitForNextTickAsync(stopping))
             {
+                // Taken before the look: one asked for during it may
+                // be too late for its push, and waits for the next.
+                var asked = signal.Take();
                 try
                 {
                     var last = seen;
@@ -94,7 +97,7 @@ public sealed class PushService(
                         (work, ct) => work.SyncIfChangedAsync(last, ct),
                         stopping);
                     // One push does for both.
-                    if (signal.Take() && seen == last)
+                    if (asked && seen == last)
                     {
                         await RunAsync(
                             async (work, ct) =>
@@ -105,6 +108,7 @@ public sealed class PushService(
                             stopping);
                     }
 
+                    asked = false;
                     if (DateTimeOffset.UtcNow >= nextBackup)
                     {
                         nextBackup = DateTimeOffset.UtcNow + BackupEvery;
@@ -116,6 +120,11 @@ public sealed class PushService(
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
                     // Tried again at the next tick.
+                    if (asked)
+                    {
+                        signal.Ask();
+                    }
+
                     log.LogWarning(e, "Push: a round failed.");
                 }
             }

@@ -330,7 +330,7 @@ public sealed class DeliveryTests : IDisposable
     }
 
     // What a phone is told: the last answer to a firing, if it was a
-    // snooze or a dismissal and is still of interest.
+    // snooze or a dismissal, for as long as the log is kept.
     [Fact]
     public async Task Sync_GivesTheLastSnooze_UntilItIsSwipedOrOld()
     {
@@ -353,7 +353,9 @@ public sealed class DeliveryTests : IDisposable
         var given = Assert.Single(await AnswersAsync())!;
         Assert.Equal(reminder, given["reminderId"]!.GetValue<string>());
 
-        _api.Clock.Now = FireAt.AddDays(3);
+        _api.Clock.Now = FireAt.AddDays(29);
+        Assert.Single(await AnswersAsync());
+        _api.Clock.Now = FireAt.AddDays(31);
         Assert.Empty(await AnswersAsync());
 
         _api.Clock.Now = FireAt.AddMinutes(20);

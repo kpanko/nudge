@@ -4396,6 +4396,15 @@ back, wherever it was snoozed. Replaces "kept in this browser only" of
 the reminder alerts' entry. A phone hears of another phone's snooze at
 its next sync, as only the web's answers ask for a push.
 
+**Which answer is the latest:** the one given last, by the server's
+clock for the web (the page says how long it was held up) and by the
+phone's own for the phone. This takes the phone's clock to be right,
+as its alarms and the delivery log already do. An answer is given for
+30 days from the firing; a phone takes a younger one that is missing
+for an Undo. The browser sends an Undo again until the server has it.
+A push that Google refuses is not sent again, as for any change: the
+phone's hourly sync brings the answer.
+
 ## 2026-12-26 A reminder stays until it is answered
 
 **Decision:** A swiped phone reminder comes back after one minute (it

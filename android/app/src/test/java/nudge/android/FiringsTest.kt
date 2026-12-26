@@ -200,6 +200,32 @@ class FiringsTest {
     }
 
     @Test
+    fun aDismissalTakenBackLate_RingsAgain_ButOneExpired_DoesNot() {
+        val quiet = after(showing(), answer("x"))
+        val day = 24 * hour
+
+        val late = after(quiet, at = now + 3 * day).firings.single()
+        assertEquals(FiringState.Pending, late.state)
+        assertEquals(now + 3 * day, late.alarmAtMs)
+
+        assertEquals(quiet, after(quiet, at = now + 30 * day))
+    }
+
+    @Test
+    fun aSnoozeOverLongAgo_RingsOnlyWhatThisPhoneHadShown() {
+        val over = answer("x", "2026-11-20T11:45:00Z")
+        val later = now + 3 * 24 * hour
+
+        val swiped = showing { it.copy(state = FiringState.Pending, swiped = true) }
+        assertEquals(
+            FiringState.Pending,
+            after(swiped, over, at = later).firings.single().state,
+        )
+        val old = showing { it.copy(state = FiringState.Done) }
+        assertEquals(FiringState.Done, after(old, over, at = later).firings.single().state)
+    }
+
+    @Test
     fun thisPhonesLaterAnswer_IsNotOverruled() {
         val late = Instant.parse("2026-11-20T11:40:00Z").toEpochMilli()
         val swiped = showing {

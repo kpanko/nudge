@@ -252,6 +252,85 @@ public sealed class ReminderAlertTests
             .ToContainTextAsync("your phone may still ring");
     }
 
+    // The server still has the dismissal then, and must not hide the
+    // alert again, nor keep the phone quiet for longer than it has to.
+    [PlaywrightFact]
+    public async Task Undo_WithNoServer_IsSentAgain()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        await SeedAsync(host, (Call, clock.Now.AddMinutes(-5)));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "about:blank");
+        await using var _ = context;
+        await page.Clock.InstallAsync();
+        await page.GotoAsync("/projects");
+        await page.RunAndWaitForResponseAsync(
+            () => Named(AlertFor(page, Call), "Dismiss").ClickAsync(),
+            "**" + ReminderAlertEndpoints.AnswerPath);
+        await page.RouteAsync(
+            "**" + ReminderAlertEndpoints.AnswerPath,
+            route => route.AbortAsync());
+
+        var said = page.Locator("#reminder-alerts .said");
+        await Named(said, "Undo").ClickAsync();
+        await Expect(said).ToContainTextAsync("your phone may stay quiet");
+        await page.RunAndWaitForResponseAsync(
+            () => page.Clock.RunForAsync(61_000),
+            "**" + ReminderAlertEndpoints.DuePath);
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+        Assert.Equal(1, await AnswersAsync(host));
+
+        await page.UnrouteAsync("**" + ReminderAlertEndpoints.AnswerPath);
+        await page.RunAndWaitForResponseAsync(
+            () => page.Clock.RunForAsync(61_000),
+            "**" + ReminderAlertEndpoints.AnswerPath);
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+        Assert.Equal(0, await AnswersAsync(host));
+    }
+
+    // The server leaves it out while it is snoozed, but the page keeps
+    // it for the end.
+    [PlaywrightFact]
+    public async Task Snooze_ThatEndsWithNoServer_ComesBack()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        await SeedAsync(host, (Call, clock.Now.AddMinutes(-5)));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "about:blank");
+        await using var _ = context;
+        await page.Clock.InstallAsync();
+        await page.GotoAsync("/projects");
+        await AlertFor(page, Call).Locator("summary").ClickAsync();
+        await page.RunAndWaitForResponseAsync(
+            () => Named(AlertFor(page, Call), "10 minutes").ClickAsync(),
+            "**" + ReminderAlertEndpoints.AnswerPath);
+        await page.RunAndWaitForResponseAsync(
+            () => page.Clock.RunForAsync(61_000),
+            "**" + ReminderAlertEndpoints.DuePath);
+        await Expect(Alerts(page)).ToHaveCountAsync(0);
+        await page.RouteAsync(
+            "**/reminders/**",
+            route => route.AbortAsync());
+
+        await page.Clock.RunForAsync(10 * 60_000);
+
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+    }
+
+    private static async Task<int> AnswersAsync(BrowserHost host)
+    {
+        using var scope = host.Services.CreateScope();
+        return await scope.ServiceProvider
+            .GetRequiredService<NudgeDbContext>()
+            .Deliveries.CountAsync();
+    }
+
     // Each says what it did, and can be taken back; the word goes
     // after a while, and the section with it.
     [PlaywrightFact]

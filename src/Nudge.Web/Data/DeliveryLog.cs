@@ -57,14 +57,10 @@ public static class DeliveryLog
     /// </summary>
     public const string WebDevice = "web";
 
-    /// <summary>How long after a firing came due, or its snooze
-    /// ended, its answer is still given: a phone shows it for a day.
-    /// </summary>
-    private static readonly TimeSpan AnswersFor = TimeSpan.FromDays(2);
-
     /// <summary>The snoozes and dismissals that are the last answer
-    /// to a firing still of interest at <paramref name="now"/>.
-    /// </summary>
+    /// to a firing, for as long as the log is kept: a phone shows a
+    /// reminder until it is answered, however old, and takes one no
+    /// longer given for one taken back.</summary>
     public static async Task<IReadOnlyList<ReminderAnswer>> AnswersAsync(
         NudgeDbContext db,
         DateTimeOffset now,
@@ -89,7 +85,6 @@ public static class DeliveryLog
             .Where(
                 last => last.Kind is DeliveryKind.Snoozed
                     or DeliveryKind.Dismissed)
-            .Where(last => (last.Until ?? last.FireAt) > now - AnswersFor)
             .OrderBy(last => last.At)
             .Select(
                 last => new ReminderAnswer(

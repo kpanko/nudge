@@ -44,8 +44,9 @@
     const storeName = "nudge.reminders";
 
     // The firings this browser has dismissed, snoozed or notified,
-    // by key: { dismissed, until, notified, at }, where at is when the
-    // entry was last written.
+    // by key: { dismissed, until, notified, takeBack, at }, where at is
+    // when the entry was last written and takeBack the ids of answers
+    // undone here that the server has not yet confirmed as undone.
     function load() {
         try {
             const state = JSON.parse(localStorage.getItem(storeName));
@@ -107,6 +108,8 @@
     // focus.
     let saying = null;
     let quiet = null;
+    // What is to be said once that has gone.
+    const sayLater = [];
 
     function say(text, undo) {
         saying = { text, undo };
@@ -137,6 +140,9 @@
             place.hidden = true;
             place.replaceChildren();
         }
+        if (sayLater.length > 0) {
+            say(sayLater.shift());
+        }
         render(false);
     }
 
@@ -150,6 +156,7 @@
             return;
         }
         const id = crypto.randomUUID();
+        let takenBack = false;
         const told = tell(reminder.key, {
             id,
             item: reminder.itemId,
@@ -163,8 +170,14 @@
             let newer = false;
             const { done: undone } = await change(reminder.key, kept => {
                 newer = kept.act !== act;
-                return newer ? kept : before;
+                return newer
+                    ? kept
+                    : {
+                        ...before,
+                        takeBack: [...(kept.takeBack ?? []), id],
+                    };
             });
+            takenBack = !newer && undone;
             if (newer) {
                 say(`'${reminder.title}' was changed in another tab since,`
                     + " so that was left as it is.");
@@ -176,11 +189,12 @@
             }
             render(true);
             schedule();
-            if (!newer && undone) {
-                if (!await tell(reminder.key, { undo: id })) {
+            if (takenBack) {
+                if (!await takeBack(reminder.key, id)) {
                     say(`'${reminder.title}' is back here, but the server`
-                        + " could not be told, so your phone may stay"
-                        + " quiet.");
+                        + " could not be told yet, so your phone may stay"
+                        + " quiet. It is tried again every minute while"
+                        + " Nudge is open.");
                 }
                 // The server left it out of what is due until now.
                 refresh();
@@ -188,12 +202,41 @@
         };
         say(text, undo);
         told.then(kept => {
-            if (!kept && saying?.undo === undo) {
-                say(`${text} The server could not be told, so your phone`
-                    + " may still ring.", undo);
-                render(false);
+            if (kept || takenBack) {
+                return;
             }
+            const failed = `${text} The server could not be told, so your`
+                + " phone may still ring.";
+            if (saying?.undo === undo) {
+                say(failed, undo);
+            } else if (saying) {
+                sayLater.push(failed);
+            } else {
+                say(failed);
+            }
+            render(false);
         });
+    }
+
+    // Tells the server of an Undo; its id is kept until the server has
+    // answered, so that it is sent again if it could not be.
+    async function takeBack(key, id) {
+        const told = await tell(key, { undo: id });
+        if (told) {
+            await change(key, kept => ({
+                ...kept,
+                takeBack: kept.takeBack?.filter(other => other !== id),
+            }));
+        }
+        return told;
+    }
+
+    async function takeBackAgain() {
+        for (const [key, kept] of Object.entries(load())) {
+            for (const id of kept?.takeBack ?? []) {
+                await takeBack(key, id);
+            }
+        }
     }
 
     // Sends a Snooze, a Dismiss or its Undo to the server; whether it
@@ -202,8 +245,12 @@
     const telling = new Map();
 
     function tell(key, fields) {
+        const made = performance.now();
         const sent = (telling.get(key) ?? Promise.resolve())
-            .then(() => send(fields));
+            .then(() => send({
+                ...fields,
+                ago: Math.round(performance.now() - made),
+            }));
         telling.set(key, sent);
         return sent;
     }
@@ -606,6 +653,20 @@
         timer = setTimeout(refresh, Math.max(1000, at - now));
     }
 
+    // What the server says is due, with those it leaves out because
+    // they were snoozed here, or because it has not heard of an Undo:
+    // so a snooze ends here though the server is out of reach then.
+    function withKept(listed) {
+        const keys = new Set(listed.map(r => r.key));
+        const state = load();
+        const now = Date.now();
+        return listed.concat(due.filter(reminder => {
+            const kept = state[reminder.key];
+            return !keys.has(reminder.key)
+                && (kept?.until > now || kept?.takeBack?.length > 0);
+        }));
+    }
+
     async function refresh() {
         const element = root();
         if (!element) {
@@ -618,9 +679,10 @@
             again = true;
             return;
         }
+        busy = true;
+        await takeBackAgain();
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), deadline);
-        busy = true;
         try {
             const response = await fetch(element.dataset.source, {
                 cache: "no-store",
@@ -629,7 +691,7 @@
             });
             if (response.ok) {
                 const reply = await response.json();
-                due = reply.due ?? [];
+                due = withKept(reply.due ?? []);
                 next = reply.next ?? null;
                 await prune();
             }
