@@ -24,7 +24,8 @@ import kotlinx.coroutines.flow.StateFlow
  * (`AlarmManager.setAlarmClock`, which fires in Doze and with no
  * signal) and their notifications: Complete, Snooze 10 minutes,
  * Snooze 1 hour. Swiping one away is not an answer: it comes back
- * in [RENOTIFY_MS]. One left showing waits quietly: putting it up
+ * once, in [RENOTIFY_MS], in case it was a slip; swiped again it
+ * stays in Missed only. One left showing waits quietly: putting it up
  * again (every refresh does) only updates it, with no new sound or
  * pop-up. Built on what the alarm spike (M2) proved on the
  * owner's phone. Everything it needs is in files, so the receivers
@@ -49,7 +50,7 @@ object Alarms {
     const val SNOOZE_SHORT_MS = 10L * 60 * 1000
     const val SNOOZE_LONG_MS = 60L * 60 * 1000
 
-    /** A swiped notification comes back this much later. */
+    /** A swiped notification comes back this much later, once. */
     const val RENOTIFY_MS = 10L * 60 * 1000
 
     internal const val CHANNEL_ID = "reminders"
@@ -319,7 +320,6 @@ object Alarms {
             }
 
             val now = System.currentTimeMillis()
-            val expired = firing.dueMs <= now - Firings.SHOW_FOR_MS
             when {
                 action == ACTION_COMPLETE -> {
                     // Queued first: if that fails, the notification
@@ -355,8 +355,8 @@ object Alarms {
                     _completed.value += 1
                 }
 
-                action == ACTION_SWIPED && expired -> {
-                    // Gone at the end of its day; it does not return.
+                action == ACTION_SWIPED && Firings.swipeEnds(firing, now) -> {
+                    // Swiped again, or at the end of its day.
                     sayOnce(context, "It will not come back. It is listed in Missed.")
                     store.save(
                         book.replace(

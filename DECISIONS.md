@@ -4395,3 +4395,14 @@ answer and says that the phone may still ring.
 back, wherever it was snoozed. Replaces "kept in this browser only" of
 the reminder alerts' entry. A phone hears of another phone's snooze at
 its next sync, as only the web's answers ask for a push.
+
+## 2026-12-26 A swiped reminder comes back once
+
+**Decision:** The first swipe of a phone reminder brings it back after
+10 minutes; a second one ends it. It then shows only in Missed until
+the item is completed, moved or snoozed there. A snooze in between
+starts over.
+
+**Why:** The owner: the only reason to bring it back is that the swipe
+could have been an accident. A second swipe, on a reminder that says so,
+is meant. Before this it came back every 10 minutes for a day.

@@ -89,6 +89,11 @@ object Firings {
      * the web app's Missed page lists it. As the web alerts do. */
     const val SHOW_FOR_MS = 24L * 60 * 60 * 1000
 
+    /** Whether a swipe of [firing] ends it. The first one may be a
+     * slip, so it comes back; a second is meant. */
+    fun swipeEnds(firing: Firing, nowMs: Long): Boolean =
+        firing.swiped || firing.dueMs <= nowMs - SHOW_FOR_MS
+
     fun keyOf(time: ReminderTime): String = "${time.reminderId}@${time.fireAt}"
 
     /**
