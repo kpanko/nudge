@@ -4363,3 +4363,31 @@ ten seconds, with Undo.
 **Limits:** Only the latest change of an item can be undone, and not
 once the item has been changed again. Later undos stay on the web's
 Changes page.
+
+---
+
+## 2026-12-26 A reminder answered in one place is quiet everywhere
+
+**Context:** Snooze and Dismiss on the web were kept in that browser
+only, so the phone went on ringing for what was dealt with at the desk.
+
+**Decision:** The web alerts still act at once in the browser, and also
+send the answer to `POST /reminders/answer`. It is stored in the
+delivery log, where the phone's own answers are, with device `web`
+(`Dismissed` is new there, and only the web writes it). It is
+bookkeeping, not a change: nothing in the change log, no Undo number.
+`PushSignal` asks `PushService` for a "sync" push, since the change log
+does not move.
+
+`GET /api/sync` has `answers`, always whole: every firing whose latest
+answer, on any device, is a snooze or a dismissal. The phone follows one
+given after its own last answer (`Firings.answered`): dismissed takes
+the notification down and leaves the reminder in Missed; snoozed rings
+again at its end. Undo on the web deletes the entry, and a phone that
+followed it rings again. With no connection the browser keeps the
+answer and says that the phone may still ring.
+
+**Consequences:** A snoozed reminder leaves the Missed page until it is
+back, wherever it was snoozed. Replaces "kept in this browser only" of
+the reminder alerts' entry. A phone hears of another phone's snooze at
+its next sync, as only the web's answers ask for a push.
