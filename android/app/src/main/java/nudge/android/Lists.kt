@@ -182,6 +182,115 @@ object Lists {
             .filter { it.id !in hidden && it.list == "inbox" }
             .sortedWith(byDue)
 
+    /** Waiting for or Someday/maybe: every open item of [list], a
+     * deferred one too, as the web app's pages of them. */
+    fun onList(
+        copy: LocalCopy,
+        list: String,
+        hidden: Set<String> = emptySet(),
+    ): List<ItemView> =
+        copy.items
+            .filter { it.id !in hidden && it.list == list }
+            .sortedWith(byDue)
+
+    /** What the web app calls [list]. */
+    fun nameOf(list: String): String =
+        LIST_NAMES.find { it.first == list }?.second ?: list
+
+    /** What the weekly review goes through, by the rules of the web
+     * app's page. */
+    fun review(
+        copy: LocalCopy,
+        today: LocalDate,
+        hidden: Set<String> = emptySet(),
+    ): Review {
+        val open = copy.items.filter { it.id !in hidden }.sortedWith(byDue)
+        val checklists = checklists(copy)
+        val moving = open.filter { it.list == "nextAction" }
+            .mapNotNull { it.projectId }
+            .toSet()
+        fun due(item: ItemView) = item.due?.let { day(it.date) }
+        return Review(
+            inbox = open.count { it.list == "inbox" && it.projectId !in checklists },
+            stuck = projectTree(copy, hidden).filter {
+                !it.project.checklist && it.project.id !in moving
+            },
+            groups = listOf(
+                Group("Overdue", open.filter { item -> due(item)?.let { it < today } == true }),
+                Group(
+                    "Due in the next seven days",
+                    open.filter { item ->
+                        due(item)?.let { it >= today && it < today.plusDays(7) } == true
+                    },
+                ),
+                Group("Waiting for", open.filter { it.list == "waitingFor" }),
+                Group("Someday/maybe", open.filter { it.list == "someday" }),
+            ),
+        )
+    }
+
+    /** The weekly review: how many items the Inbox has, the projects
+     * with no next action of their own, and lists to look over, each
+     * there even if empty. */
+    data class Review(
+        val inbox: Int,
+        val stuck: List<ProjectLine>,
+        val groups: List<Group>,
+    )
+
+    /**
+     * What [query] finds, by the rules of the web app's search: every
+     * word, as part of a word and ignoring case, in an item's title
+     * or notes, or in a project's name. Items found by their title
+     * come before those found by their notes.
+     */
+    fun search(
+        copy: LocalCopy,
+        query: String,
+        hidden: Set<String> = emptySet(),
+    ): Found {
+        val words = query.split(SPACES).filter { it.isNotEmpty() }
+        if (words.isEmpty()) {
+            return Found(emptyList(), emptyList(), capped = false)
+        }
+
+        val items = copy.items
+            .filter { it.id !in hidden }
+            .filter { item ->
+                words.all {
+                    item.title.contains(it, ignoreCase = true)
+                        || item.notes.contains(it, ignoreCase = true)
+                }
+            }
+            .sortedWith(
+                compareBy<ItemView> { item ->
+                    !words.all { item.title.contains(it, ignoreCase = true) }
+                }.then(byDue),
+            )
+        return Found(
+            projects = projectTree(copy, hidden)
+                .filter { line ->
+                    words.all { line.project.name.contains(it, ignoreCase = true) }
+                }
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.project.name }),
+            items = items.take(MAX_FOUND),
+            capped = items.size > MAX_FOUND,
+        )
+    }
+
+    /** What a search found; [capped] if more items matched than
+     * are given. */
+    data class Found(
+        val projects: List<ProjectLine>,
+        val items: List<ItemView>,
+        val capped: Boolean,
+    )
+
+    /** How many items a search shows at most. */
+    const val MAX_FOUND = 50
+
+    private val SPACES = Regex("\\s+")
+
     /** Next actions, leaving out those deferred past [today] and
      * those on a checklist. */
     fun nextActions(

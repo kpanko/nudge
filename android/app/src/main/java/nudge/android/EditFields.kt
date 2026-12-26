@@ -1,6 +1,7 @@
 package nudge.android
 
 import android.app.TimePickerDialog
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,8 +9,10 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,9 +46,57 @@ import java.time.ZoneId
 import java.util.UUID
 
 /*
- * The editor's Deadline, Repeat and Reminders sections. They only
+ * The editor's Priority, due time, Deadline, Repeat and Reminders
+ * sections. They only
  * change the draft; Save queues it.
  */
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PrioritySection(priority: String, onPick: (String) -> Unit) {
+    Text("Priority", style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((value, label) in PRIORITIES) {
+            FilterChip(
+                selected = priority == value,
+                onClick = { onPick(value) },
+                label = { Text(label) },
+                leadingIcon = priorityColor(value)?.let { color ->
+                    {
+                        // As the check circle of its rows is drawn.
+                        Box(
+                            Modifier
+                                .size(14.dp)
+                                .border(2.dp, color, CircleShape),
+                        )
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** The time of day it is due, under the due date's button. */
+@Composable
+internal fun TimeRow(
+    time: LocalTime?,
+    onPick: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedButton(onClick = onPick) {
+            Text(time?.let { "At $it" } ?: "Add a time")
+        }
+        if (time != null) {
+            TextButton(onClick = onClear) {
+                Text("No time")
+            }
+        }
+    }
+}
 
 /** The day it must be done by, apart from the due date. */
 @Composable
@@ -378,6 +429,13 @@ private fun Hint(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
+
+private val PRIORITIES = listOf(
+    "none" to "None",
+    "low" to "Low",
+    "medium" to "Medium",
+    "high" to "High",
+)
 
 private val MODES = listOf(
     Repeats.FIXED to "On a fixed schedule",

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -298,7 +299,15 @@ class MainActions(
 )
 
 /** The pages the top bar's menu opens over the lists. */
-private enum class Page { Lists, Health, Settings }
+internal enum class Page(val title: String) {
+    Lists("Nudge"),
+    Search("Search"),
+    Waiting("Waiting for"),
+    Someday("Someday/maybe"),
+    Review("Weekly review"),
+    Health("Health"),
+    Settings("Settings"),
+}
 
 /** The app's one screen. [opening] is a project to open ready to add
  * to, from a shortcut on the app icon; [onOpened] says it is done. */
@@ -348,7 +357,7 @@ fun MainScreen(
         }
     }
 
-    // Back leaves Health or Settings for the lists, as a page of
+    // Back leaves a page of the menu for the lists, as a page of
     // its own would.
     BackHandler(enabled = shown != Page.Lists && !settingUp) {
         page = Page.Lists
@@ -440,12 +449,7 @@ fun MainScreen(
             TopAppBar(
                 title = {
                     Text(
-                        when {
-                            settingUp -> "Sign in"
-                            shown == Page.Health -> "Health"
-                            shown == Page.Settings -> "Settings"
-                            else -> "Nudge"
-                        },
+                        if (settingUp) "Sign in" else shown.title,
                     )
                 },
                 navigationIcon = {
@@ -460,6 +464,14 @@ fun MainScreen(
                 },
                 actions = {
                     if (!settingUp) {
+                        if (shown != Page.Search) {
+                            IconButton(onClick = { page = Page.Search }) {
+                                Icon(
+                                    Icons.Filled.Search,
+                                    contentDescription = "Search",
+                                )
+                            }
+                        }
                         MainMenu(
                             state,
                             onSync = actions.sync,
@@ -527,6 +539,25 @@ fun MainScreen(
                         onGoogle = actions.google,
                     )
                 }
+                Page.Search,
+                Page.Waiting,
+                Page.Someday,
+                Page.Review -> MorePage(
+                    shown,
+                    state,
+                    onTick = tick,
+                    onMenu = openMenu,
+                    onInbox = {
+                        page = Page.Lists
+                        tab = INBOX
+                    },
+                    onProject = {
+                        page = Page.Lists
+                        tab = PROJECTS
+                        openProject = it
+                    },
+                    modifier = Modifier.weight(1f),
+                )
                 Page.Lists -> ListsView(
                     state,
                     tab,
@@ -568,7 +599,8 @@ fun MainScreen(
     }
 }
 
-/** The top bar's menu: Sync now, Health and Settings. */
+/** The top bar's menu: the lists only looked over, the weekly
+ * review, Sync now, Health and Settings. */
 @Composable
 private fun MainMenu(
     state: MainState,
@@ -581,6 +613,16 @@ private fun MainMenu(
             Icon(Icons.Filled.MoreVert, contentDescription = "More")
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (page in listOf(Page.Waiting, Page.Someday, Page.Review)) {
+                DropdownMenuItem(
+                    text = { Text(page.title) },
+                    onClick = {
+                        open = false
+                        onPage(page)
+                    },
+                )
+            }
+            HorizontalDivider()
             DropdownMenuItem(
                 text = {
                     Text(if (state.syncing) "Syncing…" else "Sync now")
@@ -740,6 +782,7 @@ private fun tabCounts(state: MainState): List<Int> {
     ).size
     return listOf(late, 0, 0, 0, missed)
 }
+private const val INBOX = 1
 private const val PROJECTS = 3
 private const val MAX_INDENT = 4
 
@@ -769,7 +812,7 @@ private fun ProjectTree(
 }
 
 @Composable
-private fun ProjectRow(
+internal fun ProjectRow(
     line: Lists.ProjectLine,
     depth: Int,
     onClick: () -> Unit,
@@ -944,7 +987,7 @@ private fun TabIcon(icon: ImageVector, count: Int) {
 }
 
 @Composable
-private fun Empty(text: String) {
+internal fun Empty(text: String) {
     // A list, so that an empty tab can be pulled down too.
     LazyColumn(Modifier.fillMaxSize()) {
         item {
@@ -961,7 +1004,7 @@ private fun Empty(text: String) {
 /** Groups under their headings; a group with no name has none. An
  * item listed in two groups (two contexts) gets a row in each. */
 @Composable
-private fun Grouped(
+internal fun Grouped(
     groups: List<Lists.Group>,
     empty: String,
     row: @Composable (Lists.Group, ItemView) -> Unit,
@@ -986,7 +1029,7 @@ private fun Grouped(
     }
 }
 
-private fun LazyListScope.heading(group: Lists.Group) {
+internal fun LazyListScope.heading(group: Lists.Group) {
     if (group.name.isEmpty()) {
         return
     }
@@ -1042,7 +1085,7 @@ private fun MissedList(
  * deadline shows in red, and the circle takes the item's priority colour.
  */
 @Composable
-private fun ItemRow(
+internal fun ItemRow(
     item: ItemView,
     project: String?,
     today: LocalDate,
