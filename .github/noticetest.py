@@ -90,8 +90,12 @@ def find(pred, what, tries=15):
     print("texts:", [attr(n, "text") for n in nodes() if attr(n, "text")])
     raise SystemExit("NOT FOUND " + what)
 def tap(pred, what):
-    b = list(map(int, re.findall(r"\d+", attr(find(pred, what), "bounds"))))
+    n = find(pred, what); b = list(map(int, re.findall(r"\d+", attr(n, "bounds"))))
+    if not any(b) and attr(n, "text") in TABS:
+        # Android 12's uiautomator loses the tabs' places.
+        b = [TABS.index(attr(n, "text")) * 216 + 108, 2140] * 2
     sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}")
+TABS = ["Today", "Inbox", "Next", "Projects", "Missed"]
 def text(t): return lambda n: attr(n, "text") == t
 def desc(t): return lambda n: attr(n, "content-desc") == t
 def dbg(): print(sh("dumpsys activity activities | grep -E 'ResumedActivity'"))
@@ -262,14 +266,6 @@ resync()
 check("quieted", until(lambda: not up("gone") and not up("once") and not up("swipe"), 10), up("gone"), up("once"), up("swipe"))
 check("others-stay", up("ring"))
 sh("cmd statusbar expand-notifications"); time.sleep(2); shot("quiet"); sh("cmd statusbar collapse")
-for how in (0, 0, 1, 2):
-    for n in nodes():
-        if attr(n, "text") in ("Missed", "Next") or "Missed" in attr(n, "content-desc"): print("NODE", n)
-    b = list(map(int, re.findall(r"\d+", attr(find(text("Missed"), "Missed"), "bounds")))); x = (b[0]+b[2])//2; y = (b[1]+b[3])//2
-    print("try", how, x, y, sh("dumpsys window | grep -E 'mCurrentFocus|mObscuringWindow'"))
-    print(sh([f"input tap {x} {y}", f"input tap {x} {y-70}", f"input swipe {x} {y-70} {x} {y-70} 120"][how]))
-    time.sleep(2); print("now", texts()[:6], flush=True)
-    if any("reminded" in t for t in texts()): break
 for _ in range(4):
     tap(text("Missed"), "missed"); time.sleep(2); t = texts()
     if any("reminded" in x for x in t): break
