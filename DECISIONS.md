@@ -4339,3 +4339,27 @@ what came of it, a failure included. The forms:
 
 **Consequences:** A new action needs its words from the start
 (`Feedback.kt`, `ChangeWords.cs`).
+
+---
+
+## 2026-12-26 Undo on the phone holds the change back
+
+**Decision:** Complete and Reschedule on a reminder, a new date from an
+item's menu, and Save and Delete in the editor offer Undo. The change
+is queued and shown at once as before, but `CompleteWorker` waits up to
+12 seconds, or until the offer goes, before sending it. Undo takes it
+off the queue and puts the reminders back as they were.
+
+**Why:** The server never hears of an undone change, so Undo works with
+no signal and cannot be refused. Asking the server to undo
+(`/api/changes/{id}/undo`) would need the change's number, a signal,
+and a way to show a refusal. The holds are in memory only: if Android
+ends the app, the change is sent, so nothing done is ever lost.
+
+This replaces the toasts of the entry above for the menu and the editor
+with the lists' Undo bar, and the notification's outcome now stays for
+ten seconds, with Undo.
+
+**Limits:** Only the latest change of an item can be undone, and not
+once the item has been changed again. Later undos stay on the web's
+Changes page.
