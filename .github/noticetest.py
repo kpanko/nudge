@@ -98,8 +98,12 @@ def find(pred, what, tries=15):
     print("texts:", [attr(n, "text") for n in nodes() if attr(n, "text")])
     raise SystemExit("NOT FOUND " + what)
 def tap(pred, what):
-    b = list(map(int, re.findall(r"\d+", attr(find(pred, what), "bounds"))))
+    n = find(pred, what); b = list(map(int, re.findall(r"\d+", attr(n, "bounds"))))
+    if not any(b) and attr(n, "text") in TABS:
+        # Android 12's uiautomator loses the tabs' places.
+        b = [TABS.index(attr(n, "text")) * 216 + 108, 2140] * 2
     sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}")
+TABS = ["Today", "Inbox", "Next", "Projects", "Missed"]
 def text(t): return lambda n: attr(n, "text") == t
 def desc(t): return lambda n: attr(n, "content-desc") == t
 def dbg(): print(sh("dumpsys activity activities | grep -E 'ResumedActivity'"))
