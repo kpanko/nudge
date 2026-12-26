@@ -139,9 +139,14 @@ history.
   phone's editor; search, Waiting for, Someday/maybe and Weekly review
   on the phone; a swiped reminder returns after one minute, every time,
   and none goes by itself after a day (DECISIONS.md, same day). Seen on
-  emulators, not yet on a real phone. In review: PR #128, Snooze and
-  Dismiss on the web reaching the phone, and the web header cut off in
-  a half-width window.
+  emulators, not yet on a real phone.
+- Done 2026-12-26: PR #128 (APK 0.1.190, web 0.1.469), the last of the
+  UX audit: Snooze and Dismiss on the web quiet the phone, and Undo
+  there rings it again; the web header fits a half-width window; the
+  help on Today and Missed is folded. Checked on emulators and in a
+  browser, not with a real phone or a real push. Branches to delete by
+  hand: `claude/feedback-check`, `claude/lists-check`,
+  `claude/answers-check`.
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
   check mark instead of an alarm clock. Not yet seen on a real
   phone. Android may also show its own alarm symbol while a
