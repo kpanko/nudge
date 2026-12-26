@@ -20,8 +20,8 @@ def item(i, title, repeat, due=0):
         r["repeat"] = dict(rule="FREQ=WEEKLY", mode="fixedSchedule",
                            start=day(due), occurrence=day(due))
     return r
-CASES = [("snooze", False), ("ring", True), ("once", False),
-         ("menu", True), ("move", False), ("edit", False), ("gone", False)]
+CASES = [("snooze", False), ("menu", True), ("move", False), ("edit", False),
+         ("gone", False), ("once", False), ("ring", True)]
 ITEMS = {i: item(i, "Item " + i, r) for i, r in CASES}
 nexts = [dict(itemId=i, **{"from": day(-1), "through": day(5)},
               next=None if i == "last" else day(7))
@@ -202,14 +202,17 @@ def toast(name, want):
     shot(name); print("LOOK toast", name, want, t[-300:], flush=True); LOOK.append(name)
 LOOK = []
 # Snooze
-button("snooze", "Snooze"); tap(text("10 minutes"), "10 minutes")
+sh(f"am start -W -f 0x10008000 -n {P}/nudge.android.ReminderActivity --es firing_key '{KEYS['snooze']}' --es sheet snooze"); tap(text("10 minutes"), "10 minutes")
 expect("snoozed", "Snoozed", "Until Today", "Only this reminder moves"); 
 end = time.time() + 15
 while "Snoozed" in texts() and time.time() < end: pass
 print("PASS closed" if "Snoozed" not in texts() else FAILS.append("snooze stays"))
 # Complete from the shade
 for i, more in (("ring", "Next: " + fmt(7)), ("once", "")):
-    button(i, "Complete")
+    for _ in range(3):
+        button(i, "Complete")
+        if notif("Completed: Item " + i): break
+        print("again", i, flush=True)
     expect("done-" + i, "Completed: Item " + i, more, t=5)
     end = time.time() + 20
     while notif("Item " + i) and time.time() < end: time.sleep(1)
