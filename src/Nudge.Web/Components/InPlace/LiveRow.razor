@@ -5,7 +5,8 @@
    same markup as ItemRow, whose forms post the page instead. A row
    marked Deferred is drawn dimmed, with an empty mark in place of
    the complete button: shown for planning, not to be done yet. *@
-<li class="@(Deferred ? "item deferred" : "item")">
+<li class="@(Deferred ? "item deferred" : "item")"
+    data-priority="@Words.PriorityMark(Item.Priority)">
     @if (Deferred)
     {
         <span class="not-yet" aria-hidden="true"></span>

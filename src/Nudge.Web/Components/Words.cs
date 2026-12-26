@@ -27,6 +27,20 @@ public static partial class Words
             : $"{priority} priority";
     }
 
+    /// <summary>The data-priority of an element, which gives the rings
+    /// in it the priority's colour (see app.css); null, so no
+    /// attribute, for none.</summary>
+    public static string? PriorityMark(Priority priority)
+    {
+        return priority switch
+        {
+            Nudge.Core.Priority.High => "high",
+            Nudge.Core.Priority.Medium => "medium",
+            Nudge.Core.Priority.Low => "low",
+            _ => null,
+        };
+    }
+
     public static string Mode(RecurrenceMode mode)
     {
         return mode switch
