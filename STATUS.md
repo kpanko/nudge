@@ -147,6 +147,11 @@ history.
   browser, not with a real phone or a real push. Branches to delete by
   hand: `claude/feedback-check`, `claude/lists-check`,
   `claude/answers-check`.
+- Done 2026-12-26: PR #129 (web 0.1.471), the web shows priorities in
+  the phone's colours: on a row's round button, and as a small ring by
+  the priority's name in the review, on the item's page and in its
+  editor. The orange is under 3:1 contrast on white, kept to match
+  the phone.
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
   check mark instead of an alarm clock. Not yet seen on a real
   phone. Android may also show its own alarm symbol while a
