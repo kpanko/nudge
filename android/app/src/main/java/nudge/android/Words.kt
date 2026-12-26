@@ -40,6 +40,19 @@ object Words {
 
     fun day(date: LocalDate): String = date.format(dayFormat)
 
+    /** The day alone, with the year when it is not this one. */
+    fun dayAndYear(date: LocalDate, today: LocalDate): String =
+        date.format(if (date.year == today.year) dayFormat else dayYearFormat)
+
+    /** Where an item was moved to: "Tomorrow, Sun 27 Dec at 09:00". */
+    fun movedTo(due: DueView, today: LocalDate): String {
+        val date = LocalDate.parse(due.date)
+        val day = listOfNotNull(near(date, today), dayAndYear(date, today))
+            .joinToString(", ")
+        val time = due.time?.let { LocalTime.parse(it).format(timeFormat) }
+        return if (time == null) day else "$day at $time"
+    }
+
     fun instant(instant: Instant, zone: ZoneId): String {
         val local = instant.atZone(zone)
         return local.toLocalDate().format(dayFormat) + " " +

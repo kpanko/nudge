@@ -273,7 +273,7 @@ object Overlay {
     }
 
     /** The run of days holding [today] for the item, if sent. */
-    private fun nextOf(
+    fun nextOf(
         copy: LocalCopy,
         itemId: String,
         today: LocalDate,

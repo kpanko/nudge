@@ -13,6 +13,9 @@ import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Sends the changes made on the phone, in the order made, as soon as
@@ -58,6 +61,7 @@ class CompleteWorker(
 
             try {
                 val outcome = send(client, pending)
+                answered(pending.key, outcome)
                 if (outcome == CompleteOutcome.Done) {
                     // Read as the answer comes, so a send just after
                     // midnight keeps the day the server took it.
@@ -222,6 +226,20 @@ class CompleteWorker(
         /** Changes that move the item's date: one refused for good
          * lists its reminders in Missed again. */
         private val MOVES = setOf(ChangeRow.DUE, ChangeRow.SKIP, ChangeRow.CLEAR_DUE)
+
+        /** How many answers [outcomes] keeps. */
+        private const val OUTCOMES = 20
+
+        private val _outcomes = MutableStateFlow<Map<String, CompleteOutcome>>(emptyMap())
+
+        /** The server's last answers by change key, for a sheet still
+         * open on a change it made; gone with the process. */
+        val outcomes: StateFlow<Map<String, CompleteOutcome>> = _outcomes
+
+        private fun answered(key: String, outcome: CompleteOutcome) =
+            _outcomes.update { before ->
+                (before.toList() + (key to outcome)).takeLast(OUTCOMES).toMap()
+            }
 
         private const val NAME = "send-completes"
 
