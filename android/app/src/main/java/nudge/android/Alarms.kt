@@ -415,21 +415,29 @@ object Alarms {
      * occurrence: queued for the server (which keeps a repeating
      * item's rule, so only this occurrence moves), and every firing
      * of the item put down until the next sync brings its new times.
-     * False if it is no longer showing, or the item cannot skip.
+     * Not queued if it is no longer showing, or the item has no next
+     * occurrence.
      */
-    fun reschedule(context: Context, key: String, to: RescheduleTo): Boolean {
-        synchronized(lock) {
+    fun reschedule(context: Context, key: String, to: RescheduleTo): Rescheduled {
+        val change = synchronized(lock) {
             val store = firings(context)
             val book = store.load()
             val firing = book.firings.find { it.key == key }
-                ?: return false
+                ?: return Rescheduled.Failed
             if (firing.state != FiringState.Showing) {
-                return false
+                return Rescheduled.Failed
             }
 
-            try {
-                val item = overlaid(context)?.copy?.items
-                    ?.find { it.id == firing.itemId }
+            val queued = try {
+                val copy = overlaid(context)?.copy
+                val item = copy?.items?.find { it.id == firing.itemId }
+                if (to == RescheduleTo.NextOccurrence
+                    && copy != null
+                    && isLast(copy, item, firing)
+                ) {
+                    return Rescheduled.LastTime
+                }
+
                 val pending = when (to) {
                     is RescheduleTo.Day -> PendingReschedule(
                         firing.itemId,
@@ -440,12 +448,13 @@ object Alarms {
 
                     RescheduleTo.NextOccurrence -> PendingReschedule(
                         firing.itemId,
-                        skip = firing.occurrence ?: return false,
+                        skip = firing.occurrence ?: return Rescheduled.Failed,
                     )
                 }
                 reschedules(context).add(pending)
+                pending
             } catch (e: IOException) {
-                return false
+                return Rescheduled.Failed
             }
 
             val now = System.currentTimeMillis()
@@ -460,10 +469,36 @@ object Alarms {
                     notifications(context).cancel(done.code)
                 }
             }
+            queued
         }
 
         changed(context)
-        return true
+        return Rescheduled.Moved(change, movedTo(context, change))
+    }
+
+    /** Whether the server's dates say [item] does not repeat again
+     * after the occurrence of [firing]. */
+    private fun isLast(copy: LocalCopy, item: ItemView?, firing: Firing): Boolean {
+        if (item?.repeat == null || item.repeat.occurrence != firing.occurrence) {
+            return false
+        }
+
+        val today = LocalDate.now(zoneOf(copy.timeZone))
+        val next = Overlay.nextOf(copy, item.id, today)
+        return next != null && next.next == null
+    }
+
+    /** The date [change] moved its item to: the one picked, or for a
+     * skip the one the copy now has; null while the phone does not
+     * know it. */
+    fun movedTo(context: Context, change: PendingReschedule): DueView? {
+        change.date?.let { return DueView(it, change.time) }
+        val item = try {
+            overlaid(context)?.copy?.items?.find { it.id == change.itemId }
+        } catch (e: IOException) {
+            null
+        }
+        return item?.takeIf { it.repeat?.occurrence != change.skip }?.due
     }
 
     /** After a change is queued: sends it when there is a signal and

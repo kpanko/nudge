@@ -200,6 +200,84 @@ class RescheduleTest {
         assertEquals(FiringState.Pending, firing.state)
     }
 
+    private val moved = Rescheduled.Moved(
+        PendingReschedule("a", skip = "2026-12-15"),
+        DueView("2026-12-16", "09:00:00"),
+    )
+
+    private fun notice(
+        result: Rescheduled,
+        outcome: CompleteOutcome? = null,
+        late: Boolean = false,
+    ) = RescheduleNotice.of(result, outcome, late, now.toLocalDate())
+
+    @Test
+    fun notice_AfterAMove_ShowsTheDate_WhileItSyncs_AndOnceSynced() {
+        val waiting = notice(moved)
+        val synced = notice(moved, CompleteOutcome.Done)
+
+        assertEquals("Tomorrow, Wed 16 Dec at 09:00", waiting.date)
+        assertEquals("Saved on this phone. Syncing…", waiting.note)
+        assertFalse(waiting.closes)
+        assertEquals(waiting.date, synced.date)
+        assertEquals("Synced.", synced.note)
+        assertTrue(synced.closes)
+    }
+
+    @Test
+    fun notice_WithNoAnswerInTime_SaysItIsNotSyncedYet() {
+        val late = notice(moved, late = true)
+
+        assertEquals("Tomorrow, Wed 16 Dec at 09:00", late.date)
+        assertTrue("not synced yet" in late.note)
+        assertTrue(late.closes)
+    }
+
+    @Test
+    fun notice_Refused_ShowsWhy_AndNoDate_AndStays() {
+        val refused = notice(moved, CompleteOutcome.Refused("It has moved on."), late = true)
+
+        assertEquals("Not rescheduled", refused.heading)
+        assertEquals(null, refused.date)
+        assertEquals("It has moved on.", refused.note)
+        assertFalse(refused.closes)
+    }
+
+    @Test
+    fun notice_WithTheNextDateNotKnown_WaitsForTheSyncToBringIt() {
+        val unknown = moved.copy(due = null)
+
+        assertEquals("To the next time it repeats", notice(unknown).date)
+        assertFalse(notice(unknown, CompleteOutcome.Done).closes)
+        assertTrue(notice(unknown, CompleteOutcome.Done, late = true).closes)
+    }
+
+    @Test
+    fun notice_NotMoved_SaysSo_AndStays() {
+        for (result in listOf(Rescheduled.Failed, Rescheduled.LastTime)) {
+            val notice = notice(result, late = true)
+
+            assertEquals("Not rescheduled", notice.heading)
+            assertEquals(null, notice.date)
+            assertFalse(notice.closes)
+        }
+    }
+
+    @Test
+    fun nextTime_NamesTheDay_WithItsYearIfNotThisOne() {
+        val today = now.toLocalDate()
+
+        assertEquals("Next time it repeats", ReminderChoices.nextTime(null, today))
+        assertEquals(
+            "Next time it repeats (Tue 22 Dec)",
+            ReminderChoices.nextTime(LocalDate.of(2026, 12, 22), today),
+        )
+        assertEquals(
+            "Next time it repeats (Wed 15 Dec 2027)",
+            ReminderChoices.nextTime(LocalDate.of(2027, 12, 15), today),
+        )
+    }
+
     private fun time(item: String, reminder: String, at: String) =
         ReminderTime(item, reminder, at)
 

@@ -9,6 +9,7 @@ import android.widget.Toast
 import java.io.IOException
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,30 +18,57 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.ViewModel
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Calendar
+import kotlinx.coroutines.delay
+
+/** What the Reschedule sheet did, kept while the phone is turned: the
+ * reminder is gone by then, so the sheet could not open again. */
+class RescheduledModel : ViewModel() {
+    data class Done(val title: String, val zone: ZoneId, val result: Rescheduled)
+
+    var done by mutableStateOf<Done?>(null)
+}
 
 /**
  * The Snooze and Reschedule sheets that a reminder's buttons open,
  * and the sheet of an item tapped in the lists (Complete, or a new
  * date).
  * Snooze moves only this alarm; Reschedule moves the item, keeping
- * a repeating item's rule. Either way the sheet closes after one
- * choice, and closes at once if the reminder is no longer showing.
+ * a repeating item's rule. The sheet closes after one choice, and
+ * closes at once if the reminder is no longer showing; a reminder's
+ * Reschedule first says what came of it.
  */
 class ReminderActivity : ComponentActivity() {
+    private val model: RescheduledModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         intent.getStringExtra(Alarms.EXTRA_ITEM)?.let {
             openItem(it)
+            return
+        }
+
+        if (model.done != null) {
+            setContent { Themed { model.done?.let { DoneSheet(it) } } }
             return
         }
 
@@ -54,15 +82,19 @@ class ReminderActivity : ComponentActivity() {
 
         val item = showing.second
         val title = item?.title ?: "Reminder"
-        val zone = try {
-            Alarms.overlaid(this)?.copy?.let { zoneOf(it.timeZone) }
+        val copy = try {
+            Alarms.overlaid(this)?.copy
         } catch (e: IOException) {
             null
-        } ?: ZoneId.systemDefault()
+        }
+        val zone = copy?.let { zoneOf(it.timeZone) } ?: ZoneId.systemDefault()
         setContent {
             Themed {
-                if (sheet == Alarms.SHEET_RESCHEDULE) {
-                    RescheduleSheet(key, title, item, zone)
+                val done = model.done
+                if (done != null) {
+                    DoneSheet(done)
+                } else if (sheet == Alarms.SHEET_RESCHEDULE) {
+                    RescheduleSheet(key, title, item, copy, zone)
                 } else {
                     SnoozeSheet(key, title)
                 }
@@ -86,7 +118,7 @@ class ReminderActivity : ComponentActivity() {
 
         setContent {
             Themed {
-                ItemSheet(item, zoneOf(copy.timeZone))
+                ItemSheet(item, copy, zoneOf(copy.timeZone))
             }
         }
     }
@@ -106,7 +138,7 @@ class ReminderActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ItemSheet(item: ItemView, zone: ZoneId) {
+    private fun ItemSheet(item: ItemView, copy: LocalCopy, zone: ZoneId) {
         // The lists' today, in the owner's zone, not the phone's.
         val today by rememberToday(zone)
         // Each choice is for the occurrence shown; one a sync moved
@@ -121,7 +153,7 @@ class ReminderActivity : ComponentActivity() {
                 )
             }
             if (item.repeat != null) {
-                Option("Next time it repeats") {
+                Option(ReminderChoices.nextTime(nextDay(copy, item, today), today)) {
                     move(item.id, occurrence, RescheduleTo.NextOccurrence)
                 }
             }
@@ -178,27 +210,80 @@ class ReminderActivity : ComponentActivity() {
         key: String,
         title: String,
         item: ItemView?,
+        copy: LocalCopy?,
         zone: ZoneId,
     ) {
         val today by rememberToday(zone)
+        val choose = { to: RescheduleTo ->
+            // A second tap before the sheet changes is not a choice.
+            if (model.done == null) {
+                model.done = RescheduledModel.Done(
+                    title,
+                    zone,
+                    Alarms.reschedule(this, key, to),
+                )
+            }
+        }
         val due = item?.due?.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         Sheet("Reschedule", title) {
             if (item?.repeat != null) {
-                Option("Next time it repeats") {
-                    reschedule(key, RescheduleTo.NextOccurrence)
+                Option(ReminderChoices.nextTime(nextDay(copy, item, today), today)) {
+                    choose(RescheduleTo.NextOccurrence)
                 }
             }
             for (choice in ReminderChoices.reschedules(due, today)) {
                 Option(choice.label) {
-                    reschedule(key, RescheduleTo.Day(choice.value))
+                    choose(RescheduleTo.Day(choice.value))
                 }
             }
             Option("Pick a date…") {
                 pickDate(due ?: today, today) {
-                    reschedule(key, RescheduleTo.Day(it))
+                    choose(RescheduleTo.Day(it))
                 }
             }
         }
+    }
+
+    /** The day "next time it repeats" means, if the phone knows. */
+    private fun nextDay(copy: LocalCopy?, item: ItemView, today: LocalDate): LocalDate? =
+        copy?.let { Overlay.nextOf(it, item.id, today)?.next }
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+    /** What the Reschedule sheet turns into after a choice: the new
+     * date, and whether the server has it. Closes by itself once it
+     * has gone well; a failure stays until it is closed. */
+    @Composable
+    private fun DoneSheet(done: RescheduledModel.Done) {
+        val today by rememberToday(done.zone)
+        val outcomes by CompleteWorker.outcomes.collectAsState()
+        val syncs by Syncer.finished.collectAsState()
+        val moved = done.result as? Rescheduled.Moved
+        val outcome = moved?.let { outcomes[it.change.key] }
+        // A next date the phone did not know comes with the sync.
+        val due = remember(moved, syncs) {
+            moved?.let { it.due ?: Alarms.movedTo(this, it.change) }
+        }
+        var late by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            delay(SYNC_WAIT_MS)
+            late = true
+        }
+        val notice = RescheduleNotice.of(
+            moved?.copy(due = due) ?: done.result,
+            outcome,
+            late,
+            today,
+        )
+        val readMs = LocalAccessibilityManager.current
+            ?.calculateRecommendedTimeoutMillis(READ_MS, containsText = true, containsControls = true)
+            ?: READ_MS
+        LaunchedEffect(notice.closes, notice.date, notice.note) {
+            if (notice.closes) {
+                delay(readMs)
+                finish()
+            }
+        }
+        DoneContent(notice, done.title) { finish() }
     }
 
     @Composable
@@ -254,13 +339,6 @@ class ReminderActivity : ComponentActivity() {
         finish()
     }
 
-    private fun reschedule(key: String, to: RescheduleTo) {
-        if (!Alarms.reschedule(this, key, to)) {
-            failed("Could not reschedule. The reminder is still there to try again.")
-        }
-        finish()
-    }
-
     private fun failed(text: String) {
         Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
     }
@@ -305,5 +383,51 @@ class ReminderActivity : ComponentActivity() {
             .toEpochMilli()
         dialog.setOnCancelListener { finish() }
         dialog.show()
+    }
+
+    private companion object {
+        /** How long the sheet says "Syncing" before it says the
+         * change is still waiting. */
+        const val SYNC_WAIT_MS = 5_000L
+
+        /** How long the outcome stays up before the sheet closes. */
+        const val READ_MS = 4_000L
+    }
+}
+
+@Composable
+internal fun DoneContent(notice: RescheduleNotice, title: String, close: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 16.dp),
+    ) {
+        Column(
+            Modifier
+                .padding(horizontal = 24.dp)
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        ) {
+            Text(notice.heading, style = MaterialTheme.typography.titleLarge)
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            notice.date?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+            }
+            Text(
+                notice.note,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = if (notice.date == null) 16.dp else 4.dp),
+            )
+        }
+        TextButton(
+            onClick = close,
+            modifier = Modifier
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                .align(Alignment.End),
+        ) { Text("OK") }
     }
 }

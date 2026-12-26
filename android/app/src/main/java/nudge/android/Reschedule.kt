@@ -99,6 +99,88 @@ sealed interface RescheduleTo {
     data object NextOccurrence : RescheduleTo
 }
 
+/** What came of a choice on a reminder's Reschedule sheet. */
+sealed interface Rescheduled {
+    /** Saved on the phone as [change]; [due] is the item's new date,
+     * null if the phone cannot tell it before a sync. */
+    data class Moved(val change: PendingReschedule, val due: DueView?) : Rescheduled
+
+    /** It does not repeat again, so there is no next time. */
+    data object LastTime : Rescheduled
+
+    /** Not saved, or the reminder is no longer showing. */
+    data object Failed : Rescheduled
+}
+
+/** What the Reschedule sheet says after a choice. */
+data class RescheduleNotice(
+    val heading: String,
+    /** The new date, or null if it was not moved. */
+    val date: String?,
+    val note: String,
+    /** Nothing more is coming and all went well, so the sheet may
+     * close by itself. */
+    val closes: Boolean,
+) {
+    companion object {
+        /** [outcome] is the server's answer, if it came; [late] that
+         * the sheet has waited long enough for one. */
+        fun of(
+            result: Rescheduled,
+            outcome: CompleteOutcome?,
+            late: Boolean,
+            today: LocalDate,
+        ): RescheduleNotice = when (result) {
+            Rescheduled.Failed -> failed(
+                "Nothing was changed. If the reminder is still showing, " +
+                    "try again from it.",
+            )
+
+            Rescheduled.LastTime -> failed(
+                "It does not repeat again after this one. The reminder is " +
+                    "still there, so you can pick a date instead.",
+            )
+
+            is Rescheduled.Moved -> if (outcome is CompleteOutcome.Refused) {
+                failed(outcome.reason)
+            } else {
+                moved(result.due, outcome == CompleteOutcome.Done, late, today)
+            }
+        }
+
+        private fun failed(why: String) = RescheduleNotice(
+            heading = "Not rescheduled",
+            date = null,
+            note = why,
+            closes = false,
+        )
+
+        private fun moved(
+            due: DueView?,
+            synced: Boolean,
+            late: Boolean,
+            today: LocalDate,
+        ) = RescheduleNotice(
+            heading = "Rescheduled",
+            date = due?.let { Words.movedTo(it, today) }
+                ?: "To the next time it repeats",
+            note = when {
+                synced && due != null -> "Synced."
+                synced && late -> "Synced. The app shows the new date soon."
+                synced -> "Synced. Getting the new date…"
+                late && due != null ->
+                    "Saved on this phone, not synced yet. It syncs by itself " +
+                        "once the phone reaches Nudge."
+                late ->
+                    "Saved on this phone, not synced yet. The app shows the " +
+                        "new date once the phone reaches Nudge."
+                else -> "Saved on this phone. Syncing…"
+            },
+            closes = late || (synced && due != null),
+        )
+    }
+}
+
 /** One offer on the reminder's Snooze or Reschedule sheet. */
 data class Choice<T>(val label: String, val value: T)
 
@@ -139,6 +221,11 @@ object ReminderChoices {
             Choice("Next Monday (${monday.format(dayFormat)})", monday),
         ).distinctBy { it.value }
     }
+
+    /** The next time it repeats, with its day if the phone knows it. */
+    fun nextTime(next: LocalDate?, today: LocalDate): String =
+        "Next time it repeats" +
+            next?.let { " (${Words.dayAndYear(it, today)})" }.orEmpty()
 
     fun dayLabel(date: LocalDate): String = date.format(dayFormat)
 }
