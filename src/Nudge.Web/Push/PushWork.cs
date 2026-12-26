@@ -52,12 +52,18 @@ public sealed class PushWork(
         var last = await LastChangeAsync(cancellationToken);
         if (last > seen)
         {
-            await SendAllAsync(
-                new Dictionary<string, string> { ["kind"] = "sync" },
-                cancellationToken);
+            await SyncAsync(cancellationToken);
         }
 
         return last;
+    }
+
+    /// <summary>Sends "sync" to every phone.</summary>
+    public async Task SyncAsync(CancellationToken cancellationToken)
+    {
+        await SendAllAsync(
+            new Dictionary<string, string> { ["kind"] = "sync" },
+            cancellationToken);
     }
 
     /// <summary>

@@ -166,7 +166,11 @@ object Alarms {
      * already due shown; ones showing are shown again (after a
      * reboot the notification is gone).
      */
-    fun refresh(context: Context) = synchronized(lock) {
+    fun refresh(
+        context: Context,
+        /** What a sync said was answered elsewhere, if it did. */
+        answers: List<ReminderAnswer>? = null,
+    ) = synchronized(lock) {
         val store = firings(context)
         val shown = overlaid(context)
         val copy = shown?.copy
@@ -176,13 +180,22 @@ object Alarms {
         // Changes the copy shows set their own alarms (a repeating
         // item moved on, a new due date); only those it could not
         // place keep their firings down.
-        val plan = Firings.plan(
+        val planned = Firings.plan(
             copy,
             before,
             completes(context).itemIds() intersect hidden,
             now,
             reschedules(context).itemIds() intersect hidden,
         )
+        val plan = if (answers == null) {
+            planned
+        } else {
+            planned.copy(book = Firings.answered(planned.book, answers, now))
+        }
+        val quieted = planned.book.firings
+            .filter { it.state == FiringState.Showing }
+            .map { it.key }
+            .toSet()
         store.save(plan.book)
         for (firing in plan.dropped) {
             alarmManager(context).cancel(fireIntent(context, firing))
@@ -191,7 +204,14 @@ object Alarms {
 
         for (firing in plan.book.firings) {
             when (firing.state) {
-                FiringState.Pending -> setOrFire(context, firing, copy)
+                FiringState.Pending -> {
+                    // Snoozed elsewhere: its notification goes until
+                    // then.
+                    if (firing.key in quieted && firing.alarmAtMs > now) {
+                        takeDown(context, firing.code)
+                    }
+                    setOrFire(context, firing, copy)
+                }
                 FiringState.Showing -> {
                     if (!justPosted(context, firing.code, now)) {
                         show(context, firing, copy)
@@ -338,7 +358,15 @@ object Alarms {
                 action == ACTION_SWIPED && expired -> {
                     // Gone at the end of its day; it does not return.
                     sayOnce(context, "It will not come back. It is listed in Missed.")
-                    store.save(book.replace(firing.copy(state = FiringState.Done)))
+                    store.save(
+                        book.replace(
+                            firing.copy(
+                                state = FiringState.Done,
+                                answeredAtMs = now,
+                                answerId = null,
+                            ),
+                        ),
+                    )
                     report(
                         context,
                         listOf(DeliveryEntry.of(firing, DeliveryKind.Swiped, now)),
@@ -505,6 +533,8 @@ object Alarms {
             snoozeEndMs = if (swiped) firing.snoozeEndMs else untilMs,
             shown = false,
             swiped = swiped,
+            answeredAtMs = now,
+            answerId = null,
         )
         store.save(book.replace(again))
         set(context, again)

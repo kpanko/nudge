@@ -116,9 +116,13 @@ else
             Nudge.Web.Data.DeliveryKind.Pushed =>
                 "not confirmed: the server sent a backup push",
             Nudge.Web.Data.DeliveryKind.Rescheduled => "rescheduled",
+            Nudge.Web.Data.DeliveryKind.Dismissed => "dismissed",
             _ => "swiped away",
         };
-        return $"{what} {When(entry.At)}";
+        var where = entry.Device == Nudge.Web.Data.DeliveryLog.WebDevice
+            ? " on the web"
+            : "";
+        return $"{what}{where} {When(entry.At)}";
     }
 
     protected override async Task OnInitializedAsync()

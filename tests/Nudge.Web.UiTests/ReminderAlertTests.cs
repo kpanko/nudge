@@ -132,51 +132,124 @@ public sealed class ReminderAlertTests
         await Named(AlertFor(page, Call), "10 minutes").ClickAsync();
         await Expect(Alerts(page)).ToHaveCountAsync(0);
 
-        // Kept in the browser: another page, and a reload, show
-        // neither; the Missed page still lists all three.
+        // Another page, and a reload, show neither. The Missed page
+        // leaves out the snoozed one, and lists the dismissed one.
         await page.GotoAsync("/missed");
-        await Expect(page.Locator("main li.item")).ToHaveCountAsync(3);
+        await Expect(page.Locator("main li.item")).ToHaveCountAsync(2);
         await page.ReloadAsync();
         await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
         await Expect(Alerts(page)).ToHaveCountAsync(0);
 
-        // The snooze over (moved into the past here), the call comes
-        // back; the dismissed letter does not.
-        await page.EvaluateAsync(
-            """
-            store => {
-                const state = JSON.parse(localStorage.getItem(store));
-                for (const key of Object.keys(state)) {
-                    if (state[key].until) {
-                        state[key].until = Date.now() - 1000;
-                    }
-                }
-                localStorage.setItem(store, JSON.stringify(state));
-            }
-            """,
-            Store);
+        // Nor does another browser, which hears it from the server.
+        var (elsewhere, other) = await OpenAsync(browser, host, "/projects");
+        await using var __ = elsewhere;
+        await other.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await Expect(Alerts(other)).ToHaveCountAsync(0);
+
+        // The snooze over (the server's clock past it, and the end
+        // kept here moved into the past), the call comes back, in both;
+        // the dismissed letter does not.
+        clock.Now = clock.Now.AddMinutes(11);
+        await EndSnoozesAsync(page, "1000");
         await page.ReloadAsync();
         await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
         await Expect(Alerts(page)).ToHaveCountAsync(1);
+        await other.ReloadAsync();
+        await Expect(AlertFor(other, Call)).ToBeVisibleAsync();
+        await Expect(Alerts(other)).ToHaveCountAsync(1);
+    }
 
-        // Back for a day from the end of the snooze, then left to the
-        // Missed page, like any other.
-        await page.EvaluateAsync(
+    /// <summary>Moves the end of each snooze kept in the browser to
+    /// so many milliseconds ago.</summary>
+    private static Task EndSnoozesAsync(
+        IPage page,
+        string ago)
+    {
+        return page.EvaluateAsync(
             """
-            store => {
+            ([store, ago]) => {
                 const state = JSON.parse(localStorage.getItem(store));
                 for (const key of Object.keys(state)) {
                     if (state[key].until) {
-                        state[key].until = Date.now() - 25 * 3600 * 1000;
+                        state[key].until = Date.now() - Number(ago);
                     }
                 }
                 localStorage.setItem(store, JSON.stringify(state));
             }
             """,
-            Store);
-        await page.ReloadAsync();
-        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            new[] { Store, ago });
+    }
+
+    // Back for a day from the end of a snooze picked anywhere, then
+    // left to the Missed page, like any other.
+    [PlaywrightFact]
+    public async Task AfterASnoozeElsewhere_TheAlertShowsForADay()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        var ids = await SeedAsync(
+            host,
+            (Call, clock.Now.AddHours(-30)),
+            (Letter, clock.Now.AddHours(-30)));
+        await SnoozedOnThePhoneAsync(host, ids[Call], clock.Now.AddHours(-1));
+        await SnoozedOnThePhoneAsync(host, ids[Letter], clock.Now.AddHours(-25));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "/projects");
+        await using var _ = context;
+
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+        await Expect(Alerts(page)).ToHaveCountAsync(1);
+    }
+
+    private static async Task SnoozedOnThePhoneAsync(
+        BrowserHost host,
+        Guid itemId,
+        DateTimeOffset until)
+    {
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<NudgeDbContext>();
+        db.Source = "seed";
+        var item = await db.Items.SingleAsync(i => i.Id == itemId);
+        var reminder = Assert.Single(item.Reminders);
+        db.Deliveries.Add(
+            new Delivery(
+                Guid.NewGuid(),
+                itemId,
+                reminder.Id,
+                reminder.FireTime(item, TimeZoneInfo.Utc)!.Value,
+                DeliveryKind.Snoozed,
+                until.AddHours(-2),
+                until,
+                "phone",
+                until.AddHours(-2)));
+        await db.SaveChangesAsync();
+    }
+
+    // The server out of reach, the browser still keeps it, and the
+    // page says that the phone was not told.
+    [PlaywrightFact]
+    public async Task Dismiss_WithNoServer_HoldsHere_AndSaysThePhoneMayRing()
+    {
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        await using var host = await BrowserHost.StartAsync(clock);
+        await SeedAsync(host, (Call, clock.Now.AddMinutes(-5)));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        var (context, page) = await OpenAsync(browser, host, "/projects");
+        await using var _ = context;
+        await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
+        await page.RouteAsync(
+            "**" + ReminderAlertEndpoints.AnswerPath,
+            route => route.AbortAsync());
+
+        await Named(AlertFor(page, Call), "Dismiss").ClickAsync();
+
         await Expect(Alerts(page)).ToHaveCountAsync(0);
+        await Expect(page.Locator("#reminder-alerts .said"))
+            .ToContainTextAsync("your phone may still ring");
     }
 
     // Each says what it did, and can be taken back; the word goes

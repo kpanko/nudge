@@ -173,7 +173,7 @@ object Syncer {
             }
             settings.lastSyncAt = System.currentTimeMillis()
             settings.lastError = ""
-            Alarms.refresh(context)
+            Alarms.refresh(context, answer.answers)
             Shortcuts.refresh(context, next.projects)
             true
         } catch (e: SyncFailure) {

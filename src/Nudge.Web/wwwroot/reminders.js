@@ -12,9 +12,10 @@
 // ends, and is shown for a day from then.
 //
 // Dismiss and Snooze are kept in this browser (localStorage), by the
-// firing's key: the server keeps no acknowledgement until the phone
-// app (M5). A dismissed reminder stays on the Missed page until the
-// item is completed or rescheduled, as before. Complete is a real
+// firing's key, so they hold at once and with no connection, and are
+// sent to the server, which quiets the phones and other browsers. A
+// dismissed reminder stays on the Missed page until the item is
+// completed or rescheduled. Complete is a real
 // write: it goes to the server, and the page then reloads with the
 // change, which the notice offers to undo.
 //
@@ -140,12 +141,22 @@
     }
 
     // Says what was done to a reminder, and how to take it back.
-    function sayDone(reminder, { before, act, done }, text) {
+    // until is for a snooze, which the server is told, as it is of a
+    // dismissal.
+    function sayDone(reminder, { before, act, done }, text, until) {
         if (!done) {
             say("This browser could not keep that, so the reminder"
                 + " stays. Its storage may be off or full.");
             return;
         }
+        const id = crypto.randomUUID();
+        const told = tell(reminder.key, {
+            id,
+            item: reminder.itemId,
+            reminder: reminder.reminderId,
+            firedAt: reminder.firedAt,
+            until: until ? new Date(until).toISOString() : "",
+        });
         const undo = async () => {
             // Another tab may have done something newer to it, and
             // that stays.
@@ -165,8 +176,63 @@
             }
             render(true);
             schedule();
+            if (!newer && undone) {
+                if (!await tell(reminder.key, { undo: id })) {
+                    say(`'${reminder.title}' is back here, but the server`
+                        + " could not be told, so your phone may stay"
+                        + " quiet.");
+                }
+                // The server left it out of what is due until now.
+                refresh();
+            }
         };
         say(text, undo);
+        told.then(kept => {
+            if (!kept && saying?.undo === undo) {
+                say(`${text} The server could not be told, so your phone`
+                    + " may still ring.", undo);
+                render(false);
+            }
+        });
+    }
+
+    // Sends a Snooze, a Dismiss or its Undo to the server; whether it
+    // was kept. Those of one firing go one after the other, so that an
+    // Undo cannot overtake what it takes back.
+    const telling = new Map();
+
+    function tell(key, fields) {
+        const sent = (telling.get(key) ?? Promise.resolve())
+            .then(() => send(fields));
+        telling.set(key, sent);
+        return sent;
+    }
+
+    async function send(fields) {
+        const element = root();
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), writeDeadline);
+        try {
+            const response = await fetch(element.dataset.answer, {
+                method: "POST",
+                body: new URLSearchParams({
+                    __RequestVerificationToken: element.querySelector(
+                        "input[name='__RequestVerificationToken']")
+                        ?.value ?? "",
+                    ...fields,
+                }),
+                redirect: "manual",
+                cache: "no-store",
+                // Leaving the page at once does not lose it.
+                keepalive: true,
+                signal: controller.signal,
+            });
+            return response.ok;
+        } catch {
+            return false;
+        } finally {
+            clearTimeout(timeout);
+        }
     }
 
     // "14:30", "tomorrow at 09:00", by this computer's clock.
@@ -207,10 +273,15 @@
             if (kept.dismissed) {
                 return false;
             }
-            if (kept.until) {
-                return now >= kept.until && now - kept.until < recent;
+            if (kept.until && now < kept.until) {
+                return false;
             }
-            return now - Date.parse(reminder.firedAt) < recent;
+            // From its fire time, or the end of the latest snooze,
+            // which may have been picked on the phone.
+            const since = Math.max(
+                kept.until ?? 0,
+                Date.parse(reminder.since ?? reminder.firedAt));
+            return now - since < recent;
         });
     }
 
@@ -296,7 +367,8 @@
         sayDone(
             reminder,
             changed,
-            `Snoozed '${reminder.title}' until ${clockTime(until)}.`);
+            `Snoozed '${reminder.title}' until ${clockTime(until)}.`,
+            until);
         render(true);
         schedule();
     }

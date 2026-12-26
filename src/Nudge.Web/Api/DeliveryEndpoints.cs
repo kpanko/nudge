@@ -222,11 +222,14 @@ internal static class DeliveryEndpoints
     }
 
     /// <summary>Each kind a phone may send, by its name in lower
-    /// case, the only spelling taken. Pushed is the server's own.
+    /// case, the only spelling taken. Pushed is the server's own, and
+    /// Dismissed the web page's.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, DeliveryKind>
         Kinds = Enum.GetValues<DeliveryKind>()
-            .Where(kind => kind != DeliveryKind.Pushed)
+            .Where(
+                kind => kind is not (DeliveryKind.Pushed
+                    or DeliveryKind.Dismissed))
             .ToDictionary(
                 kind => kind.ToString().ToLowerInvariant(),
                 kind => kind,

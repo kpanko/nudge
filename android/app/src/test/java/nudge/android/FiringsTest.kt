@@ -133,4 +133,95 @@ class FiringsTest {
         assertEquals(FiringState.Showing, nextDay.book.firings.single().state)
         assertEquals(FiringState.Done, later.book.firings.single().state)
     }
+
+    private fun answer(
+        id: String,
+        until: String? = null,
+        at: String = "2026-11-20T11:30:00Z",
+    ) = ReminderAnswer(
+        id = id,
+        reminderId = "r1",
+        fireAt = "2026-11-20T11:00:00Z",
+        kind = if (until == null) "dismissed" else "snoozed",
+        at = at,
+        until = until,
+    )
+
+    /** One firing that came due an hour ago and shows. */
+    private fun showing(change: (Firing) -> Firing = { it }): FiringBook {
+        val copy = copyWith(time("a", "r1", "2026-11-20T11:00:00Z"))
+        val book = Firings.plan(copy, FiringBook(), emptySet(), now).book
+        return book.copy(
+            firings = book.firings.map { change(it.copy(state = FiringState.Showing)) },
+        )
+    }
+
+    private fun after(book: FiringBook, vararg answers: ReminderAnswer, at: Long = now) =
+        Firings.answered(book, answers.toList(), at)
+
+    @Test
+    fun aDismissalElsewhere_QuietsIt_AndItStaysMissed() {
+        val book = after(showing(), answer("x"))
+
+        assertEquals(FiringState.Done, book.firings.single().state)
+        val copy = copyWith(time("a", "r1", "2026-11-20T11:00:00Z"))
+        assertEquals(1, missedReminders(copy, book, emptySet(), now).size)
+        // Heard again at each sync: nothing more happens.
+        assertEquals(book, after(book, answer("x")))
+        assertEquals(book, Firings.plan(copy, book, emptySet(), now).book)
+    }
+
+    @Test
+    fun aSnoozeElsewhere_RingsAtItsEnd() {
+        val firing = after(showing(), answer("x", "2026-11-20T13:00:00Z")).firings.single()
+
+        assertEquals(FiringState.Pending, firing.state)
+        assertEquals(now + hour, firing.alarmAtMs)
+        assertEquals(now + hour, firing.snoozedUntilMs)
+    }
+
+    @Test
+    fun aSnoozeElsewhere_OverAlready_LeavesItShowing() {
+        val firing = after(showing(), answer("x", "2026-11-20T11:45:00Z")).firings.single()
+
+        assertEquals(FiringState.Showing, firing.state)
+    }
+
+    @Test
+    fun anAnswerTakenBack_RingsAgain() {
+        for (given in listOf(answer("x"), answer("x", "2026-11-21T14:00:00Z"))) {
+            val quiet = after(showing(), given)
+
+            val firing = after(quiet, at = now + 1000).firings.single()
+
+            assertEquals(FiringState.Pending, firing.state)
+            assertEquals(now + 1000, firing.alarmAtMs)
+            assertEquals(null, firing.snoozedUntilMs)
+            assertEquals(null, firing.answerId)
+        }
+    }
+
+    @Test
+    fun thisPhonesLaterAnswer_IsNotOverruled() {
+        val late = Instant.parse("2026-11-20T11:40:00Z").toEpochMilli()
+        val swiped = showing {
+            it.copy(state = FiringState.Pending, swiped = true, answeredAtMs = late)
+        }
+
+        assertEquals(swiped, after(swiped, answer("x")))
+        // Nor is its own answer, given back to it, a new one.
+        val own = answer("mine", "2026-11-20T13:00:00Z", at = "2026-11-20T11:40:00Z")
+        assertEquals(swiped, after(swiped, own))
+        // One given since is.
+        val newer = answer("y", at = "2026-11-20T11:50:00Z")
+        assertEquals(FiringState.Done, after(swiped, newer).firings.single().state)
+    }
+
+    @Test
+    fun aCompletedFiring_AndOneNeverAnswered_AreLeftAlone() {
+        val done = showing { it.copy(state = FiringState.Done, completed = true) }
+
+        assertEquals(done, after(done, answer("x")))
+        assertEquals(showing(), after(showing()))
+    }
 }

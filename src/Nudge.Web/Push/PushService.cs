@@ -6,13 +6,15 @@ namespace Nudge.Web.Push;
 /// unconfirmed reminders every <see cref="BackupEvery"/>. Looking
 /// at the change log, rather than being told of each save, catches
 /// every way a change is made: the web UI, the API, MCP, an import
-/// and an undo. Fly stops the machine when it has had no requests
+/// and an undo. Only a reminder answered on the web, which is not a
+/// change, is told by <see cref="PushSignal"/>. Fly stops the machine when it has had no requests
 /// for a few minutes, and the loop with it: any change comes in a
 /// request, so its push still goes, but a backup push waits for the
 /// next request, such as a phone's hourly sync.
 /// </summary>
 public sealed class PushService(
     IServiceScopeFactory scopes,
+    PushSignal signal,
     ILogger<PushService> log) : BackgroundService
 {
     public static readonly TimeSpan SyncEvery = TimeSpan.FromSeconds(3);
@@ -91,6 +93,18 @@ public sealed class PushService(
                     seen = await RunAsync(
                         (work, ct) => work.SyncIfChangedAsync(last, ct),
                         stopping);
+                    // One push does for both.
+                    if (signal.Take() && seen == last)
+                    {
+                        await RunAsync(
+                            async (work, ct) =>
+                            {
+                                await work.SyncAsync(ct);
+                                return true;
+                            },
+                            stopping);
+                    }
+
                     if (DateTimeOffset.UtcNow >= nextBackup)
                     {
                         nextBackup = DateTimeOffset.UtcNow + BackupEvery;
@@ -135,6 +149,7 @@ public static class PushSetup
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        services.AddSingleton<PushSignal>();
         var settings = PushSettings.From(configuration, out var problem);
         services.AddSingleton(new PushStatus(settings is not null, problem));
         if (settings is null)

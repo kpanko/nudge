@@ -381,4 +381,117 @@ public sealed class ReminderAlertTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, reply.StatusCode);
         Assert.DoesNotContain("reminder-alerts", html);
     }
+
+    private async Task<HttpResponseMessage> AnswerAsync(
+        Dictionary<string, string> fields)
+    {
+        fields["__RequestVerificationToken"] = await TokenAsync();
+        return await _host.SendAsync(
+            HttpMethod.Post,
+            ReminderAlertEndpoints.AnswerPath,
+            new FormUrlEncodedContent(fields));
+    }
+
+    /// <summary>What reminders.js sends for the only alert.</summary>
+    private async Task<Dictionary<string, string>> OnlyAlertAsync(
+        string until = "")
+    {
+        var only = Assert.Single((await DueAsync())["due"]!.AsArray())!;
+        return new Dictionary<string, string>
+        {
+            ["id"] = Guid.NewGuid().ToString(),
+            ["item"] = only["itemId"]!.GetValue<string>(),
+            ["reminder"] = only["reminderId"]!.GetValue<string>(),
+            ["firedAt"] = only["firedAt"]!.GetValue<string>(),
+            ["until"] = until,
+        };
+    }
+
+    private async Task<JsonArray> SyncedAnswersAsync()
+    {
+        var (_, body) = await _host.ApiAsync("GET", "/api/sync");
+        return body!["answers"]!.AsArray();
+    }
+
+    // The phone hears of it in its next sync, and the alert goes in
+    // every browser; the Missed page keeps the reminder.
+    [Fact]
+    public async Task Dismiss_ReachesThePhone_AndUndoTakesItBack()
+    {
+        await FiredAsync();
+        var fields = await OnlyAlertAsync();
+
+        var first = await AnswerAsync(fields);
+        var again = await AnswerAsync(fields);
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Empty((await DueAsync())["due"]!.AsArray());
+        var answer = Assert.Single(await SyncedAnswersAsync())!;
+        Assert.Equal("dismissed", answer["kind"]!.GetValue<string>());
+        Assert.Equal(fields["id"], answer["id"]!.GetValue<string>());
+        Assert.Equal(
+            fields["reminder"],
+            answer["reminderId"]!.GetValue<string>());
+        Assert.Equal(
+            "2026-11-13T14:00:00Z",
+            answer["fireAt"]!.GetValue<string>());
+        Assert.Equal(
+            ["Call the plumber"],
+            (await UiPage.OpenAsync(_host, "/missed")).Texts("li.item > a"));
+
+        var undone = await AnswerAsync(new() { ["undo"] = fields["id"] });
+
+        Assert.Equal(HttpStatusCode.OK, undone.StatusCode);
+        Assert.Single((await DueAsync())["due"]!.AsArray());
+        Assert.Empty(await SyncedAnswersAsync());
+    }
+
+    [Fact]
+    public async Task Snooze_LeavesItOutUntilItsEnd()
+    {
+        await FiredAsync();
+
+        await AnswerAsync(await OnlyAlertAsync("2026-11-14T05:30:00.000Z"));
+
+        Assert.Empty((await DueAsync())["due"]!.AsArray());
+        var answer = Assert.Single(await SyncedAnswersAsync())!;
+        Assert.Equal("snoozed", answer["kind"]!.GetValue<string>());
+        Assert.Equal(
+            "2026-11-14T05:30:00Z",
+            answer["until"]!.GetValue<string>());
+
+        ((FixedClock)_host.Factory.Clock!).Now = Now.AddHours(1);
+        var back = Assert.Single((await DueAsync())["due"]!.AsArray())!;
+        Assert.Equal(
+            "2026-11-14T05:30:00Z",
+            back["since"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Answer_ToWhatNoLongerFires_IsRefused()
+    {
+        var id = await FiredAsync();
+        var fields = await OnlyAlertAsync();
+        await _host.ApiAsync("POST", $"/api/items/{id}/complete");
+
+        var reply = await AnswerAsync(fields);
+
+        Assert.Equal(HttpStatusCode.Conflict, reply.StatusCode);
+        Assert.Empty(await SyncedAnswersAsync());
+    }
+
+    [Fact]
+    public async Task Answer_WithoutTheAntiforgeryToken_IsRefused()
+    {
+        await FiredAsync();
+
+        var reply = await _host.SendAsync(
+            HttpMethod.Post,
+            ReminderAlertEndpoints.AnswerPath,
+            new FormUrlEncodedContent(await OnlyAlertAsync()));
+
+        Assert.Equal(HttpStatusCode.BadRequest, reply.StatusCode);
+        Assert.Single((await DueAsync())["due"]!.AsArray());
+    }
 }

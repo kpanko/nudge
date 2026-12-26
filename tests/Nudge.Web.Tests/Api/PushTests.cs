@@ -307,9 +307,14 @@ public sealed class PushTests : IDisposable
     }
 
     /// <summary>The request that wakes the sleeping server can be a
-    /// change, and is the first thing after the start.</summary>
-    [Fact]
-    public async Task Service_PushesAChangeMadeRightAfterItStarts()
+    /// change, and is the first thing after the start. A reminder
+    /// answered on the web is no change, and asks for a push.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Service_PushesAChangeMadeRightAfterItStarts(
+        bool answered)
     {
         await RegisterAsync("push-token-1");
         await _api.CreateItemAsync("""{"title":"From before the start"}""");
@@ -327,12 +332,22 @@ public sealed class PushTests : IDisposable
                     NullLogger<PushWork>.Instance);
             });
         await using var provider = services.BuildServiceProvider();
+        var signal = new PushSignal();
         using var service = new PushService(
             provider.GetRequiredService<IServiceScopeFactory>(),
+            signal,
             NullLogger<PushService>.Instance);
 
         await service.StartAsync(default);
-        await _api.CreateItemAsync("""{"title":"Buy stamps"}""");
+        if (answered)
+        {
+            signal.Ask();
+        }
+        else
+        {
+            await _api.CreateItemAsync("""{"title":"Buy stamps"}""");
+        }
+
         for (var i = 0; i < 100 && sender.Sent.Count == 0; i++)
         {
             await Task.Delay(100);
