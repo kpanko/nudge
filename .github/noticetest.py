@@ -214,7 +214,7 @@ for i, more in (("ring", "Next: " + fmt(7)), ("once", "")):
         got = dumped(i)
         for k, l in enumerate(got):
             if "Completed: Item " + i in l: hit = got[max(0, k-1):k+2]
-    shot("done-" + i)
+    time.sleep(1); shot("done-" + i); time.sleep(2); shot("late-" + i)
     ok = hit and any(more in l for l in hit)
     print("PASS" if ok else "FAIL", "done-" + i, hit or got, flush=True)
     if not ok: FAILS.append("done-" + i)
@@ -225,7 +225,7 @@ for i, more in (("ring", "Next: " + fmt(7)), ("once", "")):
 print("calls", calls, "LOOK", LOOK)
 import base64
 from PIL import Image
-for n in ("done-ring", "done-once"):
+for n in ("done-ring", "late-ring", "done-once", "late-once"):
     if not os.path.exists(f"shots/{n}.png"): n = "FAIL-" + n
     if not os.path.exists(f"shots/{n}.png"): continue
     im = Image.open(f"shots/{n}.png").convert("RGB"); im = im.resize((540, im.height * 540 // im.width))
