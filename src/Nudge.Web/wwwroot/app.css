@@ -377,6 +377,26 @@ a {
     flex: none;
 }
 
+/* On a laptop's width all the views fit, the last one's count of
+   missed reminders too. */
+@media (max-width: 85rem) {
+    .top {
+        gap: var(--space-3);
+    }
+
+    .views {
+        gap: 0;
+    }
+
+    .views a {
+        padding-inline: var(--space-2);
+    }
+
+    .quick-add {
+        flex-basis: 12rem;
+    }
+}
+
 /* Between phone and desktop, leave the view links more room. */
 @media (max-width: 60rem) {
     .quick-add {
@@ -1552,7 +1572,8 @@ html:has(.notice) {
     font-weight: 600;
 }
 
-/* The due date, the time below it, and the clear button beside. */
+/* The due date, the time below it, and the clear button beside; the
+   deadline lines up with them. */
 .editor-side .line.due {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1560,23 +1581,23 @@ html:has(.notice) {
     gap: var(--space-2);
 }
 
-.editor-side .line.due > .field-row {
+.editor-side .line:is(.due, .deadline) > .field-row {
     display: grid;
     grid-template-columns: 5.5rem minmax(0, 1fr);
     align-items: center;
     gap: var(--space-2);
 }
 
-.editor-side .line.due > .field-row > input {
+.editor-side .line:is(.due, .deadline) > .field-row > input {
     grid-column: 2;
     width: 100%;
 }
 
-.editor-side .line.due > .field-row > .picker {
+.editor-side .line:is(.due, .deadline) > .field-row > .picker {
     grid-column: 2;
 }
 
-.editor-side .line.due > .field-row > :is(.hint, .error) {
+.editor-side .line:is(.due, .deadline) > .field-row > :is(.hint, .error) {
     grid-column: 1 / -1;
 }
 

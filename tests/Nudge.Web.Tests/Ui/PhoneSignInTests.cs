@@ -350,6 +350,17 @@ public sealed class PhoneSignInTests : IDisposable
         Assert.Equal(["No phone is signed in."], page.Texts("p.empty"));
     }
 
+    [Fact]
+    public async Task ThePhonesPage_WithADamagedAddress_StillOpens()
+    {
+        await _host.SignInAsync();
+
+        var page = await UiPage.OpenAsync(_host, "/phones?out=not-an-id");
+
+        Assert.Empty(page.Texts(".notice"));
+        Assert.Equal(["No phone is signed in."], page.Texts("p.empty"));
+    }
+
     private Task<HttpResponseMessage> RegisterPushAsync(
         string token,
         string pushToken)

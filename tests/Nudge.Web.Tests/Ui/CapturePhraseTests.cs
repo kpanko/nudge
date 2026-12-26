@@ -589,26 +589,6 @@ public sealed class CapturePhraseTests : IAsyncLifetime
         Assert.Equal(new DateOnly(2026, 11, 24), read.Due!.Date);
     }
 
-    [Theory]
-    [InlineData(
-        "monday meeting notes",
-        "Added 'meeting notes' to the inbox, due Mon 23 Nov")]
-    [InlineData(
-        "every friday eat a snack",
-        "Added 'eat a snack' to the inbox, due Fri 27 Nov,"
-            + " every week on Friday")]
-    [InlineData("plain thought", "Added 'plain thought' to the inbox")]
-    public async Task Capture_SaysWhatWasReadAndWhereItWent(
-        string text,
-        string description)
-    {
-        var page = await UiPage.OpenAsync(_host, "/next");
-
-        await page.SubmitAsync("quick-capture", ("title", text));
-
-        Assert.Equal(description, _host.LastChange()!.Value.Description);
-    }
-
     // The header's quick-add is a posted form; the inbox's capture
     // updates in place, and is tried in the browser tests.
     [Theory]

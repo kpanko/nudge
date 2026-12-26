@@ -121,9 +121,20 @@ history.
 - Done 2026-12-26: PR #124 (APK 0.1.170), a reminder's Reschedule
   says the new date and whether it has synced, or why the item was
   not moved; "Next time it repeats" names its day in the menu.
-  Snooze still closes without a word. Seen on Android 12 and 15
-  emulators, not yet on a real phone. To do by hand: delete the test
-  branch `claude/reschedule-notice-check`.
+  Seen on Android 12 and 15 emulators, not yet on a real phone. To do
+  by hand: delete the test branch `claude/reschedule-notice-check`.
+- Done 2026-12-26: PR #125 (APK 0.1.175), every action says what it
+  did, on the phone and the web (DECISIONS.md, same day). Snooze says
+  until when; Complete on a reminder shows "Completed" and the next
+  date for six seconds. Seen on Android 12 and 15 emulators, not yet
+  on a real phone. The same audit found UX problems for the owner to
+  choose from: typed edits lost on Back in the phone's editor; no
+  Undo for changes made from a phone reminder; a swiped reminder
+  returning unexplained; no due time or priority in the phone's
+  editor; no Waiting, Someday, search or Review on the phone; Snooze
+  and Dismiss on the web not reaching the phone; the web header cut
+  off between about 640 and 1100 px. To do by hand: delete the test
+  branch `claude/feedback-check`.
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
   check mark instead of an alarm clock. Not yet seen on a real
   phone. Android may also show its own alarm symbol while a

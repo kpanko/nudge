@@ -4,6 +4,7 @@ import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /** The editor's changes, and how the copy shows them. Invented data. */
@@ -226,5 +227,17 @@ class EditsTest {
         assertEquals(listOf(rule), Edits.restingOn(move, changes + other))
         assertTrue(Edits.restingOn(rule, changes).isEmpty())
         assertTrue(Edits.restingOn(move, listOf(rule, move)).isEmpty())
+    }
+
+    @Test
+    fun draft_DiffersOnlyWhenSomethingWouldBeLost() {
+        val opened = ItemDraft.of(
+            Fixtures.item("a", "Item a").copy(contextIds = listOf("x", "y")),
+        )
+
+        assertFalse(opened.differsFrom(opened))
+        assertFalse(opened.copy(contextIds = listOf("y", "x")).differsFrom(opened))
+        assertTrue(opened.copy(contextIds = listOf("x")).differsFrom(opened))
+        assertTrue(opened.copy(title = "").differsFrom(opened))
     }
 }

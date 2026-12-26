@@ -147,6 +147,24 @@ class ChangeQueue(
         )
     }
 
+    /** The rows of [itemId], oldest first, sent ones too. */
+    fun rowsOf(itemId: String): List<ChangeRow> = io {
+        db.queues().changes(server).filter { it.itemId == itemId }
+    }
+
+    fun has(key: String): Boolean = io {
+        db.queues().changes(server).any { it.key == key }
+    }
+
+    /** Undoes a change: its rows [added] go, and those it [replaced]
+     * come back in their old places. */
+    fun undo(added: Collection<String>, replaced: List<ChangeRow>) = io {
+        db.runInTransaction {
+            db.queues().removeChanges(added.toList())
+            db.queues().putChanges(replaced)
+        }
+    }
+
     /** The server took it, on [day] in the owner's zone: kept, and
      * still shown, until the next sync has the server's answer. */
     fun markSent(key: String, day: LocalDate) = io {

@@ -143,6 +143,30 @@ public sealed class InPlaceWriteTests : IAsyncLifetime
             (await UiPage.OpenAsync(_host, "/inbox")).Texts("li.item > a"));
     }
 
+    [Theory]
+    [InlineData(
+        "monday meeting notes",
+        "Added 'meeting notes' to the inbox, due Mon 23 Nov")]
+    [InlineData(
+        "every friday eat a snack",
+        "Added 'eat a snack' to the inbox, due Fri 27 Nov,"
+            + " every week on Friday")]
+    [InlineData("plain thought", "Added 'plain thought' to the inbox")]
+    public async Task Capture_SaysWhatWasReadAndWhereItWent(
+        string text,
+        string description)
+    {
+        var today = new DateOnly(2026, 11, 23);
+
+        var result = await InCircuitAsync(
+            writes => writes.CaptureAsync(
+                WebWrites.NewKey(),
+                CapturePhrase.Read(text, today),
+                today));
+
+        AssertWebChange(result, description, "POST", "/api/items");
+    }
+
     // A project's page captures into the project, as a next action,
     // not into the inbox.
     [Fact]

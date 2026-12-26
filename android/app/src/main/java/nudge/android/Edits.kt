@@ -21,6 +21,12 @@ data class ItemDraft(
     /** Apart from [due]; null if none. */
     val deadline: LocalDate? = null,
 ) {
+    /** Whether leaving the editor would lose something; the order
+     * the contexts were ticked in does not count. */
+    fun differsFrom(opened: ItemDraft): Boolean =
+        copy(contextIds = emptyList()) != opened.copy(contextIds = emptyList())
+            || contextIds.toSet() != opened.contextIds.toSet()
+
     companion object {
         fun of(item: ItemView) = ItemDraft(
             title = item.title,

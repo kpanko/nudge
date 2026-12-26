@@ -3,13 +3,16 @@ package nudge.android
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.text.format.DateFormat
+import android.view.accessibility.AccessibilityManager
 import java.io.IOException
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +56,12 @@ class RescheduledModel : ViewModel() {
 
     /** The item's title and what Snooze came to. */
     var snoozed by mutableStateOf<Pair<String, RescheduleNotice>?>(null)
+
+    /** Whether the reschedule can still be undone. */
+    var held by mutableStateOf(false)
+
+    /** What Undo came to. */
+    var undone by mutableStateOf<RescheduleNotice?>(null)
 }
 
 /**
@@ -205,7 +214,12 @@ class ReminderActivity : ComponentActivity() {
         today: LocalDate,
     ) {
         val result = Alarms.moveItem(this, itemId, occurrence, to)
-        Feedback.say(this, Feedback.moved(result, today))
+        val said = Feedback.moved(result, today)
+        if (result is Rescheduled.Moved) {
+            Feedback.offerUndo(this, said, itemId)
+        } else {
+            Feedback.say(this, said)
+        }
         // With no next time, the menu stays for a date to be picked.
         if (result != Rescheduled.LastTime) {
             finish()
@@ -242,6 +256,7 @@ class ReminderActivity : ComponentActivity() {
                     zone,
                     Alarms.reschedule(this, key, to),
                 )
+                model.held = model.done?.result is Rescheduled.Moved
             }
         }
         val due = item?.due?.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -285,6 +300,11 @@ class ReminderActivity : ComponentActivity() {
      * has gone well; a failure stays until it is closed. */
     @Composable
     private fun DoneSheet(done: RescheduledModel.Done) {
+        model.undone?.let {
+            NoticeSheet(done.title, it)
+            return
+        }
+
         val today by rememberToday(done.zone)
         val outcomes by CompleteWorker.outcomes.collectAsState()
         val syncs by Syncer.finished.collectAsState()
@@ -303,9 +323,16 @@ class ReminderActivity : ComponentActivity() {
             moved?.let { Alarms.movedTo(this, it.change) ?: it.due }
         }
         var late by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
-            delay(SYNC_WAIT_MS)
-            late = true
+        // Undo is offered first; then it is sent.
+        LaunchedEffect(model.held) {
+            if (model.held) {
+                delay(readTime(UNDO_MS).coerceAtMost(Undo.HOLD_MS - 1_000))
+                model.held = false
+                moved?.let { Undo.settle(it.change.key) }
+            } else {
+                delay(SYNC_WAIT_MS)
+                late = true
+            }
         }
         val notice = RescheduleNotice.of(
             moved?.copy(due = due) ?: done.result,
@@ -313,7 +340,59 @@ class ReminderActivity : ComponentActivity() {
             late,
             today,
         )
-        NoticeSheet(done.title, notice)
+        if (moved != null && model.held) {
+            DoneContent(
+                notice.copy(note = "Saved on this phone. It syncs once this closes."),
+                done.title,
+                undo = { undo(moved.change.key) },
+            ) { finish() }
+        } else {
+            NoticeSheet(done.title, notice)
+        }
+    }
+
+    private fun undo(key: String) {
+        val ok = Alarms.undo(this, key)
+        model.held = false
+        model.undone = if (ok) {
+            RescheduleNotice(
+                heading = "Not rescheduled",
+                date = null,
+                note = "Undone. The reminder is showing again.",
+                closes = true,
+            )
+        } else {
+            RescheduleNotice(
+                heading = "Rescheduled",
+                date = null,
+                note = Feedback.TOO_LATE,
+                closes = false,
+            )
+        }
+    }
+
+    override fun onStop() {
+        // The Undo goes with the sheet, but not when the phone is
+        // turned.
+        val moved = model.done?.result as? Rescheduled.Moved
+        if (!isChangingConfigurations && moved != null) {
+            model.held = false
+            Undo.settle(moved.change.key)
+        }
+        super.onStop()
+    }
+
+    /** How long to leave words up, for this phone's settings. */
+    private fun readTime(ms: Long): Long = if (Build.VERSION.SDK_INT >= 29) {
+        getSystemService(AccessibilityManager::class.java)
+            .getRecommendedTimeoutMillis(
+                ms.toInt(),
+                AccessibilityManager.FLAG_CONTENT_TEXT or
+                    AccessibilityManager.FLAG_CONTENT_CONTROLS,
+            )
+            .toLong()
+    } else {
+        ms
     }
 
     /** What was done, closing by itself once it has gone well. */
@@ -444,11 +523,19 @@ class ReminderActivity : ComponentActivity() {
 
         /** How long the outcome stays up before the sheet closes. */
         private const val READ_MS = 4_000L
+
+        /** How long the sheet offers Undo before it syncs. */
+        private const val UNDO_MS = 6_000L
     }
 }
 
 @Composable
-internal fun DoneContent(notice: RescheduleNotice, title: String, close: () -> Unit) {
+internal fun DoneContent(
+    notice: RescheduleNotice,
+    title: String,
+    undo: (() -> Unit)? = null,
+    close: () -> Unit,
+) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -475,11 +562,13 @@ internal fun DoneContent(notice: RescheduleNotice, title: String, close: () -> U
                 modifier = Modifier.padding(top = if (notice.date == null) 16.dp else 4.dp),
             )
         }
-        TextButton(
-            onClick = close,
-            modifier = Modifier
+        Row(
+            Modifier
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp)
                 .align(Alignment.End),
-        ) { Text("OK") }
+        ) {
+            undo?.let { TextButton(onClick = it) { Text("Undo") } }
+            TextButton(onClick = close) { Text("OK") }
+        }
     }
 }

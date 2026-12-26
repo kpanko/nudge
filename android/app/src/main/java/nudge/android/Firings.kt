@@ -57,6 +57,9 @@ data class Firing(
      * fires or is swiped: it stays live for [Firings.SHOW_FOR_MS]
      * after this, not only after its fire time. */
     val snoozeEndMs: Long? = null,
+    /** Swiped away since it last rang, so it comes back; its
+     * notification then says why. */
+    val swiped: Boolean = false,
 ) {
     /** When it counts as having come due, for how long it is shown:
      * its fire time, or the end of a later snooze. */
@@ -201,6 +204,11 @@ fun rescheduleRefused(
             }
         },
     )
+
+/** The book with the firings of [itemId] as they were in [before],
+ * for an Undo. */
+fun restoreItem(book: FiringBook, itemId: String, before: List<Firing>): FiringBook =
+    book.copy(firings = book.firings.filter { it.itemId != itemId } + before)
 
 /** Every firing of the item done, as moved to another day. */
 fun rescheduleItem(book: FiringBook, itemId: String): FiringBook =

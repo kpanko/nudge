@@ -83,18 +83,23 @@
     }
 
     // Gives back what was kept before and whether the change was,
-    // which it is not when storage is off or full.
+    // which it is not when storage is off or full. The act names the
+    // dismissal or snooze that the record holds, for its Undo.
     async function change(key, update) {
         let before = {};
+        let act = null;
         let done = false;
         await locked(() => {
             const state = load();
             before = state[key] ?? {};
             state[key] = { ...update(before), at: Date.now() };
+            act = state[key].act;
             done = save(state);
         });
-        return { before, done };
+        return { before, act, done };
     }
+
+    const newAct = () => `${Date.now()}-${Math.random()}`;
 
     // What was last done here, in words, with its Undo if it has one;
     // it goes after a while, but not from under the pointer or the
@@ -135,18 +140,33 @@
     }
 
     // Says what was done to a reminder, and how to take it back.
-    function sayDone(reminder, { before, done }, text) {
+    function sayDone(reminder, { before, act, done }, text) {
         if (!done) {
             say("This browser could not keep that, so the reminder"
                 + " stays. Its storage may be off or full.");
             return;
         }
-        say(text, async () => {
-            await change(reminder.key, () => before);
-            hush(true);
+        const undo = async () => {
+            // Another tab may have done something newer to it, and
+            // that stays.
+            let newer = false;
+            const { done: undone } = await change(reminder.key, kept => {
+                newer = kept.act !== act;
+                return newer ? kept : before;
+            });
+            if (newer) {
+                say(`'${reminder.title}' was changed in another tab since,`
+                    + " so that was left as it is.");
+            } else if (!undone) {
+                say("This browser could not keep that, so it was not"
+                    + " undone. Its storage may be off or full.", undo);
+            } else {
+                hush(true);
+            }
             render(true);
             schedule();
-        });
+        };
+        say(text, undo);
     }
 
     // "14:30", "tomorrow at 09:00", by this computer's clock.
@@ -269,6 +289,7 @@
         const changed = await change(reminder.key, kept => ({
             ...kept,
             until,
+            act: newAct(),
             // Notified again when it comes back.
             notified: false,
         }));
@@ -283,7 +304,7 @@
     async function dismiss(reminder) {
         const changed = await change(
             reminder.key,
-            kept => ({ ...kept, dismissed: true }));
+            kept => ({ ...kept, dismissed: true, act: newAct() }));
         sayDone(
             reminder,
             changed,
