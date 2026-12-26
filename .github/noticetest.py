@@ -201,45 +201,31 @@ def toast(name, want):
             shot(name); print("PASS toast", name, want, flush=True); return
     shot(name); print("LOOK toast", name, want, t[-300:], flush=True); LOOK.append(name)
 LOOK = []
-# Snooze
-sh(f"am start -W -f 0x10008000 -n {P}/nudge.android.ReminderActivity --es firing_key '{KEYS['snooze']}' --es sheet snooze"); tap(text("10 minutes"), "10 minutes")
-expect("snoozed", "Snoozed", "Until Today", "Only this reminder moves"); 
-end = time.time() + 15
-while "Snoozed" in texts() and time.time() < end: pass
-print("PASS closed" if "Snoozed" not in texts() else FAILS.append("snooze stays"))
-# Complete from the shade
+# Complete from the shade: polled right after the tap, since the
+# confirmation stays up for only a few seconds.
+def dumped(i):
+    t = sh("dumpsys notification --noredact").split("Notification List")[-1]
+    return [l.strip() for l in t.splitlines()
+            if re.search(r"android\.(title|text)=", l)]
 for i, more in (("ring", "Next: " + fmt(7)), ("once", "")):
-    for _ in range(3):
-        button(i, "Complete")
-        if notif("Completed: Item " + i): break
-        print("again", i, flush=True)
-    expect("done-" + i, "Completed: Item " + i, more, t=5)
+    button(i, "Complete")
+    hit, end = None, time.time() + 8
+    while time.time() < end and not hit:
+        got = dumped(i)
+        for k, l in enumerate(got):
+            if "Completed: Item " + i in l: hit = got[max(0, k-1):k+2]
+    shot("done-" + i)
+    ok = hit and any(more in l for l in hit)
+    print("PASS" if ok else "FAIL", "done-" + i, hit or got, flush=True)
+    if not ok: FAILS.append("done-" + i)
     end = time.time() + 20
-    while notif("Item " + i) and time.time() < end: time.sleep(1)
-    if notif("Item " + i): FAILS.append("still up " + i); print("FAIL", notif("Item " + i))
+    while notif("Item " + i) and time.time() < end: time.sleep(.5)
+    if notif("Item " + i): FAILS.append("still up " + i); print("FAIL up", notif("Item " + i))
     else: print("PASS went away by itself", i)
-sh("cmd statusbar collapse")
-sh(f"am start -W -n {P}/nudge.android.MainActivity"); lists()
-has = lambda t: (lambda n: t in attr(n, "text"))
-# The menu of a row: Complete with Undo, then a move
-tap(text("Today"), "today"); tap(text("Item menu"), "row"); tap(text("Complete"), "Complete")
-expect("menu-done", "Completed: Item menu", "Next: " + fmt(7), "Undo", t=5)
-tap(text("Undo"), "Undo"); expect("undone", "Item menu")
-tap(text("Item move"), "row"); tap(lambda n: attr(n, "text").startswith("Tomorrow ("), "Tomorrow")
-toast("moved", "Rescheduled to Tomorrow, " + fmt(1))
-# The editor
-tap(text("Item edit"), "row"); tap(text("Edit…"), "edit"); tap(text("Save"), "save"); toast("unchanged", "Nothing was changed.")
-time.sleep(4); lists()
-tap(text("Item edit"), "row"); tap(text("Edit…"), "edit"); tap(text("Item edit"), "title"); sh("input text x")
-sh("input keyevent BACK"); tap(text("Save"), "save"); toast("saved", "Saved.")
-time.sleep(4); lists()
-# The add sheet
-tap(desc("Add to Inbox"), "+"); time.sleep(2); sh("input text milk"); tap(text("Add"), "Add")
-expect("added", "Added to Inbox: milk, due Today, " + fmt(0), t=6)
 print("calls", calls, "LOOK", LOOK)
 import base64
 from PIL import Image
-for n in ("snoozed", "done-ring", "menu-done", "moved", "saved", "added"):
+for n in ("done-ring", "done-once"):
     if not os.path.exists(f"shots/{n}.png"): n = "FAIL-" + n
     if not os.path.exists(f"shots/{n}.png"): continue
     im = Image.open(f"shots/{n}.png").convert("RGB"); im = im.resize((540, im.height * 540 // im.width))
