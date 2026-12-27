@@ -88,6 +88,27 @@ public sealed class ApiKeysPageTests : IDisposable
     }
 
     [Fact]
+    public async Task OneName_SentSeveralTimesAtOnce_MakesOneKey()
+    {
+        await _host.SignInAsync();
+        var page = await UiPage.OpenAsync(_host, "/keys");
+
+        for (var round = 1; round <= 5; round++)
+        {
+            var replies = await Task.WhenAll(
+                Enumerable.Range(0, 4).Select(
+                    _ => page.SubmitAsync(
+                        "create-key",
+                        ("Name", $"invented-{round}"))));
+
+            Assert.All(
+                replies,
+                reply => Assert.Equal(HttpStatusCode.OK, reply.StatusCode));
+            Assert.Equal(round, _host.Count("ApiTokens"));
+        }
+    }
+
+    [Fact]
     public async Task SpacesInAName_BecomeDashes()
     {
         await _host.SignInAsync();

@@ -34,7 +34,20 @@ public sealed class ApiKeysTests
 
         await page.GetByLabel("What is the key for?").FillAsync("invented");
         // A double click must not send the form twice: the second
-        // answer, a refusal, would hide the key.
+        // answer, a refusal, would hide the key. As on a slow computer,
+        // where the second click comes before any timer.
+        var posts = 0;
+        page.Request += (_, request) =>
+        {
+            if (request.Method == "POST" && request.Url.EndsWith("/keys"))
+            {
+                posts++;
+            }
+        };
+        var cdp = await context.NewCDPSessionAsync(page);
+        await cdp.SendAsync(
+            "Emulation.setCPUThrottlingRate",
+            new Dictionary<string, object> { ["rate"] = 6 });
         await page.GetByRole(
             AriaRole.Button,
             new() { Name = "Create key" }).DblClickAsync();
@@ -42,9 +55,10 @@ public sealed class ApiKeysTests
         var key = page.Locator("#new-key");
         await Expect(key).ToBeVisibleAsync();
         await Expect(page.Locator("form .error")).ToHaveCountAsync(0);
-        await Expect(page.GetByRole(
-            AriaRole.Button,
-            new() { Name = "Create key" })).ToBeEnabledAsync();
+        Assert.Equal(1, posts);
+        await cdp.SendAsync(
+            "Emulation.setCPUThrottlingRate",
+            new Dictionary<string, object> { ["rate"] = 1 });
         var copy = page.Locator("[data-copy='new-key']");
         await copy.ClickAsync();
         await Expect(copy).ToHaveTextAsync("Copied");

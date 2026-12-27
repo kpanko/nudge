@@ -43,22 +43,28 @@
         }, saidFor);
     });
 
+    // Marked at once, and before Blazor sees the event: on a slow
+    // computer a double click's second click comes before any timer.
+    const sending = new WeakSet();
+
     document.addEventListener("submit", event => {
         const form = event.target;
-        if (form.matches?.("form[data-send-once]")) {
-            // After the form's fields have been read.
-            setTimeout(() => {
-                for (const button of form.querySelectorAll("button")) {
-                    button.disabled = true;
-                }
-            });
+        if (!form.matches?.("form[data-send-once]")) {
+            return;
         }
-    });
+        if (sending.has(form)) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return;
+        }
+        sending.add(form);
+    }, true);
 
+    // The answer is on the page.
     window.Blazor?.addEventListener?.("enhancedload", () => {
-        for (const button of document.querySelectorAll(
-            "form[data-send-once] button")) {
-            button.disabled = false;
+        for (const form of document.querySelectorAll(
+            "form[data-send-once]")) {
+            sending.delete(form);
         }
     });
 })();
