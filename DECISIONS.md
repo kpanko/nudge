@@ -4118,9 +4118,9 @@ sideloaded apps, however they are installed.
 
 ## 2026-12-22 Projects on the phone's app icon
 
-**Context:** The owner adds to a grocery list in Todoist by
-long-pressing the app icon, picking the project and typing, with no
-due date to set or clear. The phone's + always added to the Inbox,
+**Context:** Todoist lets you add to a project by long-pressing the
+app icon, picking the project and typing, with no due date to set or
+clear. The phone's + always added to the Inbox,
 and chose Today when opened from the Today tab.
 
 **Decision:** Any project can be put on the app icon with a button
@@ -4252,8 +4252,8 @@ Protect's warnings.
 
 ## 2026-12-25 Adding by voice
 
-**Context:** The owner wants to add to the grocery list by voice, and
-has Google Home speakers and a Pixel phone.
+**Context:** Adding to a shopping list by voice, from a smart speaker
+or an Android phone.
 
 **Decision:** A button on the phone's home screen, for any project,
 that listens and adds each thing said straight to that project. The
@@ -4284,9 +4284,10 @@ it was taken out. The findings above about the other ways still stand.
 
 ## 2026-12-25 A project can be a checklist
 
-**Context:** Each grocery item is a task, so one trip looked like ten
-finished tasks, and groceries filled Next. Any later count or ranking
-of tasks would be wrong because of it (IDEAS.md, idea 1).
+**Context:** Each item on a shopping list is a task, so one trip
+looked like ten finished tasks, and the list filled Next. Any later
+count or ranking of tasks would be wrong because of it (IDEAS.md,
+idea 1).
 
 **Decision:** A project has an on/off setting, Checklist, in its Edit
 dialog on the web. Its items stay on the Next actions list in the

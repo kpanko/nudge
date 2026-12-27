@@ -110,7 +110,7 @@ history.
   checklist: tick "Checklist" in its Edit dialog on the web. Its items
   stay out of Next and the counts, on the web and the phone. Since
   PR #122 (APK 0.1.161) the phone sets it too, under the gear on the
-  project's page. To do by the owner: set it for the grocery project.
+  project's page. To do by the owner: set it for a shopping list project.
   Needs a real phone: that menu item, that the project's items then
   leave Next, and that adding from the app icon still works.
 - Done 2026-12-25: PR #121, the phone's Health page counts every kind
