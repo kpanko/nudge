@@ -749,6 +749,7 @@ form .error {
 }
 
 main > .items,
+main > .projects,
 [data-live-region] > .items,
 [data-live-region] > .projects {
     padding: 0 var(--space-4);
@@ -2220,6 +2221,7 @@ body:has(.item-dialog[open]) {
     }
 
     main > .items,
+    main > .projects,
     [data-live-region] > .items,
     [data-live-region] > .projects,
     .group {

@@ -26,14 +26,17 @@
         </ul>
     }
 </div>
-<LiveSignal @rendermode="InteractiveServer" Seen="Feed.Count" />
+<LiveSignal @rendermode="InteractiveServer" Seen="_seen" />
 
 @code {
+    private long _seen;
     private ItemState _state;
     private IReadOnlyList<Item> _items = [];
 
     protected override async Task OnInitializedAsync()
     {
+        // Before the read, so that no change falls between them.
+        _seen = Feed.Count;
         var path = Navigation.ToBaseRelativePath(Navigation.Uri)
             .Split('?', '#')[0];
         _state = path

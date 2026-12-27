@@ -63,10 +63,10 @@
     let askedAt = -Infinity;
     let drawnAt = null;
 
-    // The item, and for a repeating one the occurrence.
-    const keyOf = button => button.dataset.completes
-        ?? button.getAttribute('aria-label')
-            + (button.form?.elements.occurrence?.value ?? '');
+    // The item and occurrence. A row that posts a form (ItemRow.razor)
+    // has a name of its own for it: LiveRow.razor.js acts on every
+    // button with data-completes.
+    const keyOf = button => button.dataset.completes ?? button.dataset.row;
 
     const place = button => {
         const box = button.getBoundingClientRect();

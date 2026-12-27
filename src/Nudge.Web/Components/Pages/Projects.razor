@@ -39,7 +39,7 @@
         </ul>
     }
 </div>
-<LiveSignal @rendermode="InteractiveServer" Seen="Feed.Count" />
+<LiveSignal @rendermode="InteractiveServer" Seen="_seen" />
 
 <ActionForm Name="new-project" Action="CreateAsync" Class="field-row">
     <label>
@@ -57,6 +57,7 @@
 </ActionForm>
 
 @code {
+    private long _seen;
     private IReadOnlyList<ProjectLine> _lines = [];
 
     /// <summary>In the invariant culture: 1.5rem, never 1,5rem.
@@ -70,6 +71,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Before the read, so that no change falls between them.
+        _seen = Feed.Count;
         _lines = await Queries.ProjectTreeAsync();
     }
 

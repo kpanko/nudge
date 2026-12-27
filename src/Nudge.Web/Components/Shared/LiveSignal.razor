@@ -17,8 +17,9 @@
 @code {
     private readonly CancellationTokenSource _gone = new();
 
-    /// <summary>The feed's count as the page was rendered: a change
-    /// made before the circuit was up is told late, not lost.
+    /// <summary>The feed's count from before the page read what it
+    /// shows: a change made between that and the circuit being up is
+    /// told late, not lost.
     /// </summary>
     [Parameter, EditorRequired]
     public long Seen { get; set; }

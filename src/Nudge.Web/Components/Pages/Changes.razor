@@ -52,9 +52,10 @@
         </tbody>
     </table>
 </div>
-<LiveSignal @rendermode="InteractiveServer" Seen="Feed.Count" />
+<LiveSignal @rendermode="InteractiveServer" Seen="_seen" />
 
 @code {
+    private long _seen;
     private IReadOnlyList<Nudge.Web.Data.Change> _changes = [];
 
     private Func<IFormCollection, string, Task<WebWriteResult>> Undo(
@@ -65,6 +66,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Before the read, so that no change falls between them.
+        _seen = Feed.Count;
         _changes = await Queries.ChangesAsync();
     }
 }

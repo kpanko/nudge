@@ -51,13 +51,16 @@
                     Empty="Nothing for someday." />
     }
 </div>
-<LiveSignal @rendermode="InteractiveServer" Seen="Feed.Count" />
+<LiveSignal @rendermode="InteractiveServer" Seen="_seen" />
 
 @code {
+    private long _seen;
     private Review? _review;
 
     protected override async Task OnInitializedAsync()
     {
+        // Before the read, so that no change falls between them.
+        _seen = Feed.Count;
         _review = await Queries.ReviewAsync();
     }
 }

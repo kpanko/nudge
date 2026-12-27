@@ -200,7 +200,6 @@ public abstract class InPlaceView : ComponentBase, IDisposable
                     && !_gone.IsCancellationRequested
                     && !await ReadAgainAsync())
                 {
-                    _behind = true;
                     await Task.Delay(RetryAfter, _gone.Token);
                 }
             }
@@ -239,9 +238,11 @@ public abstract class InPlaceView : ComponentBase, IDisposable
         }
         catch (JSException e)
         {
-            // Better shown at a bad moment than not at all.
+            // live.js is missing, and with it the check of clicks on
+            // rows that move: the list stays as it is meanwhile.
             Logger.LogWarning(e, "The browser could not say if it is at rest.");
-            return true;
+            await Task.Delay(RetryAfter, _gone.Token);
+            return false;
         }
     }
 
@@ -321,6 +322,8 @@ public abstract class InPlaceView : ComponentBase, IDisposable
             catch (Exception e)
             {
                 Logger.LogError(e, "The list could not be read again.");
+                _behind = true;
+                _ = StartCatchingUpAsync();
                 return result.Error is null
                     ? result with
                     {
@@ -367,7 +370,8 @@ public abstract class InPlaceView : ComponentBase, IDisposable
     /// reads the list again, so that it is up to date under the
     /// dialog and when it closes. After a write of the list's own that
     /// was still running, so that its older change and read do not
-    /// land last. A failed read is logged; the list stays as it was.
+    /// land last. A failed read is logged and tried again; the list
+    /// stays as it was meanwhile.
     /// </summary>
     protected async Task ShowChangeAsync(Change? change)
     {
@@ -377,11 +381,14 @@ public abstract class InPlaceView : ComponentBase, IDisposable
             Notice = change;
         }
 
-        await ReadAgainAsync();
+        if (!await ReadAgainAsync())
+        {
+            _ = StartCatchingUpAsync();
+        }
     }
 
     /// <summary>Reads the list again and draws it. A failed read is
-    /// logged; the list stays as it was.</summary>
+    /// logged; the list stays as it was, and behind.</summary>
     /// <returns>Whether it was read.</returns>
     private async Task<bool> ReadAgainAsync()
     {
@@ -395,6 +402,7 @@ public abstract class InPlaceView : ComponentBase, IDisposable
         catch (Exception e)
         {
             Logger.LogError(e, "The list could not be read again.");
+            _behind = true;
         }
 
         StateHasChanged();

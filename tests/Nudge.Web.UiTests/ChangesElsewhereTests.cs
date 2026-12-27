@@ -587,4 +587,64 @@ public sealed class ChangesElsewhereTests : IAsyncLifetime
         await Expect(Row(page, moved)).ToHaveCountAsync(0);
         Assert.Equal(2, await CompletedAsync());
     }
+
+    // The same on a page whose rows post forms, where the row that
+    // moves up has the same title as the one that went.
+    [PlaywrightFact]
+    public async Task ClickAsATwinMoves_CompletesNothingElse()
+    {
+        const string twin = "Invented twin";
+        foreach (var title in new[] { First, Second })
+        {
+            await OnPhoneAsync(
+                HttpMethod.Patch,
+                $"/api/items/{_ids[title]}",
+                new { title = twin, list = "waitingFor" });
+        }
+
+        var page = await OpenAsync("/waiting");
+        await Expect(Row(page, twin)).ToHaveCountAsync(2);
+        var link = await Row(page, twin).First.Locator("> a")
+            .GetAttributeAsync("href");
+        var first = Guid.Parse(link!.Split('/')[^1]);
+        var box = (await Complete(page, twin).First.BoundingBoxAsync())!;
+        await page.EvaluateAsync(
+            """
+            ([x, y, before]) => {
+                window.nudgeHit = null;
+                new MutationObserver((_, observer) => {
+                    const rows = document.querySelectorAll('main li.item');
+                    if (rows.length >= before) {
+                        return;
+                    }
+                    observer.disconnect();
+                    const target = document.elementFromPoint(x, y);
+                    window.nudgeHit = target.getAttribute('aria-label');
+                    target.dispatchEvent(new MouseEvent('click', {
+                        bubbles: true, cancelable: true, detail: 1,
+                        clientX: x, clientY: y,
+                    }));
+                }).observe(document.body, { childList: true, subtree: true });
+            }
+            """,
+            new object[]
+            {
+                (double)(box.X + (box.Width / 2)),
+                (double)(box.Y + (box.Height / 2)),
+                await page.Locator("main li.item").CountAsync(),
+            });
+
+        await OnPhoneAsync(HttpMethod.Post, $"/api/items/{first}/complete");
+        await Expect(Row(page, twin)).ToHaveCountAsync(1);
+        Assert.Equal(
+            $"Complete '{twin}'",
+            await page.EvaluateAsync<string>("() => window.nudgeHit"));
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        await Expect(Row(page, twin)).ToHaveCountAsync(1);
+        Assert.Equal(1, await CompletedAsync());
+
+        await Complete(page, twin).ClickAsync();
+        await Expect(Row(page, twin)).ToHaveCountAsync(0);
+        Assert.Equal(2, await CompletedAsync());
+    }
 }
