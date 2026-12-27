@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
+using Nudge.Web.Api;
 using Nudge.Web.Data;
 
 namespace Nudge.Web.Components;
@@ -26,8 +28,15 @@ namespace Nudge.Web.Components;
 /// can be clicked one after another: each click takes its turn
 /// (<see cref="CompleteInTurnAsync"/>), and LiveRow.razor.js tells
 /// a double click from a click on another row.
+/// <para>
+/// A change made anywhere else (a phone, another tab, an agent) is
+/// shown too: <see cref="ChangeFeed"/> says there was one, and the
+/// list is read again as soon as the owner is not in the middle of
+/// something there (<see cref="CatchUpAsync"/> and live.js). That holds
+/// no buttons and leaves the Undo bar as it is.
+/// </para>
 /// </remarks>
-public abstract class InPlaceView : ComponentBase
+public abstract class InPlaceView : ComponentBase, IDisposable
 {
     /// <summary>How long the buttons wait after a write.</summary>
     public const int HoldMilliseconds = 1000;
@@ -43,6 +52,35 @@ public abstract class InPlaceView : ComponentBase
     /// </summary>
     private TaskCompletionSource _idle = Done();
 
+    /// <summary>How long to wait after a change before reading: the
+    /// list's own write reads by itself meanwhile, and several changes
+    /// made together, as when a phone sends its queue, are read once.
+    /// </summary>
+    private static readonly TimeSpan Gather =
+        TimeSpan.FromMilliseconds(200);
+
+    /// <summary>How long the browser waits for a quiet moment before
+    /// it answers that there was none, and is asked again.</summary>
+    private const int RestMilliseconds = 10_000;
+
+    /// <summary>How long to wait for that answer: one asked for while
+    /// the connection is down never comes.</summary>
+    private static readonly TimeSpan AnswerWithin =
+        TimeSpan.FromMilliseconds(RestMilliseconds + 5_000);
+
+    /// <summary>How long to wait after a failed read before trying
+    /// again.</summary>
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(30);
+
+    private readonly CancellationTokenSource _gone = new();
+
+    /// <summary>There was a change since the list was last read. Set
+    /// on the thread that made it.</summary>
+    private volatile bool _behind;
+
+    /// <summary><see cref="CatchUpAsync"/> is running.</summary>
+    private bool _catchingUp;
+
     private static TaskCompletionSource Done()
     {
         var done = new TaskCompletionSource();
@@ -55,6 +93,12 @@ public abstract class InPlaceView : ComponentBase
 
     [Inject]
     private ILogger<InPlaceView> Logger { get; set; } = default!;
+
+    [Inject]
+    private ChangeFeed Feed { get; set; } = default!;
+
+    [Inject]
+    private IJSRuntime Browser { get; set; } = default!;
 
     [Inject]
     protected WebWrites Writes { get; set; } = default!;
@@ -88,8 +132,118 @@ public abstract class InPlaceView : ComponentBase
 
     protected override async Task OnInitializedAsync()
     {
+        if (RendererInfo.IsInteractive)
+        {
+            // Before the read, so that no change falls between them.
+            Feed.Changed += OnChanged;
+        }
+
         await ReadAsync(LoadAsync);
         Loaded = true;
+    }
+
+    /// <summary>Stops listening for changes.</summary>
+    public virtual void Dispose()
+    {
+        Feed.Changed -= OnChanged;
+        // Cancelled, not disposed: a wait still running looks at it
+        // once more.
+        _gone.Cancel();
+    }
+
+    private void OnChanged()
+    {
+        _behind = true;
+        _ = StartCatchingUpAsync();
+    }
+
+    private async Task StartCatchingUpAsync()
+    {
+        try
+        {
+            await InvokeAsync(CatchUpAsync);
+        }
+        catch (Exception e)
+            when (e is OperationCanceledException or ObjectDisposedException)
+        {
+            // The page has gone.
+        }
+    }
+
+    /// <summary>
+    /// Reads the list again after a change made elsewhere: not while a
+    /// write of its own runs, and not until the browser says that the
+    /// owner is at rest (see live.js). Does nothing if the list has
+    /// been read since the change, as after a write of its own.
+    /// </summary>
+    private async Task CatchUpAsync()
+    {
+        if (_catchingUp)
+        {
+            return;
+        }
+
+        _catchingUp = true;
+        try
+        {
+            while (_behind)
+            {
+                await Task.Delay(Gather, _gone.Token);
+                await _idle.Task;
+                if (!Loaded || !_behind || !await AtRestAsync())
+                {
+                    continue;
+                }
+
+                await _idle.Task;
+                if (_behind
+                    && !_gone.IsCancellationRequested
+                    && !await ReadAgainAsync())
+                {
+                    await Task.Delay(RetryAfter, _gone.Token);
+                }
+            }
+        }
+        finally
+        {
+            _catchingUp = false;
+        }
+    }
+
+    /// <summary>Whether the owner is at rest, waiting a while for it.
+    /// False also while the connection is down: asked again, it answers
+    /// once the browser is back.</summary>
+    private async Task<bool> AtRestAsync()
+    {
+        using var wait = CancellationTokenSource
+            .CreateLinkedTokenSource(_gone.Token);
+        wait.CancelAfter(AnswerWithin);
+        try
+        {
+            return await Browser.InvokeAsync<bool>(
+                "nudgeLive.rest",
+                wait.Token,
+                RestMilliseconds);
+        }
+        catch (OperationCanceledException)
+            when (!_gone.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (JSDisconnectedException)
+        {
+            // For good: Blazor is about to dispose of the page.
+            await Task.Delay(Timeout.Infinite, _gone.Token);
+            return false;
+        }
+        catch (JSException e)
+        {
+            // live.js is missing, and with it the check of clicks on
+            // rows that move: the list stays as it is meanwhile.
+            Logger.LogWarning(e, "The browser could not say if it is at rest.");
+            await Task.Delay(RetryAfter, _gone.Token);
+            return false;
+        }
     }
 
     /// <summary>Reads what the list shows.</summary>
@@ -153,6 +307,7 @@ public abstract class InPlaceView : ComponentBase
 
             try
             {
+                _behind = false;
                 await ReadAsync(
                     async queries =>
                     {
@@ -167,6 +322,8 @@ public abstract class InPlaceView : ComponentBase
             catch (Exception e)
             {
                 Logger.LogError(e, "The list could not be read again.");
+                _behind = true;
+                _ = StartCatchingUpAsync();
                 return result.Error is null
                     ? result with
                     {
@@ -213,7 +370,8 @@ public abstract class InPlaceView : ComponentBase
     /// reads the list again, so that it is up to date under the
     /// dialog and when it closes. After a write of the list's own that
     /// was still running, so that its older change and read do not
-    /// land last. A failed read is logged; the list stays as it was.
+    /// land last. A failed read is logged and tried again; the list
+    /// stays as it was meanwhile.
     /// </summary>
     protected async Task ShowChangeAsync(Change? change)
     {
@@ -223,16 +381,32 @@ public abstract class InPlaceView : ComponentBase
             Notice = change;
         }
 
+        if (!await ReadAgainAsync())
+        {
+            _ = StartCatchingUpAsync();
+        }
+    }
+
+    /// <summary>Reads the list again and draws it. A failed read is
+    /// logged; the list stays as it was, and behind.</summary>
+    /// <returns>Whether it was read.</returns>
+    private async Task<bool> ReadAgainAsync()
+    {
+        var read = false;
+        _behind = false;
         try
         {
             await ReadAsync(LoadAsync);
+            read = true;
         }
         catch (Exception e)
         {
             Logger.LogError(e, "The list could not be read again.");
+            _behind = true;
         }
 
         StateHasChanged();
+        return read;
     }
 
     /// <summary>Ends a hold when its time is up and draws the buttons

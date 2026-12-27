@@ -23,13 +23,16 @@ namespace Nudge.Web.Api;
 /// <item>With an <c>Idempotency-Key</c>, the response is stored in
 /// the same transaction as the change, and the same request sent
 /// again gets that response back without anything being done.</item>
+/// <item>Once a change is committed, the pages open in a browser are
+/// told, through <see cref="ChangeFeed"/>.</item>
 /// </list>
 /// </summary>
 public sealed class WriteRunner(
     NudgeDbContext db,
     ChangeSource source,
     TimeProvider clock,
-    OwnerTimeZone zone)
+    OwnerTimeZone zone,
+    ChangeFeed feed)
 {
     public const string DryRunParameter = "dryRun";
     public const string KeyHeader = "Idempotency-Key";
@@ -172,6 +175,11 @@ public sealed class WriteRunner(
         }
 
         await transaction.CommitAsync(cancellationToken);
+        if (change is not null)
+        {
+            feed.Raise();
+        }
+
         return new WriteDone(
             outcome.Status,
             text,

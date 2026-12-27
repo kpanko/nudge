@@ -1,5 +1,4 @@
 @inherits InPlaceView
-@implements IDisposable
 @using Microsoft.JSInterop
 @inject IJSRuntime JS
 @inject ILogger<SearchLive> Log
@@ -319,8 +318,9 @@
             () => QuickDates.SetAsync(Writes, key, item.Id, date));
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
+        base.Dispose();
         // Cancelled, not disposed: a pause still running looks at it
         // once more.
         _pause?.Cancel();

@@ -1,5 +1,7 @@
 @page "/changes"
+@attribute [UpdatesInPlace]
 @inject UiQueries Queries
+@inject Nudge.Web.Api.ChangeFeed Feed
 @inject WebWrites Writes
 
 <PageTitle>Changes - Nudge</PageTitle>
@@ -13,43 +15,47 @@
 @* The roles are what a table has anyway; they are spelled out
    because the phone layout's display rules take a table's own
    semantics away in some browsers. *@
-<table class="changes" role="table">
-    <thead role="rowgroup">
-        <tr role="row">
-            <th role="columnheader">#</th>
-            <th role="columnheader">When</th>
-            <th role="columnheader">What</th>
-            <th role="columnheader">By</th>
-            <th role="columnheader"></th>
-        </tr>
-    </thead>
-    <tbody role="rowgroup">
-        @foreach (var change in _changes)
-        {
+<div data-live-region>
+    <table class="changes" role="table">
+        <thead role="rowgroup">
             <tr role="row">
-                <td role="cell">@change.Id</td>
-                <td role="cell">@Plain.Instant(change.At, Queries.Zone, Queries.Today())</td>
-                <td role="cell">
-                    @change.Description
-                    @if (change.Undoes is { } undone)
-                    {
-                        <span class="fact">undoes @undone</span>
-                    }
-                </td>
-                <td role="cell">@change.Source</td>
-                <td role="cell">
-                    <ActionForm Name="@($"undo-{change.Id}")"
-                                Action="Undo(change.Id)"
-                                Class="inline">
-                        <button type="submit">Undo</button>
-                    </ActionForm>
-                </td>
+                <th role="columnheader">#</th>
+                <th role="columnheader">When</th>
+                <th role="columnheader">What</th>
+                <th role="columnheader">By</th>
+                <th role="columnheader"></th>
             </tr>
-        }
-    </tbody>
-</table>
+        </thead>
+        <tbody role="rowgroup">
+            @foreach (var change in _changes)
+            {
+                <tr role="row">
+                    <td role="cell">@change.Id</td>
+                    <td role="cell">@Plain.Instant(change.At, Queries.Zone, Queries.Today())</td>
+                    <td role="cell">
+                        @change.Description
+                        @if (change.Undoes is { } undone)
+                        {
+                            <span class="fact">undoes @undone</span>
+                        }
+                    </td>
+                    <td role="cell">@change.Source</td>
+                    <td role="cell">
+                        <ActionForm Name="@($"undo-{change.Id}")"
+                                    Action="Undo(change.Id)"
+                                    Class="inline">
+                            <button type="submit">Undo</button>
+                        </ActionForm>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+<LiveSignal @rendermode="InteractiveServer" Seen="_seen" />
 
 @code {
+    private long _seen;
     private IReadOnlyList<Nudge.Web.Data.Change> _changes = [];
 
     private Func<IFormCollection, string, Task<WebWriteResult>> Undo(
@@ -60,6 +66,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Before the read, so that no change falls between them.
+        _seen = Feed.Count;
         _changes = await Queries.ChangesAsync();
     }
 }

@@ -133,8 +133,9 @@ not the seed.
 - The weekly review's lists differ on purpose: its week is today to
   today+6, and its Overdue includes Someday and deferred items.
 - The Today, Inbox and Missed counts are drawn when a page loads.
-  On a page that updates in place they also change after each write
-  made there, and once a minute (`NavCountTests`).
+  On a page that updates in place they also change after each write,
+  made there or elsewhere, and once a minute (`NavCountTests`,
+  `ChangesElsewhereTests`).
 - Clear is not offered on a repeating item, since a rule needs a date.
 - A run that crosses midnight in the app's zone can see the seed's
   dates one day off. Run again.

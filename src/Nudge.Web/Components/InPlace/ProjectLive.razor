@@ -43,7 +43,14 @@
 }
 
 @* Nothing until the list is read; see InPlaceView.Loaded. *@
-@if (Loaded && _items.Count == 0)
+@if (Loaded && _self is null)
+{
+    <p class="empty">
+        This project is not there any more. It may have been deleted
+        elsewhere; see the <a href="/changes">changes</a> page.
+    </p>
+}
+else if (Loaded && _items.Count == 0)
 {
     <p class="empty">No open items in this project.</p>
 }

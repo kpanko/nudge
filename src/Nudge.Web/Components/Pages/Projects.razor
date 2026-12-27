@@ -1,40 +1,45 @@
 @page "/projects"
+@attribute [UpdatesInPlace]
 @inject UiQueries Queries
+@inject Nudge.Web.Api.ChangeFeed Feed
 @inject WebWrites Writes
 
 <PageTitle>Projects - Nudge</PageTitle>
 
 <h1>Projects</h1>
 
-@if (_lines.Count == 0)
-{
-    <p class="empty">No projects.</p>
-}
-else
-{
-    <ul class="projects">
-        @foreach (var line in _lines)
-        {
-            <li style="@Indent(line)">
-                <a href="@($"/projects/{line.Project.Id}")">@line.Project.Name</a>
-                <span class="facts">
-                    @if (line.Project.IsChecklist)
-                    {
-                        <span class="fact">checklist</span>
-                    }
-                    else
-                    {
-                        <span class="fact">@line.OpenItems open</span>
-                        @if (!line.HasNextAction)
+<div data-live-region>
+    @if (_lines.Count == 0)
+    {
+        <p class="empty">No projects.</p>
+    }
+    else
+    {
+        <ul class="projects">
+            @foreach (var line in _lines)
+            {
+                <li style="@Indent(line)">
+                    <a href="@($"/projects/{line.Project.Id}")">@line.Project.Name</a>
+                    <span class="facts">
+                        @if (line.Project.IsChecklist)
                         {
-                            <span class="fact warn">no next action</span>
+                            <span class="fact">checklist</span>
                         }
-                    }
-                </span>
-            </li>
-        }
-    </ul>
-}
+                        else
+                        {
+                            <span class="fact">@line.OpenItems open</span>
+                            @if (!line.HasNextAction)
+                            {
+                                <span class="fact warn">no next action</span>
+                            }
+                        }
+                    </span>
+                </li>
+            }
+        </ul>
+    }
+</div>
+<LiveSignal @rendermode="InteractiveServer" Seen="_seen" />
 
 <ActionForm Name="new-project" Action="CreateAsync" Class="field-row">
     <label>
@@ -52,6 +57,7 @@ else
 </ActionForm>
 
 @code {
+    private long _seen;
     private IReadOnlyList<ProjectLine> _lines = [];
 
     /// <summary>In the invariant culture: 1.5rem, never 1,5rem.
@@ -65,6 +71,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        // Before the read, so that no change falls between them.
+        _seen = Feed.Count;
         _lines = await Queries.ProjectTreeAsync();
     }
 

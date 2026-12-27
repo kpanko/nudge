@@ -9,6 +9,7 @@ public static class ApiRoutes
         this IServiceCollection services)
     {
         services.AddProblemDetails();
+        services.AddSingleton<ChangeFeed>();
         services.AddScoped<WriteRunner>();
         services.AddSingleton<ChangeSource>();
         return services;

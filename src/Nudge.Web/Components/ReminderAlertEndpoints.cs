@@ -161,7 +161,8 @@ public static class ReminderAlertEndpoints
         HttpContext http,
         NudgeDbContext db,
         UiQueries queries,
-        PushSignal push)
+        PushSignal push,
+        Nudge.Web.Api.ChangeFeed feed)
     {
         if (!IsFromPage(http))
         {
@@ -179,6 +180,7 @@ public static class ReminderAlertEndpoints
                         && delivery.Device == DeliveryLog.WebDevice)
                 .ExecuteDeleteAsync(aborted);
             push.Ask();
+            feed.Raise();
             return Results.Json(new CompleteReply(null, null));
         }
 
@@ -233,6 +235,7 @@ public static class ReminderAlertEndpoints
                     now));
             await db.SaveChangesAsync(aborted);
             push.Ask();
+            feed.Raise();
         }
 
         return Results.Json(new CompleteReply(null, null));

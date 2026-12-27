@@ -11,7 +11,8 @@
         <button type="submit"
                 class="complete check"
                 aria-label="@($"Complete '{Item.Title}'")"
-                title="Complete">
+                title="Complete"
+                data-row="@($"{Item.Id:N}/{Occurrence}")">
         </button>
     </ActionForm>
     <a href="@($"/items/{Item.Id}")">@Item.Title</a>

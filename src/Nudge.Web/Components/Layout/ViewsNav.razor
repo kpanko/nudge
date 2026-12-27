@@ -5,10 +5,9 @@
    and More for the rest (see app.css). The layout renders it
    static, counted as the page is loaded, except on a page that
    updates in place (see UpdatesInPlaceAttribute), where it joins the
-   page's circuit: it then counts again after each write made on the
-   page (the lists, the item dialog, Undo; see WriteSignal) and once
-   a minute, for a reminder that comes due, the turn of the day, or a
-   change made elsewhere. Blazor keeps it from one such page to the
+   page's circuit: it then counts again after each change, made on the
+   page or elsewhere (see ChangeFeed), and once a minute, for a
+   reminder that comes due or the turn of the day. Blazor keeps it from one such page to the
    next, by enhanced navigation; it then takes the next page's counts
    as sent (AllowUpdates), which also brings in the write of a posted
    form, such as the header's quick-add.
@@ -16,7 +15,7 @@
 @implements IDisposable
 @inject IServiceScopeFactory Scopes
 @inject NavigationManager Navigation
-@inject WriteSignal Signal
+@inject Nudge.Web.Api.ChangeFeed Feed
 @inject TimeProvider Clock
 @inject ILogger<ViewsNav> Logger
 
@@ -93,7 +92,7 @@
 
         // Before any wait, so that Dispose, whenever it comes, finds
         // them to take off.
-        Signal.Written += OnWritten;
+        Feed.Changed += OnChanged;
         Navigation.LocationChanged += OnLocationChanged;
         _ = TickAsync(_stop.Token);
         if (Counts is null)
@@ -142,12 +141,12 @@
         }
     }
 
-    private void OnWritten()
+    private void OnChanged()
     {
-        _ = OnWrittenAsync();
+        _ = OnChangedAsync();
     }
 
-    private async Task OnWrittenAsync()
+    private async Task OnChangedAsync()
     {
         try
         {
@@ -186,7 +185,7 @@
 
     public void Dispose()
     {
-        Signal.Written -= OnWritten;
+        Feed.Changed -= OnChanged;
         Navigation.LocationChanged -= OnLocationChanged;
         // Cancelled, not disposed: a read or the timer still running
         // looks at it once more.

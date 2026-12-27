@@ -1,5 +1,7 @@
 @page "/review"
+@attribute [UpdatesInPlace]
 @inject UiQueries Queries
+@inject Nudge.Web.Api.ChangeFeed Feed
 
 <PageTitle>Weekly review - Nudge</PageTitle>
 
@@ -9,50 +11,56 @@
     is @Plain.Absolute(Queries.Today(), Queries.Today()).
 </p>
 
-@if (_review is not null)
-{
-    <section class="group">
-        <h2>Empty the inbox</h2>
-        <p>
-            <a href="/inbox">@_review.InboxCount
-                @(_review.InboxCount == 1 ? "item" : "items")
-                in the inbox</a>.
-        </p>
-    </section>
+<div data-live-region>
+    @if (_review is not null)
+    {
+        <section class="group">
+            <h2>Empty the inbox</h2>
+            <p>
+                <a href="/inbox">@_review.InboxCount
+                    @(_review.InboxCount == 1 ? "item" : "items")
+                    in the inbox</a>.
+            </p>
+        </section>
 
-    <section class="group">
-        <h2>Projects without a next action</h2>
-        @if (_review.ProjectsWithoutNextAction.Count == 0)
-        {
-            <p class="empty">Every project has one.</p>
-        }
-        <ul class="projects">
-            @foreach (var project in _review.ProjectsWithoutNextAction)
+        <section class="group">
+            <h2>Projects without a next action</h2>
+            @if (_review.ProjectsWithoutNextAction.Count == 0)
             {
-                <li><a href="@($"/projects/{project.Id}")">@project.Name</a></li>
+                <p class="empty">Every project has one.</p>
             }
-        </ul>
-    </section>
+            <ul class="projects">
+                @foreach (var project in _review.ProjectsWithoutNextAction)
+                {
+                    <li><a href="@($"/projects/{project.Id}")">@project.Name</a></li>
+                }
+            </ul>
+        </section>
 
-    <ReviewList Title="Overdue"
-                Items="_review.Overdue"
-                Empty="Nothing is overdue." />
-    <ReviewList Title="Due in the next seven days"
-                Items="_review.NextSevenDays"
-                Empty="Nothing is due this week." />
-    <ReviewList Title="Waiting for"
-                Items="_review.Waiting"
-                Empty="Waiting for nothing." />
-    <ReviewList Title="Someday/maybe"
-                Items="_review.Someday"
-                Empty="Nothing for someday." />
-}
+        <ReviewList Title="Overdue"
+                    Items="_review.Overdue"
+                    Empty="Nothing is overdue." />
+        <ReviewList Title="Due in the next seven days"
+                    Items="_review.NextSevenDays"
+                    Empty="Nothing is due this week." />
+        <ReviewList Title="Waiting for"
+                    Items="_review.Waiting"
+                    Empty="Waiting for nothing." />
+        <ReviewList Title="Someday/maybe"
+                    Items="_review.Someday"
+                    Empty="Nothing for someday." />
+    }
+</div>
+<LiveSignal @rendermode="InteractiveServer" Seen="_seen" />
 
 @code {
+    private long _seen;
     private Review? _review;
 
     protected override async Task OnInitializedAsync()
     {
+        // Before the read, so that no change falls between them.
+        _seen = Feed.Count;
         _review = await Queries.ReviewAsync();
     }
 }

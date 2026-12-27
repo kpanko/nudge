@@ -102,7 +102,7 @@ public sealed class NavCountTests : IAsyncLifetime
                 .GetAttribute("class") ?? "");
     }
 
-    // A page whose list updates in place opens a circuit anyway, and
+    // A page that shows changes made elsewhere opens a circuit anyway, and
     // the navigation joins it (its Blazor marker is in the header);
     // every other page stays static, with no circuit for the counts.
     [Theory]
@@ -111,12 +111,14 @@ public sealed class NavCountTests : IAsyncLifetime
     [InlineData("/next", true)]
     [InlineData("/today", true)]
     [InlineData("/item", true)]
-    [InlineData("/projects", false)]
-    [InlineData("/waiting", false)]
-    [InlineData("/someday", false)]
-    [InlineData("/review", false)]
-    [InlineData("/missed", false)]
-    [InlineData("/changes", false)]
+    [InlineData("/phones", false)]
+    [InlineData("/deliveries", false)]
+    [InlineData("/projects", true)]
+    [InlineData("/waiting", true)]
+    [InlineData("/someday", true)]
+    [InlineData("/review", true)]
+    [InlineData("/missed", true)]
+    [InlineData("/changes", true)]
     public async Task Nav_JoinsTheCircuit_OnlyWhereThePageUpdatesInPlace(
         string path,
         bool live)

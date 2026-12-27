@@ -47,7 +47,8 @@ internal static class DeliveryEndpoints
     private static async Task<IResult> RecordAsync(
         HttpContext http,
         NudgeDbContext db,
-        TimeProvider clock)
+        TimeProvider clock,
+        ChangeFeed feed)
     {
         try
         {
@@ -66,17 +67,24 @@ internal static class DeliveryEndpoints
             // The same batch sent twice at once: the second save
             // meets the first's rows, and is tried again without
             // them.
+            DeliveriesRecorded recorded;
             try
             {
-                return TypedResults.Ok(
-                    await StoreAsync(db, entries, now, aborted));
+                recorded = await StoreAsync(db, entries, now, aborted);
             }
             catch (DbUpdateException)
             {
                 db.ChangeTracker.Clear();
-                return TypedResults.Ok(
-                    await StoreAsync(db, entries, now, aborted));
+                recorded = await StoreAsync(db, entries, now, aborted);
             }
+
+            if (recorded.Stored > 0)
+            {
+                // A reminder snoozed on the phone leaves Missed.
+                feed.Raise();
+            }
+
+            return TypedResults.Ok(recorded);
         }
         catch (ApiProblem problem)
         {

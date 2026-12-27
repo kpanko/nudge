@@ -749,7 +749,9 @@ form .error {
 }
 
 main > .items,
-main > .projects {
+main > .projects,
+[data-live-region] > .items,
+[data-live-region] > .projects {
     padding: 0 var(--space-4);
     background: var(--surface);
     border: 1px solid var(--line);
@@ -2220,6 +2222,8 @@ body:has(.item-dialog[open]) {
 
     main > .items,
     main > .projects,
+    [data-live-region] > .items,
+    [data-live-region] > .projects,
     .group {
         padding-inline: var(--space-3);
     }
