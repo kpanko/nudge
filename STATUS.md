@@ -162,6 +162,13 @@ history.
   list, the item editor and the weekly review (DECISIONS.md,
   2026-12-26). Tested in a browser with changes sent through the API,
   not yet with a real phone.
+- Done 2026-12-27: PR #132, Nudge publishes two planning skills to
+  Claude over `/mcp` (`plan-my-week`, `replan-today`), plus the
+  `get_planning_guide` tool for chats that do not load skills. They
+  are generic; the owner's own notes stay in planning-agent, which
+  gets its own `/mcp` (its PR #113). `reschedule_tasks` takes 8 tasks
+  at most. Not yet checked: Claude listing the skills, and a first
+  planning session in Claude. The planner app stays until then.
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
   check mark instead of an alarm clock. Not yet seen on a real
   phone. Android may also show its own alarm symbol while a
