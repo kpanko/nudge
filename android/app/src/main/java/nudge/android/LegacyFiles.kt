@@ -28,9 +28,9 @@ object LegacyFiles {
      * Takes in each file that is there, then deletes it. A file is
      * deleted only after the database has its contents; taking the
      * same file in twice (a crash between the two) adds nothing,
-     * as the queues ignore a key they have and the copy and the
-     * firings are replaced whole. A file that cannot be read is
-     * deleted, as the old app would have read it as empty. Throws
+     * as what the queues already have is left out and the copy
+     * and the firings are replaced whole. A file that cannot be read
+     * is deleted, as the old app would have read it as empty. Throws
      * IOException if a file cannot be read or deleted.
      */
     fun takeIn(dir: File, db: NudgeDb) {
@@ -47,7 +47,10 @@ object LegacyFiles {
         }
         take(dir, "reschedules.json", Reschedules.serializer()) { file ->
             file.reschedules.forEach {
-                RescheduleQueue(db, it.server).add(it)
+                val queue = RescheduleQueue(db, it.server)
+                if (queue.load().none { there -> there.key == it.key }) {
+                    queue.add(it)
+                }
             }
         }
         take(dir, "deliveries.json", Deliveries.serializer()) { file ->

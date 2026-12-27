@@ -154,7 +154,7 @@ abstract class CopyDao {
     @Query("SELECT * FROM copy_rows WHERE kind = :kind ORDER BY pos")
     abstract fun rows(kind: String): List<CopyRow>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert
     abstract fun putState(state: SyncStateRow)
 
     @Insert
@@ -210,10 +210,12 @@ abstract class QueueDao {
     @Query("SELECT * FROM pending_changes WHERE server = :server ORDER BY seq")
     abstract fun changes(server: String): List<ChangeRow>
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    // A key already there is a bug, so these fail rather than lose
+    // the change; the caller then says it was not saved.
+    @Insert
     abstract fun putChange(row: ChangeRow)
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    @Insert
     abstract fun putChanges(rows: List<ChangeRow>)
 
     @Query("DELETE FROM pending_changes WHERE key = :key")
@@ -272,6 +274,8 @@ abstract class QueueDao {
     @Query("SELECT * FROM pending_deliveries WHERE server = :server ORDER BY seq")
     abstract fun deliveries(server: String): List<DeliveryRow>
 
+    /** One already there is left as it is: failing would drop the
+     * whole batch, and the log is not worth stopping an alarm for. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract fun putDeliveries(rows: List<DeliveryRow>)
 
