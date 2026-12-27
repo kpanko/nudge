@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- The SDK marks its Skills package as subject to change. -->
+    <NoWarn>$(NoWarn);MCPEXP005</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

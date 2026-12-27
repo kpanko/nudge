@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
+using ModelContextProtocol.Extensions.Skills;
 using ModelContextProtocol.Protocol;
 using Nudge.Web.Auth;
 using Nudge.Web.Data;
@@ -28,6 +29,7 @@ public sealed class McpToolTests : IAsyncLifetime
         "delete_task",
         "find_tasks",
         "find_tasks_by_date",
+        "get_planning_guide",
         "get_projects",
         "get_task",
         "reschedule_tasks",
@@ -86,7 +88,7 @@ public sealed class McpToolTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ListsExactlyPlanningAgentsTools()
+    public async Task ListsExactlyItsTools()
     {
         var tools = await _client.ListToolsAsync();
         Assert.Equal(
@@ -464,6 +466,76 @@ public sealed class McpToolTests : IAsyncLifetime
             plants["repeat"]!["rule"]!.GetValue<string>());
         var plumber = await _api.GetAsync($"/api/items/{_plumber}");
         Assert.Equal("2026-11-12", plumber["due"]!["date"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(8, false)]
+    [InlineData(9, true)]
+    public async Task RescheduleTasks_TakesAtMostEight(
+        int count,
+        bool refused)
+    {
+        var ids = new List<string>();
+        for (var i = 0; i < count; i++)
+        {
+            ids.Add(await IdAsync(
+                $$"""
+                {"title":"Task {{i}}","due":{"date":"2026-11-13"} }
+                """));
+        }
+
+        var (text, error) = await CallAsync(
+            "reschedule_tasks",
+            ("tasks", ids
+                .Select(id => new { task_id = id, date = "tomorrow" })
+                .ToArray()));
+
+        Assert.Equal(refused, error);
+        if (refused)
+        {
+            Assert.StartsWith("Error: nothing was moved. 9 tasks", text);
+        }
+
+        foreach (var id in ids)
+        {
+            var item = await _api.GetAsync($"/api/items/{id}");
+            Assert.Equal(
+                refused ? "2026-11-13" : "2026-11-14",
+                item["due"]!["date"]!.GetValue<string>());
+        }
+    }
+
+    [Fact]
+    public async Task ServesThePlanningSkills_AsTheGuideToolDoes()
+    {
+        var skills = await _client.ListSkillsAsync();
+        Assert.Equal(
+            ["plan-my-week", "replan-today"],
+            skills.Select(skill => skill.Name).Order(StringComparer.Ordinal));
+        foreach (var listed in skills)
+        {
+            // As a chat loads it: the entry again, then the file,
+            // checked against the entry's digest and size.
+            var skill = await _client.GetSkillAsync(listed.Uri);
+            var file = await _client.ReadSkillResourceAsync(skill, skill.Uri);
+            var text = Assert.IsType<TextResourceContents>(
+                Assert.Single(file.Contents)).Text;
+            Assert.StartsWith($"---\nname: {skill.Name}\n", text);
+            Assert.False(string.IsNullOrWhiteSpace(skill.Description));
+            Assert.Equal(
+                text,
+                await OkAsync("get_planning_guide", ("guide", skill.Name!)));
+        }
+    }
+
+    [Fact]
+    public async Task GetPlanningGuide_AnUnknownGuide_IsRefused()
+    {
+        var (text, error) = await CallAsync(
+            "get_planning_guide",
+            ("guide", "../secrets"));
+        Assert.True(error);
+        Assert.Contains("The guides are: plan-my-week, replan-today.", text);
     }
 
     [Fact]

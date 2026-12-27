@@ -13,6 +13,12 @@
   <ItemGroup>
     <!-- The official C# MCP SDK, for the MCP server at /mcp (M6). -->
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+    <!-- Serves the planning skills; on the SDK's own version. -->
+    <PackageReference Include="ModelContextProtocol.Extensions.Skills" Version="2.4.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Mcp\Skills\*.txt" LogicalName="Nudge.Web.Mcp.Skills.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
@@ -50,6 +56,8 @@
          of the app needs one, nor every parameter. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+    <!-- The SDK marks its Skills package as subject to change. -->
+    <NoWarn>$(NoWarn);MCPEXP005</NoWarn>
   </PropertyGroup>
 
 </Project>

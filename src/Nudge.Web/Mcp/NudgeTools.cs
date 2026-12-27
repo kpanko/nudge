@@ -42,6 +42,11 @@ public sealed class NudgeTools(
 {
     private const string NoTasks = "No tasks found.";
 
+    /// <summary>The most tasks one <c>reschedule_tasks</c> call may
+    /// move, so that each approval covers a group the owner can
+    /// judge. planning-agent has the same limit.</summary>
+    public const int MaxRescheduled = 8;
+
     private const string InternalError =
         "internal error; the server's log has the details.";
 
@@ -482,13 +487,23 @@ public sealed class NudgeTools(
         "Move one or more tasks to a new date, optionally at a time."
         + " A repeating task keeps its rule; one without a new time"
         + " keeps its time. High-priority (p1) tasks are refused with"
-        + " PriorityProtectedError. One result line per task: ✓ or ✗.")]
+        + " PriorityProtectedError. At most 8 tasks a call. One result"
+        + " line per task: ✓ or ✗.")]
     public Task<CallToolResult> RescheduleTasks(
         [Description("The tasks and where to move them.")]
         List<RescheduleEntry> tasks)
     {
         return Run(async () =>
         {
+            if (tasks is { Count: > MaxRescheduled })
+            {
+                throw Error(
+                    $"nothing was moved. {tasks.Count} tasks is too many"
+                    + $" for one call; the limit is {MaxRescheduled}. Agree"
+                    + " on one group with the user, move it, then talk"
+                    + " through the next.");
+            }
+
             var results = new List<string>();
             foreach (var entry in tasks ?? [])
             {

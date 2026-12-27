@@ -1,13 +1,14 @@
 using Microsoft.AspNetCore.Authorization;
+using ModelContextProtocol.Extensions.Skills;
 using Nudge.Web.Auth;
 
 namespace Nudge.Web.Mcp;
 
 /// <summary>
-/// The MCP server: the tools planning-agent calls, with the names,
-/// parameters and text results of its Todoist tools, over Streamable
-/// HTTP at <see cref="Path"/>. See DECISIONS.md, 2026-12-08 "MCP
-/// server design".
+/// The MCP server: the planning skills, and the tools planning-agent
+/// calls, with the names, parameters and text results of its Todoist
+/// tools, over Streamable HTTP at <see cref="Path"/>. See
+/// DECISIONS.md, 2026-12-08 "MCP server design".
 /// </summary>
 public static class McpSetup
 {
@@ -26,7 +27,9 @@ public static class McpSetup
             // No sessions: nothing to lose when the app restarts, and
             // each request stands alone, as the API's do.
             .WithHttpTransport(options => options.Stateless = true)
-            .WithTools<NudgeTools>();
+            .WithTools<NudgeTools>()
+            .WithTools<PlanningSkills>()
+            .WithSkillPackages(PlanningSkills.Packages());
         services.AddScoped<McpWrites>();
         return services;
     }
