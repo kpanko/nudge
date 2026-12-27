@@ -169,6 +169,11 @@ history.
   gets its own `/mcp` (its PR #113). `reschedule_tasks` takes 8 tasks
   at most. Not yet checked: Claude listing the skills, and a first
   planning session in Claude. The planner app stays until then.
+- Done 2026-12-27: PR #133, a key used twice in the phone's change
+  queue now fails, and the app says it could not save, where before
+  the change was silently lost. The delivery log and the version 1
+  to 2 migration still ignore conflicts, on purpose (see the PR).
+  Unit tests only, not run on a real phone.
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
   check mark instead of an alarm clock. Not yet seen on a real
   phone. Android may also show its own alarm symbol while a
