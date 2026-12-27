@@ -10,6 +10,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -179,6 +180,44 @@ class NudgeDbTest {
             listOf("2026-12-14", "2026-12-15"),
             queue.load().map { it.occurrence },
         )
+    }
+
+    @Test
+    fun aKeyAlreadyInTheQueue_Fails_AndChangesNothing() {
+        val changes = ChangeQueue(db, server)
+        val moves = RescheduleQueue(db, server)
+        moves.add(PendingReschedule("a", date = "2026-12-21", key = "k"))
+        val before = changes.load()
+
+        assertThrows(Exception::class.java) {
+            moves.add(PendingReschedule("a", skip = "2026-12-15", key = "k"))
+        }
+        assertThrows(Exception::class.java) {
+            changes.addAll(
+                listOf(
+                    PendingChange(ChangeRow.DELETE, "b"),
+                    PendingChange(ChangeRow.DELETE, "c", key = "k"),
+                ),
+            )
+        }
+
+        assertEquals(before, changes.load())
+    }
+
+    @Test
+    fun legacyReschedules_TakenInTwice_KeepTheFilesOrder() {
+        val replaced = PendingReschedule("b", date = "2026-12-20", server = server)
+        val due = PendingReschedule("b", date = "2026-12-21", server = server)
+        val skip = PendingReschedule("b", skip = "2026-12-15", server = server)
+        val file = listOf(replaced, due, skip).joinToString(",") {
+            NudgeJson.encodeToString(PendingReschedule.serializer(), it)
+        }
+        repeat(2) {
+            write("reschedules.json", """{"reschedules":[$file]}""")
+            LegacyFiles.takeIn(dir, db)
+        }
+
+        assertEquals(listOf(due, skip), RescheduleQueue(db, server).load())
     }
 
     @Test
