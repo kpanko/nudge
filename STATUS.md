@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-26
+**Last updated:** 2026-12-27
 
 One page on where things stand. Keep it short: replace what is out
 of date rather than adding to it. Lasting how-to notes are in
@@ -157,6 +157,11 @@ history.
   is live, or as the connection drops), and its ring fills at once
   (DECISIONS.md, same day). Which of the three the owner hit is not
   known.
+- Done 2026-12-27: PR #131 (web 0.1.478), open web pages show
+  changes made on a phone or in another tab, without a reload: every
+  list, the item editor and the weekly review (DECISIONS.md,
+  2026-12-26). Tested in a browser with changes sent through the API,
+  not yet with a real phone.
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
   check mark instead of an alarm clock. Not yet seen on a real
   phone. Android may also show its own alarm symbol while a
