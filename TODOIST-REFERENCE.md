@@ -152,7 +152,7 @@ in.
   each with a `G` then letter shortcut).
 - Results come as you type, with no Enter: a "Projects" group
   (matching project names) above a "Tasks" group. Matching is by
-  part of a word and ignores case: "clean" found "Clean windows".
+  part of a word and ignores case: "plan" found "Planning notes".
   The matched part is bold. A task result has its check circle and
   the project at the right; the first result is the active one.
 - Completed tasks are not in the results: a "Search completed

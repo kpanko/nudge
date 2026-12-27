@@ -110,7 +110,7 @@ history.
   checklist: tick "Checklist" in its Edit dialog on the web. Its items
   stay out of Next and the counts, on the web and the phone. Since
   PR #122 (APK 0.1.161) the phone sets it too, under the gear on the
-  project's page. To do by the owner: set it for the grocery project.
+  project's page. To do by the owner: set it for a shopping list project.
   Needs a real phone: that menu item, that the project's items then
   leave Next, and that adding from the app icon still works.
 - Done 2026-12-25: PR #121, the phone's Health page counts every kind
@@ -169,6 +169,11 @@ history.
   gets its own `/mcp` (its PR #113). `reschedule_tasks` takes 8 tasks
   at most. Not yet checked: Claude listing the skills, and a first
   planning session in Claude. The planner app stays until then.
+- Done 2026-12-27: PR #133, a key used twice in the phone's change
+  queue now fails, and the app says it could not save, where before
+  the change was silently lost. The delivery log and the version 1
+  to 2 migration still ignore conflicts, on purpose (see the PR).
+  Unit tests only, not run on a real phone.
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
   check mark instead of an alarm clock. Not yet seen on a real
   phone. Android may also show its own alarm symbol while a
