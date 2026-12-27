@@ -205,14 +205,19 @@ class NudgeDbTest {
     }
 
     @Test
-    fun legacySkips_TakenInTwice_AreAddedOnce() {
+    fun legacyReschedules_TakenInTwice_KeepTheFilesOrder() {
+        val replaced = PendingReschedule("b", date = "2026-12-20", server = server)
+        val due = PendingReschedule("b", date = "2026-12-21", server = server)
         val skip = PendingReschedule("b", skip = "2026-12-15", server = server)
+        val file = listOf(replaced, due, skip).joinToString(",") {
+            NudgeJson.encodeToString(PendingReschedule.serializer(), it)
+        }
         repeat(2) {
-            write("reschedules.json", fileOf("reschedules", PendingReschedule.serializer(), skip))
+            write("reschedules.json", """{"reschedules":[$file]}""")
             LegacyFiles.takeIn(dir, db)
         }
 
-        assertEquals(listOf(skip), RescheduleQueue(db, server).load())
+        assertEquals(listOf(due, skip), RescheduleQueue(db, server).load())
     }
 
     @Test
