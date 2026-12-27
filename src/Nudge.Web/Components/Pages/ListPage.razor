@@ -1,6 +1,8 @@
 @page "/waiting"
 @page "/someday"
+@attribute [UpdatesInPlace]
 @inject UiQueries Queries
+@inject Nudge.Web.Api.ChangeFeed Feed
 @inject NavigationManager Navigation
 
 @* The two lists that are only looked over: waiting for and
@@ -9,19 +11,22 @@
 
 <h1>@Words.List(_state)</h1>
 
-@if (_items.Count == 0)
-{
-    <p class="empty">Nothing here.</p>
-}
-else
-{
-    <ul class="items">
-        @foreach (var item in _items)
-        {
-            <ItemRow Item="item" />
-        }
-    </ul>
-}
+<div data-live-region>
+    @if (_items.Count == 0)
+    {
+        <p class="empty">Nothing here.</p>
+    }
+    else
+    {
+        <ul class="items">
+            @foreach (var item in _items)
+            {
+                <ItemRow Item="item" />
+            }
+        </ul>
+    }
+</div>
+<LiveSignal @rendermode="InteractiveServer" Seen="Feed.Count" />
 
 @code {
     private ItemState _state;

@@ -1,5 +1,7 @@
 @page "/missed"
+@attribute [UpdatesInPlace]
 @inject UiQueries Queries
+@inject Nudge.Web.Api.ChangeFeed Feed
 
 <PageTitle>Missed reminders - Nudge</PageTitle>
 
@@ -17,27 +19,30 @@
     </p>
 </details>
 
-@if (_missed.Count == 0)
-{
-    <p class="empty">No missed reminders.</p>
-}
-else
-{
-    <ul class="items">
-        @foreach (var missed in _missed)
-        {
-            <ItemRow Item="missed.Item" Scope="@missed.Reminder.Id.ToString("N")">
-                <span class="fact">
-                    reminded @Plain.Instant(
-                        missed.FiredAt,
-                        Queries.Zone,
-                        Queries.Today())
-                </span>
-                <span class="fact">@OnPhone(missed.Phone)</span>
-            </ItemRow>
-        }
-    </ul>
-}
+<div data-live-region>
+    @if (_missed.Count == 0)
+    {
+        <p class="empty">No missed reminders.</p>
+    }
+    else
+    {
+        <ul class="items">
+            @foreach (var missed in _missed)
+            {
+                <ItemRow Item="missed.Item" Scope="@missed.Reminder.Id.ToString("N")">
+                    <span class="fact">
+                        reminded @Plain.Instant(
+                            missed.FiredAt,
+                            Queries.Zone,
+                            Queries.Today())
+                    </span>
+                    <span class="fact">@OnPhone(missed.Phone)</span>
+                </ItemRow>
+            }
+        </ul>
+    }
+</div>
+<LiveSignal @rendermode="InteractiveServer" Seen="Feed.Count" />
 
 @code {
     private IReadOnlyList<MissedReminder> _missed = [];

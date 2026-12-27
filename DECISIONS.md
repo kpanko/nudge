@@ -4472,8 +4472,14 @@ the same result. SignalR of our own, Redis or a queue: needed only with
 more than one server. Sending what changed: every list would need rules
 for whether the item belongs on it, which its query already has.
 
-**Not covered:** Waiting for, Someday, Missed, Projects, Changes and the
-weekly review are plain pages with no connection, and still need a
-reload. An import or a token command runs in a process of its own and is
-not seen until the next change. After a lost connection the list catches
-up within about 15 seconds of its return.
+Waiting for, Someday, Missed, Projects, Changes and the weekly review
+stay static pages, whose rows post forms or are only read. There a small
+component (`LiveSignal`) listens and tells the browser, and `live.js`
+fetches the page again and puts in only the new list (the element marked
+`data-live-region`), so text typed elsewhere on the page is kept. They
+now hold a connection as the others do, and the header's counts on them
+are live. An open page kept the server awake already.
+
+**Not covered:** An import or a token command runs in a process of its
+own and is not seen until the next change. After a lost connection an
+open page catches up within about 15 seconds of its return.

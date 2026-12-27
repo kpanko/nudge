@@ -68,6 +68,10 @@ public abstract class InPlaceView : ComponentBase, IDisposable
     private static readonly TimeSpan AnswerWithin =
         TimeSpan.FromMilliseconds(RestMilliseconds + 5_000);
 
+    /// <summary>How long to wait after a failed read before trying
+    /// again.</summary>
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(30);
+
     private readonly CancellationTokenSource _gone = new();
 
     /// <summary>There was a change since the list was last read. Set
@@ -192,9 +196,12 @@ public abstract class InPlaceView : ComponentBase, IDisposable
                 }
 
                 await _idle.Task;
-                if (_behind && !_gone.IsCancellationRequested)
+                if (_behind
+                    && !_gone.IsCancellationRequested
+                    && !await ReadAgainAsync())
                 {
-                    await ReadAgainAsync();
+                    _behind = true;
+                    await Task.Delay(RetryAfter, _gone.Token);
                 }
             }
         }
@@ -375,12 +382,15 @@ public abstract class InPlaceView : ComponentBase, IDisposable
 
     /// <summary>Reads the list again and draws it. A failed read is
     /// logged; the list stays as it was.</summary>
-    private async Task ReadAgainAsync()
+    /// <returns>Whether it was read.</returns>
+    private async Task<bool> ReadAgainAsync()
     {
+        var read = false;
         _behind = false;
         try
         {
             await ReadAsync(LoadAsync);
+            read = true;
         }
         catch (Exception e)
         {
@@ -388,6 +398,7 @@ public abstract class InPlaceView : ComponentBase, IDisposable
         }
 
         StateHasChanged();
+        return read;
     }
 
     /// <summary>Ends a hold when its time is up and draws the buttons

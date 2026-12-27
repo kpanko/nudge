@@ -1,0 +1,72 @@
+@implements IDisposable
+@using Microsoft.JSInterop
+@inject Nudge.Web.Api.ChangeFeed Feed
+@inject IJSRuntime JS
+
+@* Keeps a static page current: tells the browser of each change, made
+   anywhere, and live.js then fetches the page again and puts in the
+   new content of its element marked data-live-region. For a page whose
+   rows post forms or are only read; one that updates in place reads
+   again by itself (see InPlaceView). Draws nothing, but the hidden
+   marker that the browser tests wait for. *@
+@if (RendererInfo.IsInteractive)
+{
+    <span hidden data-live></span>
+}
+
+@code {
+    private readonly CancellationTokenSource _gone = new();
+
+    /// <summary>The feed's count as the page was rendered: a change
+    /// made before the circuit was up is told late, not lost.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public long Seen { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (RendererInfo.IsInteractive)
+        {
+            Feed.Changed += OnChanged;
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (RendererInfo.IsInteractive && Feed.Count != Seen)
+        {
+            OnChanged();
+        }
+    }
+
+    private void OnChanged()
+    {
+        _ = TellAsync();
+    }
+
+    /// <summary>Told while the connection is down, it is lost: live.js
+    /// fetches the page after every reconnect for that.</summary>
+    private async Task TellAsync()
+    {
+        try
+        {
+            await InvokeAsync(
+                async () => await JS.InvokeVoidAsync(
+                    "nudgeLive.refresh",
+                    _gone.Token));
+        }
+        catch (Exception e)
+            when (e is OperationCanceledException
+                or ObjectDisposedException
+                or JSException)
+        {
+            // The page has gone, or its connection has.
+        }
+    }
+
+    public void Dispose()
+    {
+        Feed.Changed -= OnChanged;
+        _gone.Cancel();
+    }
+}

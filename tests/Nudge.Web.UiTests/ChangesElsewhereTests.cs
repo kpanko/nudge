@@ -301,11 +301,149 @@ public sealed class ChangesElsewhereTests : IAsyncLifetime
         await AssertNoLoadAsync(page);
     }
 
+    // The pages whose rows post forms, or are only read.
+    [PlaywrightTheory]
+    [InlineData("/waiting", "waitingFor")]
+    [InlineData("/someday", "someday")]
+    [InlineData("/review", "waitingFor")]
+    public async Task StaticList_FollowsThePhone(
+        string path,
+        string list)
+    {
+        await OnPhoneAsync(
+            HttpMethod.Patch,
+            $"/api/items/{_ids[First]}",
+            new { list });
+        var page = await OpenAsync(path);
+        await Expect(Row(page, First).First).ToBeVisibleAsync();
+
+        await RenameOnPhoneAsync(First, "Invented errand renamed");
+        await Expect(Row(page, "Invented errand renamed").First)
+            .ToBeVisibleAsync();
+
+        await CompleteOnPhoneAsync(First);
+        await Expect(Row(page, "Invented errand renamed"))
+            .ToHaveCountAsync(0);
+        await AssertNoLoadAsync(page);
+    }
+
+    // Its rows still work once they have been put in anew, and text
+    // typed elsewhere on the page is kept.
+    [PlaywrightFact]
+    public async Task StaticList_WorksAfterItFollowed_AndTypingIsKept()
+    {
+        foreach (var title in new[] { First, Second })
+        {
+            await OnPhoneAsync(
+                HttpMethod.Patch,
+                $"/api/items/{_ids[title]}",
+                new { list = "waitingFor" });
+        }
+
+        var page = await OpenAsync("/waiting");
+        var capture = page.GetByLabel("Capture to inbox");
+        await capture.PressSequentiallyAsync("Half a thought");
+
+        await RenameOnPhoneAsync(First, "Invented errand renamed");
+        await Expect(Row(page, "Invented errand renamed"))
+            .ToHaveCountAsync(1);
+        await Expect(capture).ToHaveValueAsync("Half a thought");
+        await Expect(capture).ToBeFocusedAsync();
+
+        await Complete(page, Second).ClickAsync();
+        await Expect(Row(page, Second)).ToHaveCountAsync(0);
+        await Expect(page.Locator(".notice")).ToContainTextAsync(Second);
+        Assert.Equal(1, await CompletedAsync());
+
+        // After that enhanced navigation too.
+        await CompleteOnPhoneAsync(First);
+        await Expect(Row(page, "Invented errand renamed"))
+            .ToHaveCountAsync(0);
+        await AssertNoLoadAsync(page);
+    }
+
+    [PlaywrightFact]
+    public async Task Projects_AndChanges_FollowThePhone()
+    {
+        var projects = await OpenAsync("/projects");
+        var changes = await OpenAsync("/changes");
+        var name = projects.Locator("main input[name=name]");
+        await name.FillAsync("Half a name");
+
+        await OnPhoneAsync(
+            HttpMethod.Post,
+            "/api/projects",
+            new { name = "Invented on the phone" });
+
+        await Expect(projects.Locator("ul.projects"))
+            .ToContainTextAsync("Invented on the phone");
+        await Expect(name).ToHaveValueAsync("Half a name");
+        await Expect(changes.Locator("tbody tr").First)
+            .ToContainTextAsync("invented-phone");
+        await AssertNoLoadAsync(projects);
+        await AssertNoLoadAsync(changes);
+    }
+
+    [PlaywrightFact]
+    public async Task Missed_FollowsAReminderSnoozedOnThePhone()
+    {
+        var fireAt = DateTimeOffset.UtcNow.AddMinutes(-5);
+        await OnPhoneAsync(
+            HttpMethod.Post,
+            $"/api/items/{_ids[First]}/reminders",
+            new { at = fireAt.ToString("yyyy-MM-ddTHH:mm:00Z") });
+        var page = await OpenAsync("/missed");
+        await Expect(Row(page, First)).ToHaveCountAsync(1);
+
+        Guid reminder;
+        DateTimeOffset at;
+        using (var scope = _host.Services.CreateScope())
+        {
+            var item = await scope.ServiceProvider
+                .GetRequiredService<NudgeDbContext>()
+                .Items
+                .SingleAsync(i => i.Id == _ids[First]);
+            (reminder, at) = (
+                item.Reminders.Single().Id,
+                item.Reminders.Single().At!.Value);
+        }
+
+        await OnPhoneAsync(
+            HttpMethod.Post,
+            "/api/deliveries",
+            new
+            {
+                deliveries = new[]
+                {
+                    new
+                    {
+                        id = Guid.NewGuid(),
+                        itemId = _ids[First],
+                        reminderId = reminder,
+                        fireAt = at,
+                        kind = "snoozed",
+                        at = DateTimeOffset.UtcNow,
+                        until = DateTimeOffset.UtcNow.AddHours(1),
+                    },
+                },
+            });
+
+        await Expect(Row(page, First)).ToHaveCountAsync(0);
+        await AssertNoLoadAsync(page);
+    }
+
     // A laptop that lost its connection for a moment: what changed
     // meanwhile shows once it is back.
-    [PlaywrightFact]
-    public async Task ChangeWhileTheConnectionIsDown_ShowsOnceItIsBack()
+    [PlaywrightTheory]
+    [InlineData("/today")]
+    [InlineData("/waiting")]
+    public async Task ChangeWhileTheConnectionIsDown_ShowsOnceItIsBack(
+        string path)
     {
+        await OnPhoneAsync(
+            HttpMethod.Patch,
+            $"/api/items/{_ids[First]}",
+            new { list = "waitingFor" });
         var context = await _browser.NewContextAsync(
             new BrowserNewContextOptions
             {
@@ -332,9 +470,10 @@ public sealed class ChangesElsewhereTests : IAsyncLifetime
         await page.RouteAsync(
             blazor,
             route => cut ? route.AbortAsync() : route.ContinueAsync());
-        await page.GotoAsync("/today");
+        await page.GotoAsync(path);
         await BrowserHost.WaitUntilLiveAsync(page);
         await page.EvaluateAsync(Mark);
+        await Expect(Row(page, First)).ToHaveCountAsync(1);
         var bar = page.Locator("#components-reconnect-modal");
 
         cut = true;
@@ -361,6 +500,42 @@ public sealed class ChangesElsewhereTests : IAsyncLifetime
 
         await Expect(page.Locator("main .empty"))
             .ToContainTextAsync("This project is not there any more.");
+    }
+
+    // Two changes in a row, as when a phone sends its queue: the second
+    // redraw waits until a click meant for the list before the first
+    // can no longer land.
+    [PlaywrightFact]
+    public async Task SecondRedraw_WaitsUntilTheFirstIsSeen()
+    {
+        var page = await OpenAsync("/today");
+        await page.EvaluateAsync(
+            """
+            () => {
+                window.nudgeDrawn = [];
+                let rows = document.querySelectorAll('main li.item').length;
+                new MutationObserver(() => {
+                    const now =
+                        document.querySelectorAll('main li.item').length;
+                    if (now !== rows) {
+                        rows = now;
+                        window.nudgeDrawn.push(performance.now());
+                    }
+                }).observe(document.body, { childList: true, subtree: true });
+            }
+            """);
+
+        await CompleteOnPhoneAsync(First);
+        await Expect(Row(page, First)).ToHaveCountAsync(0);
+        await CompleteOnPhoneAsync(Second);
+        await Expect(Row(page, Second)).ToHaveCountAsync(0);
+
+        var drawn = await page.EvaluateAsync<double[]>(
+            "() => window.nudgeDrawn");
+        Assert.Equal(2, drawn.Length);
+        Assert.True(
+            drawn[1] - drawn[0] >= 400,
+            $"drawn again after {drawn[1] - drawn[0]} ms");
     }
 
     // The row under the pointer goes just as the owner clicks: the
