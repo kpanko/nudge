@@ -4483,3 +4483,31 @@ are live. An open page kept the server awake already.
 **Not covered:** An import or a token command runs in a process of its
 own and is not seen until the next change. After a lost connection an
 open page catches up within about 15 seconds of its return.
+
+## 2026-12-27 Nudge gives a connected Claude its planning method
+
+**Context:** The owner is trying weekly planning in Claude itself,
+connected to Nudge's MCP server, next to planning-agent. The method was
+in planning-agent's prompts. The owner wants it to come over the
+connection Claude already has, and nothing about himself on GitHub.
+
+**Decision:** `/mcp` serves two skills through MCP's Skills extension
+(`io.modelcontextprotocol/skills`), with the C# SDK's own package:
+`plan-my-week` and `replan-today`. They hold the method only and tell
+Claude to read the owner's rules from planning-agent's notes, over a
+connection of its own. A new tool, `get_planning_guide`, gives the same
+text, because chats with some models do not load skills and a new skill
+can take a day to appear in Claude. `reschedule_tasks` refuses more
+than 8 tasks in one call, whoever calls it, as planning-agent does;
+the web and the REST API have no such limit.
+
+The skill files are `.txt`, built into the app: CI skips a change to
+Markdown files alone, so an edited `.md` skill would not be deployed.
+Asking before a change is left to Claude's own setting per tool
+("Always ask") and the skill's words; Nudge cannot see whether the
+owner was asked.
+
+**Alternatives considered:** A skill saved in Claude: a second copy to
+keep up by hand. The notes in Nudge's database now: planning-agent
+would have to read them from there too, or the two copies would drift
+apart. If planning-agent is retired, they move here first.
