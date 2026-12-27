@@ -46,14 +46,14 @@ import kotlinx.coroutines.delay
 /** What the Reschedule or Snooze sheet did, kept while the phone is
  * turned: the reminder is gone by then, so the sheet could not open
  * again. */
-class RescheduledModel : ViewModel() {
+class SheetModel : ViewModel() {
     data class Done(val title: String, val zone: ZoneId, val result: Rescheduled)
 
     var done by mutableStateOf<Done?>(null)
 
     /** The server's answer, kept here once seen: the worker keeps
      * only the last few. */
-    var outcome by mutableStateOf<CompleteOutcome?>(null)
+    var outcome by mutableStateOf<ChangeOutcome?>(null)
 
     /** The item's title and what Snooze came to. */
     var snoozed by mutableStateOf<Pair<String, RescheduleNotice>?>(null)
@@ -77,8 +77,8 @@ class RescheduledModel : ViewModel() {
  * what came of it, then closes; an item's closes at once, and the
  * lists under it say it.
  */
-class ReminderActivity : ComponentActivity() {
-    private val model: RescheduledModel by viewModels()
+class SheetActivity : ComponentActivity() {
+    private val model: SheetModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -187,11 +187,11 @@ class ReminderActivity : ComponentActivity() {
                 finish()
             }
             if (item.repeat != null) {
-                Option(ReminderChoices.nextTime(nextDay(item, today), today)) {
+                Option(SheetChoices.nextTime(nextDay(item, today), today)) {
                     move(item.id, occurrence, RescheduleTo.NextOccurrence, today)
                 }
             }
-            for (choice in ReminderChoices.reschedules(due, today)) {
+            for (choice in SheetChoices.reschedules(due, today)) {
                 Option(choice.label) {
                     move(item.id, occurrence, RescheduleTo.Day(choice.value), today)
                 }
@@ -255,7 +255,7 @@ class ReminderActivity : ComponentActivity() {
         val choose = { to: RescheduleTo ->
             // A second tap before the sheet changes is not a choice.
             if (model.done == null) {
-                model.done = RescheduledModel.Done(
+                model.done = SheetModel.Done(
                     title,
                     zone,
                     Alarms.reschedule(this, key, to),
@@ -268,11 +268,11 @@ class ReminderActivity : ComponentActivity() {
         val due = item?.due?.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         Sheet("Reschedule", title) {
             if (item?.repeat != null) {
-                Option(ReminderChoices.nextTime(nextDay(item, today), today)) {
+                Option(SheetChoices.nextTime(nextDay(item, today), today)) {
                     choose(RescheduleTo.NextOccurrence)
                 }
             }
-            for (choice in ReminderChoices.reschedules(due, today)) {
+            for (choice in SheetChoices.reschedules(due, today)) {
                 Option(choice.label) {
                     choose(RescheduleTo.Day(choice.value))
                 }
@@ -305,14 +305,14 @@ class ReminderActivity : ComponentActivity() {
      * date, and whether the server has it. Closes by itself once it
      * has gone well; a failure stays until it is closed. */
     @Composable
-    private fun DoneSheet(done: RescheduledModel.Done) {
+    private fun DoneSheet(done: SheetModel.Done) {
         model.undone?.let {
             NoticeSheet(done.title, it)
             return
         }
 
         val today by rememberToday(done.zone)
-        val outcomes by CompleteWorker.outcomes.collectAsState()
+        val outcomes by ChangeWorker.outcomes.collectAsState()
         val syncs by Syncer.finished.collectAsState()
         val moved = done.result as? Rescheduled.Moved
         val answer = moved?.let { outcomes[it.change.key] }
@@ -481,7 +481,7 @@ class ReminderActivity : ComponentActivity() {
         val dialog = TimePickerDialog(
             this,
             { _, hour, minute ->
-                val until = ReminderChoices.snoozeUntil(
+                val until = SheetChoices.snoozeUntil(
                     LocalTime.of(hour, minute),
                     ZonedDateTime.now(),
                 )

@@ -87,7 +87,7 @@ class NudgeClientTest {
         )
 
         val request = server.takeRequest()
-        assertEquals(CompleteOutcome.Done, outcome)
+        assertEquals(ChangeOutcome.Done, outcome)
         assertEquals("POST", request.method)
         assertEquals("/api/items/item-1/complete", request.path)
         assertEquals("key-1", request.getHeader("Idempotency-Key"))
@@ -109,11 +109,11 @@ class NudgeClientTest {
         server.enqueue(MockResponse().setResponseCode(404))
 
         assertEquals(
-            CompleteOutcome.Refused("The server answered 409."),
+            ChangeOutcome.Refused("The server answered 409."),
             client().complete(PendingComplete("item-1", "2026-11-20")),
         )
         assertEquals(
-            CompleteOutcome.Refused("The server answered 404."),
+            ChangeOutcome.Refused("The server answered 404."),
             client().complete(PendingComplete("item-1", null)),
         )
     }
@@ -144,7 +144,7 @@ class NudgeClientTest {
         )
 
         val request = server.takeRequest()
-        assertEquals(CompleteOutcome.Done, outcome)
+        assertEquals(ChangeOutcome.Done, outcome)
         assertEquals("PUT", request.method)
         assertEquals("/api/items/item-1/due", request.path)
         assertEquals("key-1", request.getHeader("Idempotency-Key"))
@@ -181,17 +181,17 @@ class NudgeClientTest {
         server.enqueue(MockResponse().setResponseCode(422))
 
         assertEquals(
-            CompleteOutcome.Done,
+            ChangeOutcome.Done,
             client().reschedule(
                 PendingReschedule("item-1", date = "2026-12-23", occurrence = "2026-12-22"),
             ),
         )
         assertEquals(
-            CompleteOutcome.Done,
+            ChangeOutcome.Done,
             client().complete(PendingComplete("item-1", "2026-12-22")),
         )
         assertEquals(
-            CompleteOutcome.Done,
+            ChangeOutcome.Done,
             client().write("DELETE", listOf("api", "items", "i"), null, "k"),
         )
     }
@@ -221,15 +221,15 @@ class NudgeClientTest {
 
         val pending = PendingComplete("item-1", null)
         assertEquals(
-            CompleteOutcome.Refused("It may have been completed already."),
+            ChangeOutcome.Refused("It may have been completed already."),
             client().complete(pending),
         )
         assertEquals(
-            CompleteOutcome.Refused("Give the item a title."),
+            ChangeOutcome.Refused("Give the item a title."),
             client().write("PATCH", listOf("api", "items", "i"), "{}", "k"),
         )
         assertEquals(
-            CompleteOutcome.Refused("The server answered 404."),
+            ChangeOutcome.Refused("The server answered 404."),
             client().complete(pending),
         )
     }
@@ -247,8 +247,8 @@ class NudgeClientTest {
         val again = client().createItem(body, "key-10")
 
         val request = server.takeRequest()
-        assertEquals(CompleteOutcome.Done, created)
-        assertEquals(CompleteOutcome.Refused("The server answered 409."), again)
+        assertEquals(ChangeOutcome.Done, created)
+        assertEquals(ChangeOutcome.Refused("The server answered 409."), again)
         assertEquals("POST", request.method)
         assertEquals("/api/items", request.path)
         assertEquals("key-9", request.getHeader("Idempotency-Key"))
@@ -268,8 +268,8 @@ class NudgeClientTest {
 
         val first = server.takeRequest()
         val second = server.takeRequest()
-        assertEquals(CompleteOutcome.Done, put)
-        assertEquals(CompleteOutcome.Refused("The server answered 404."), delete)
+        assertEquals(ChangeOutcome.Done, put)
+        assertEquals(ChangeOutcome.Refused("The server answered 404."), delete)
         assertEquals("PUT /api/items/i/contexts/c", "${first.method} ${first.path}")
         assertEquals(0L, first.bodySize)
         assertEquals("DELETE /api/items/i", "${second.method} ${second.path}")
@@ -298,7 +298,7 @@ class NudgeClientTest {
         val pending = PendingReschedule("item-1", skip = "2026-12-15")
 
         assertEquals(
-            CompleteOutcome.Refused("The server answered 409."),
+            ChangeOutcome.Refused("The server answered 409."),
             client().reschedule(pending),
         )
         try {

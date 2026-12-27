@@ -13,7 +13,7 @@ class NudgeApp : Application() {
         try {
             Alarms.refresh(this)
             if (Alarms.changes(this).load().isNotEmpty()) {
-                CompleteWorker.sendSoon(this)
+                ChangeWorker.sendSoon(this)
             }
             if (Alarms.deliveries(this).load().isNotEmpty()) {
                 DeliveryWorker.sendSoon(this)

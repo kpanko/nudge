@@ -127,7 +127,7 @@ data class RescheduleNotice(
          * the sheet has waited long enough for one. */
         fun of(
             result: Rescheduled,
-            outcome: CompleteOutcome?,
+            outcome: ChangeOutcome?,
             late: Boolean,
             today: LocalDate,
         ): RescheduleNotice = when (result) {
@@ -141,10 +141,10 @@ data class RescheduleNotice(
                     "still there, so you can pick a date instead.",
             )
 
-            is Rescheduled.Moved -> if (outcome is CompleteOutcome.Refused) {
+            is Rescheduled.Moved -> if (outcome is ChangeOutcome.Refused) {
                 failed(outcome.reason)
             } else {
-                moved(result.due, outcome == CompleteOutcome.Done, late, today)
+                moved(result.due, outcome == ChangeOutcome.Done, late, today)
             }
         }
 
@@ -181,11 +181,12 @@ data class RescheduleNotice(
     }
 }
 
-/** One offer on the reminder's Snooze or Reschedule sheet. */
+/** One offer on a sheet. */
 data class Choice<T>(val label: String, val value: T)
 
-/** What the reminder's sheets offer, worked out from the clock. */
-object ReminderChoices {
+/** What a reminder's or an item's sheet offers, worked out from
+ * the clock. */
+object SheetChoices {
     private val dayFormat: DateTimeFormatter
         get() = DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)
 

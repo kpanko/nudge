@@ -384,7 +384,7 @@ object Alarms {
         }
 
         if (action == ACTION_COMPLETE) {
-            CompleteWorker.sendSoon(context)
+            ChangeWorker.sendSoon(context)
             refresh(context)
         }
     }
@@ -443,7 +443,7 @@ object Alarms {
 
             // One it replaced is waiting again, with no worker.
             if (step.replaced.any { !it.sent }) {
-                CompleteWorker.sendSoon(context)
+                ChangeWorker.sendSoon(context)
             }
 
             val now = restored.firings.filter { it.itemId == itemId }
@@ -689,7 +689,7 @@ object Alarms {
      * sets the alarms of the item's new dates now. Those can be set
      * again later, so a failure here does not undo the change. */
     private fun changed(context: Context) {
-        CompleteWorker.sendSoon(context)
+        ChangeWorker.sendSoon(context)
         try {
             refresh(context)
         } catch (e: IOException) {
@@ -836,7 +836,7 @@ object Alarms {
             return null
         }
 
-        CompleteWorker.sendSoon(context)
+        ChangeWorker.sendSoon(context)
         _completed.value += 1
         return item.id
     }
@@ -893,7 +893,7 @@ object Alarms {
             return false
         }
 
-        CompleteWorker.sendSoon(context)
+        ChangeWorker.sendSoon(context)
         _completed.value += 1
         return true
     }
@@ -1128,7 +1128,7 @@ object Alarms {
         sheet: String,
         firing: Firing,
     ): PendingIntent {
-        val intent = Intent(context, ReminderActivity::class.java)
+        val intent = Intent(context, SheetActivity::class.java)
             .putExtra(EXTRA_KEY, firing.key)
             .putExtra(EXTRA_SHEET, sheet)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
