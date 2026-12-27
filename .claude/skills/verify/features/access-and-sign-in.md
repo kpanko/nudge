@@ -5,7 +5,8 @@ prove" in [../SKILL.md](../SKILL.md).
 
 ## Sub-features
 
-- API tokens: create, use, list, revoke, from the command line only
+- API tokens: create, use, list, revoke, from the command line or the
+  signed-in API keys page (`/keys`, browser test `ApiKeysTests`)
 - API refuses a missing, wrong or revoked token
 - Web UI locked when sign-in is not configured
 - Public endpoints: `/healthz`, `/openapi`
@@ -23,7 +24,7 @@ not configured, as on the launched app, it ends at
 Signed-in views (`nav.views`): Today `/today` (with a count), Inbox
 `/` or `/inbox`, Next `/next`, Projects `/projects`, Waiting
 `/waiting`, Someday `/someday`, Review `/review`, Missed `/missed`,
-Changes `/changes`. Items open at `/items/{id}`.
+Changes `/changes`, API keys `/keys`. Items open at `/items/{id}`.
 
 ## Driving it
 

@@ -1,0 +1,71 @@
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace Nudge.Web.UiTests;
+
+/// <summary>The API keys page in the browser: a key is made, copied
+/// and revoked, each step saying that it happened.</summary>
+public sealed class ApiKeysTests
+{
+    [PlaywrightFact]
+    public async Task AKey_IsMadeOnce_Copied_AndRevoked()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        await using var context = await browser.NewContextAsync(
+            new BrowserNewContextOptions
+            {
+                BaseURL = host.BaseAddress,
+                IgnoreHTTPSErrors = true,
+                Permissions = ["clipboard-read", "clipboard-write"],
+                ViewportSize = new ViewportSize { Width = 1280, Height = 800 },
+            });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/projects");
+        await page.GetByRole(
+            AriaRole.Button,
+            new() { Name = "Menu", Exact = true }).ClickAsync();
+        await page.GetByRole(
+            AriaRole.Link,
+            new() { Name = "API keys", Exact = true }).ClickAsync();
+        await Expect(page.Locator("h1")).ToHaveTextAsync("API keys");
+
+        await page.GetByLabel("What is the key for?").FillAsync("invented");
+        // A double click must not send the form twice: the second
+        // answer, a refusal, would hide the key.
+        await page.GetByRole(
+            AriaRole.Button,
+            new() { Name = "Create key" }).DblClickAsync();
+
+        var key = page.Locator("#new-key");
+        await Expect(key).ToBeVisibleAsync();
+        await Expect(page.Locator("form .error")).ToHaveCountAsync(0);
+        await Expect(page.GetByRole(
+            AriaRole.Button,
+            new() { Name = "Create key" })).ToBeEnabledAsync();
+        var copy = page.Locator("[data-copy='new-key']");
+        await copy.ClickAsync();
+        await Expect(copy).ToHaveTextAsync("Copied");
+        Assert.Equal(
+            await key.InputValueAsync(),
+            await page.EvaluateAsync<string>(
+                "() => navigator.clipboard.readText()"));
+        await Expect(copy).ToHaveTextAsync("Copy key");
+
+        // Revoking asks first.
+        var row = page.Locator("tr[data-key='invented']");
+        var revoke = row.GetByRole(
+            AriaRole.Button,
+            new() { Name = "Revoke invented", Exact = true });
+        await Expect(revoke).ToBeHiddenAsync();
+        await row.Locator("summary").ClickAsync();
+        await revoke.ClickAsync();
+
+        await Expect(page.Locator(".notice"))
+            .ToContainTextAsync("Revoked invented.");
+        await Expect(row).ToHaveCountAsync(0);
+        await Expect(key).ToHaveCountAsync(0);
+    }
+}

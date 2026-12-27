@@ -114,6 +114,7 @@ public sealed class PhoneLayoutTests
         ("/review", "More"),
         ("/missed", "More"),
         ("/changes", null),
+        ("/keys", null),
     ];
 
     [PlaywrightTheory]

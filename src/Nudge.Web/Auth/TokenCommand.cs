@@ -7,9 +7,10 @@ namespace Nudge.Web.Auth;
 /// <summary>
 /// The <c>token</c> command line, run as
 /// <c>dotnet Nudge.Web.dll token ...</c>. It manages API tokens
-/// directly in the database and does not start the web server; no
-/// HTTP endpoint can make or revoke a token, so a token cannot mint
-/// another.
+/// directly in the database and does not start the web server. The
+/// web's API keys page does the same for the owner signed in with
+/// Google; no request that sends a token can make or revoke one, so a
+/// token cannot mint another.
 /// </summary>
 public static class TokenCommand
 {
@@ -118,16 +119,7 @@ public static class TokenCommand
             switch (args)
             {
                 case ["create", var name]:
-                    // Names a phone sign-in makes are its own, so the
-                    // Phones page lists only phones.
-                    if (PhoneTokens.IsPhoneToken(name))
-                    {
-                        throw new TokenException(
-                            $"{name} is named as a phone sign-in names"
-                            + " its token. Choose another name.");
-                    }
-
-                    var (token, row) = await ApiTokens.CreateAsync(
+                    var (token, row) = await ApiKeys.CreateAsync(
                         db,
                         name,
                         clock.GetUtcNow());

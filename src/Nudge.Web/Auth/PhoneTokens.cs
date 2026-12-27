@@ -24,8 +24,8 @@ public sealed record SignedInPhone(
 /// <summary>
 /// The phones signed in with Google, and signing one out. Any number
 /// of phones can be signed in at once, each with a token of its own;
-/// tokens made by hand with the <c>token</c> command line are not
-/// phones and are left alone here. A phone's token is told by its
+/// tokens made by hand (<see cref="ApiKeys"/>) are not phones and are
+/// left alone here. A phone's token is told by its
 /// whole name, as <see cref="PhoneSignIn.TokenName"/> makes it, not
 /// by the prefix alone, which a name made by hand can share.
 /// </summary>

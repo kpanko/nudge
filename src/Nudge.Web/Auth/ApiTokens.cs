@@ -45,9 +45,9 @@ public static partial class ApiTokens
                 cancellationToken))
         {
             throw new TokenException(
-                $"A token named {name} already exists. Names are not"
-                + " reused, even after a token is revoked, so that the"
-                + " change log names one token.");
+                $"The name {name} already exists. Names are not reused,"
+                + " even after one is revoked, so that a name in the"
+                + " change log always means the same key.");
         }
 
         var token = Prefix
@@ -150,7 +150,7 @@ public static partial class ApiTokens
     {
         if (!NamePattern().IsMatch(name))
         {
-            return $"A token's name is 1 to"
+            return $"A name is 1 to"
                 + $" {ApiTokenConfiguration.MaxNameLength} letters,"
                 + " digits, '-', '_' or '.', such as planning-agent.";
         }
@@ -159,7 +159,7 @@ public static partial class ApiTokens
         // would be ambiguous.
         if (Guid.TryParse(name, out _))
         {
-            return "A token's name cannot look like an id.";
+            return "A name cannot look like an id.";
         }
 
         return null;

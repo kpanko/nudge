@@ -112,6 +112,7 @@ public sealed class NavCountTests : IAsyncLifetime
     [InlineData("/today", true)]
     [InlineData("/item", true)]
     [InlineData("/phones", false)]
+    [InlineData("/keys", false)]
     [InlineData("/deliveries", false)]
     [InlineData("/projects", true)]
     [InlineData("/waiting", true)]

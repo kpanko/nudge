@@ -9,8 +9,9 @@ namespace Nudge.Web.Data;
 /// Tokens are security state, not the owner's data: like
 /// <see cref="IdempotencyRecord"/>, they are not recorded in the
 /// change log, so no change ever holds a hash and no undo can bring
-/// a revoked token back. They are made and revoked with the
-/// <c>token</c> command line, never through the API.
+/// a revoked token back. They are made and revoked on the web's
+/// API keys page or with the <c>token</c> command line, never through
+/// the API.
 /// </remarks>
 public sealed class ApiToken
 {

@@ -4511,3 +4511,25 @@ owner was asked.
 keep up by hand. The notes in Nudge's database now: planning-agent
 would have to read them from there too, or the two copies would drift
 apart. If planning-agent is retired, they move here first.
+
+## 2026-12-27 The owner manages API keys on the web
+
+**Context:** Keys for programs could be made only with the `token`
+command line on the server, so that no request could make one. The owner
+finds that hard to use.
+
+**Decision:** Menu > API keys (`/keys`) makes, lists and revokes them.
+Making or revoking one needs the owner signed in with Google and the
+page's antiforgery token; an API key still opens no page and has no
+endpoint for keys, so a key cannot make another. The new key is in the
+answer to the form only, never in an address or stored: only its hash
+is kept. So the answer is not a redirect, and the browser sends the form
+once, as the answer to a second click would hide the key. Revoking asks
+first, since it cannot be undone. Names stay unique for good; spaces
+typed in one become dashes. Phones are not listed: they are on the
+Phones page. "Last change" comes from the change log, so a key used only
+for reading shows none. The command line stays.
+
+**Alternatives considered:** Recording each key's last use: a write on
+every request, for little more. Renaming keys: the change log holds the
+name, so older changes would seem to be another key's.

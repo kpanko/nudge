@@ -1,0 +1,261 @@
+@page "/keys"
+@using System.Text.RegularExpressions
+@inject UiQueries Queries
+@inject Nudge.Web.Data.NudgeDbContext Db
+@inject NavigationManager Navigation
+
+<PageTitle>API keys - Nudge</PageTitle>
+
+<h1>API keys</h1>
+<p class="hint">
+    A key lets a program, such as Claude or the planning agent, read
+    and change your tasks without signing in. Give each program its own
+    key, so that you can stop one without stopping the others, and the
+    <a href="/changes">Changes</a> page shows which one did what. Phones
+    sign in by themselves and are under <a href="/phones">Phones</a>.
+</p>
+
+@if (_created is { } made)
+{
+    @* In the answer to the form and nowhere else: only the key's hash
+       is stored, so it cannot be shown again. *@
+    <section class="new-key" role="status">
+        <h2>Key @made.Name created</h2>
+        <p>
+            Copy it now. Nudge does not keep it, so once you leave this
+            page it cannot be shown again.
+        </p>
+        <div class="field-row">
+            <input id="new-key"
+                   type="text"
+                   readonly
+                   autocomplete="off"
+                   spellcheck="false"
+                   aria-label="New key"
+                   value="@made.Token" />
+            <button type="button" data-copy="new-key">Copy key</button>
+        </div>
+    </section>
+}
+
+<form class="capture"
+      method="post"
+      @formname="create-key"
+      @onsubmit="CreateAsync"
+      data-enhance
+      data-send-once>
+    <AntiforgeryToken />
+    <label>
+        What is the key for?
+        <input name="Name"
+               value="@_name"
+               maxlength="@Nudge.Web.Data.ApiTokenConfiguration.MaxNameLength"
+               placeholder="claude"
+               required
+               autocomplete="off"
+               autocapitalize="none"
+               spellcheck="false" />
+    </label>
+    <button type="submit">Create key</button>
+    @if (_error is not null)
+    {
+        <p class="error" role="alert">@_error</p>
+    }
+</form>
+
+@* One form for every row, rendered even with no key left, so that a
+   form sent again from a page left open still finds it. *@
+<form method="post"
+      @formname="revoke-key"
+      @onsubmit="RevokeAsync"
+      data-enhance>
+    <AntiforgeryToken />
+    @if (Active.Count == 0)
+    {
+        <p class="empty">There are no active keys.</p>
+    }
+    else
+    {
+        @* Roles spelled out as on the Changes page. *@
+        <table class="changes" role="table">
+            <thead role="rowgroup">
+                <tr role="row">
+                    <th role="columnheader">Key</th>
+                    <th role="columnheader">Created</th>
+                    <th role="columnheader">Last change made with it</th>
+                    <th role="columnheader"></th>
+                </tr>
+            </thead>
+            <tbody role="rowgroup">
+                @foreach (var key in Active)
+                {
+                    <tr role="row" data-key="@key.Name">
+                        <td role="cell">@key.Name</td>
+                        <td role="cell" data-label="Created">
+                            @When(key.CreatedAt)
+                        </td>
+                        <td role="cell" data-label="Last change">
+                            @(key.LastChangeAt is { } at ? When(at) : "None yet")
+                        </td>
+                        <td role="cell">
+                            @* Two steps: a revoked key cannot be
+                               brought back. *@
+                            <details class="organize">
+                                <summary aria-label="@($"Revoke {key.Name}")">
+                                    Revoke
+                                </summary>
+                                <p>
+                                    Whatever uses @key.Name stops working
+                                    at once. This cannot be undone.
+                                </p>
+                                <button type="submit"
+                                        class="danger"
+                                        name="Key"
+                                        value="@key.Id">
+                                    Revoke @key.Name
+                                </button>
+                            </details>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</form>
+
+@if (Revoked.Count > 0)
+{
+    <details class="hint about">
+        <summary>Revoked keys (@Revoked.Count)</summary>
+        <p>These no longer work, and their names are not used again.</p>
+        <ul>
+            @foreach (var key in Revoked)
+            {
+                <li data-revoked-key="@key.Name">
+                    @key.Name, revoked @When(key.RevokedAt!.Value)
+                </li>
+            }
+        </ul>
+    </details>
+}
+
+<details class="hint about">
+    <summary>Where to put a key</summary>
+    <p>
+        Claude: add a custom connector with the address below, choose
+        API key as its sign-in method, sent as "Authorization: Bearer",
+        and paste the key.
+    </p>
+    <div class="field-row">
+        <input id="mcp-address"
+               type="text"
+               readonly
+               aria-label="Address for Claude"
+               value="@McpAddress" />
+        <button type="button" data-copy="mcp-address">Copy address</button>
+    </div>
+    <p>
+        Any other program: send the header
+        <code>Authorization: Bearer</code> and the key with each request
+        to <code>@(Navigation.BaseUri)api</code>.
+    </p>
+</details>
+
+@if (_revoked is { } name)
+{
+    <div class="notice" role="status">
+        <span>Revoked @name. It no longer works.</span>
+    </div>
+}
+
+@code {
+    private List<ApiKey> _keys = [];
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    /// <summary>The name for a new key, as typed.</summary>
+    [SupplyParameterFromForm(FormName = "create-key", Name = "Name")]
+    private string? NewName { get; set; }
+
+    /// <summary>The id of the key to revoke, from the button
+    /// pressed.</summary>
+    [SupplyParameterFromForm(FormName = "revoke-key")]
+    private Guid? Key { get; set; }
+
+    /// <summary>The id of the key just revoked, in the address so
+    /// that the page can say so. Text, since an address with a damaged
+    /// id must still open the page.</summary>
+    [SupplyParameterFromQuery(Name = "revoked")]
+    private string? RevokedId { get; set; }
+
+    /// <summary>The key just made. The token exists only while this
+    /// answer is written.</summary>
+    private (string Token, string Name)? _created;
+    private string? _name;
+    private string? _error;
+    private string? _revoked;
+
+    private List<ApiKey> Active =>
+        _keys.Where(key => key.RevokedAt is null).ToList();
+
+    private List<ApiKey> Revoked =>
+        _keys.Where(key => key.RevokedAt is not null).ToList();
+
+    private string McpAddress =>
+        Navigation.BaseUri.TrimEnd('/') + Nudge.Web.Mcp.McpSetup.Path;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // An answer may hold a new key: no copy is kept of it.
+        HttpContext!.Response.Headers.CacheControl = "no-store";
+        _keys = await ApiKeys.ListAsync(Db);
+        if (Guid.TryParse(RevokedId, out var id))
+        {
+            _revoked = Revoked.Find(key => key.Id == id)?.Name;
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        // A name has no spaces; "Claude on the laptop" is meant as
+        // Claude-on-the-laptop.
+        var name = Regex.Replace((NewName ?? "").Trim(), @"\s+", "-");
+        try
+        {
+            var (token, row) = await ApiKeys.CreateAsync(
+                Db,
+                name,
+                Queries.Now());
+            _created = (token, row.Name);
+        }
+        catch (TokenException e)
+        {
+            _name = NewName;
+            _error = e.Message;
+            return;
+        }
+
+        // No redirect: the next page could not show the key.
+        _revoked = null;
+        _keys = await ApiKeys.ListAsync(Db);
+    }
+
+    private async Task RevokeAsync()
+    {
+        // Already revoked (a form sent twice) is the same outcome.
+        if (Key is { } id)
+        {
+            await ApiKeys.RevokeAsync(Db, id, Queries.Now());
+        }
+
+        Navigation.NavigateTo(Key is { } gone
+            ? $"/keys?revoked={gone}"
+            : "/keys");
+    }
+
+    private string When(DateTimeOffset at)
+    {
+        return Plain.Instant(at, Queries.Zone, Queries.Today());
+    }
+}

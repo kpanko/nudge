@@ -2,7 +2,8 @@ namespace Nudge.Web.Tests.Ui;
 
 /// <summary>
 /// The lighter navigation, as a page is first sent: Changes, Phones,
-/// the planning agent and Sign out in the header's menu, out of the row of views; on a phone the
+/// API keys, the planning agent and Sign out in the header's menu,
+/// out of the row of views; on a phone the
 /// row is a bottom bar of Search, Today, Inbox, Next and Projects,
 /// with the rest behind More (its layout is checked in the browser tests).
 /// </summary>
@@ -45,7 +46,7 @@ public sealed class NavMenuTests : IAsyncLifetime
             button.GetAttribute("aria-controls")!)!;
         Assert.Same(button.NextElementSibling, menu);
         Assert.Equal(
-            ["Changes", "Phones", "Planning"],
+            ["Changes", "Phones", "API", "Planning"],
             Names(page, "#account-menu > a"));
         Assert.Equal(
             "/changes",
@@ -53,7 +54,10 @@ public sealed class NavMenuTests : IAsyncLifetime
         Assert.Equal(
             "/phones",
             menu.QuerySelectorAll("a")[1].GetAttribute("href"));
-        var agent = menu.QuerySelectorAll("a")[2];
+        Assert.Equal(
+            "/keys",
+            menu.QuerySelectorAll("a")[2].GetAttribute("href"));
+        var agent = menu.QuerySelectorAll("a")[3];
         Assert.Equal("Planning agent", agent.TextContent.Trim());
         Assert.Equal(PlanningAgentLink.Default, agent.GetAttribute("href"));
         Assert.Equal("_blank", agent.GetAttribute("target"));
@@ -77,7 +81,7 @@ public sealed class NavMenuTests : IAsyncLifetime
         var page = await UiPage.OpenAsync(host, "/");
 
         Assert.Equal(
-            ["Changes", "Phones"],
+            ["Changes", "Phones", "API"],
             Names(page, "#account-menu > a"));
     }
 

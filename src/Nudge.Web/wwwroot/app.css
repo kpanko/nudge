@@ -1645,6 +1645,29 @@ html:has(.notice) {
     border-bottom: 0;
 }
 
+form:has(> .changes) {
+    margin-bottom: var(--space-3);
+}
+
+/* A new API key, shown once (Keys.razor). */
+.new-key {
+    padding: var(--space-3);
+    margin-bottom: var(--space-4);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    overflow-wrap: anywhere;
+}
+
+.new-key h2,
+.new-key p {
+    margin: 0 0 var(--space-2);
+}
+
+.new-key input {
+    font-family: ui-monospace, monospace;
+}
+
 /* Phone: one row for the brand and sign out, one scrolling row for
    the views, and controls large enough to touch. */
 /* The item editor (ItemLive): title and notes, and beside them, or
@@ -2307,39 +2330,50 @@ body:has(.item-dialog[open]) {
         border-bottom: 0;
     }
 
-    .changes td:nth-child(1) {
+    .changes.log td:nth-child(1) {
         color: var(--muted);
         font-weight: 600;
     }
 
-    .changes td:nth-child(1)::before {
+    .changes.log td:nth-child(1)::before {
         content: "#";
     }
 
-    .changes td:nth-child(2) {
+    .changes.log td:nth-child(2) {
         color: var(--muted);
         font-size: 0.875rem;
     }
 
-    .changes td:nth-child(3) {
+    .changes.log td:nth-child(3) {
         grid-column: 1 / -1;
         grid-row: 2;
     }
 
-    .changes td:nth-child(4) {
+    .changes.log td:nth-child(4) {
         grid-column: 1 / -1;
         grid-row: 3;
         color: var(--muted);
         font-size: 0.875rem;
     }
 
-    .changes td:nth-child(4)::before {
+    .changes.log td:nth-child(4)::before {
         content: "by ";
     }
 
-    .changes td:nth-child(5) {
+    .changes.log td:nth-child(5) {
         grid-column: 3;
         grid-row: 1;
+    }
+
+    /* The other tables: one line for each cell, named where the
+       heading, which is out of sight, would be missed. */
+    .changes:not(.log) td {
+        grid-column: 1 / -1;
+    }
+
+    .changes td[data-label]::before {
+        content: attr(data-label) " ";
+        color: var(--muted);
     }
 }
 
