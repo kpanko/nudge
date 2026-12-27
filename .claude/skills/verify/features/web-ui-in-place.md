@@ -64,7 +64,8 @@ nv_expect "words: and names the change it took back" "$WORDS" \
 ```bash
 PAGES=
 for CLASS in InPlaceTests ItemDetailsTests CaptureHighlightTests \
-    QuickAddTests VisibleUndoTests InboxDisclosureTests; do
+    QuickAddTests VisibleUndoTests InboxDisclosureTests \
+    ChangesElsewhereTests; do
     PAGES="$PAGES${PAGES:+|}FullyQualifiedName~$CLASS"
 done
 nv_ui_smoke "$PAGES"
@@ -77,6 +78,7 @@ Today's rows (complete, move, undo in place) are in
 | Class | Covers |
 | --- | --- |
 | `InPlaceTests` | inbox capture, complete and undo with no page load; a repeating item advanced once; double clicks; lost connection |
+| `ChangesElsewhereTests` | an open list, project page, search or item dialog follows a change made through the API or in another tab; typing, an open date menu and a click about to land are not disturbed |
 | `InboxDisclosureTests` | Organize on demand, one row open at a time, processing |
 | `ItemDetailsTests` | every field of the item page, refusals under their field, Undo bar entries |
 | `CaptureHighlightTests` | date words at the end; the highlight agrees with the server; dismissal |

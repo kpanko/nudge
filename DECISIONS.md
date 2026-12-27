@@ -4442,3 +4442,38 @@ of the list being drawn again. A click on any other row counts at once.
 **Not changed:** Undo, the date menus and the inbox's Organize still
 wait out the hold, disabled. A page that could not reconnect and is
 reloaded forgets the click; its row then shows an empty ring.
+
+## 2026-12-26 An open page shows changes made elsewhere
+
+**Context:** A task completed on the phone stayed on an open web list
+until a reload or a write on that page. Only the header's counts caught
+up, within a minute. The owner wants the list to follow.
+
+**Decision:** `WriteRunner`, which every write goes through (web, REST,
+MCP, undo), raises `ChangeFeed`, a plain C# event, once a change is
+committed. The pages that update in place (Today, Inbox, Next, a
+project, Search, an item and its dialog) listen, and read again what
+they show over the connection they already have. The header's counts
+listen too, in place of the per-page `WriteSignal`. It is in memory
+only, which is enough while Nudge runs as one process. It carries
+nothing about the change, so a page never has to work out whether it is
+concerned. Nothing polls.
+
+A page does not redraw in the middle of what the owner is doing. It
+asks the browser first (`live.js`), which answers after 0.4 s without
+moving, typing or scrolling, with no date menu or project dialog open
+and no unsaved text in an item's editor. If a row still moves just as a
+click lands, a click on a complete button that was not there before the
+redraw is ignored for 0.4 s: this is the one exception to "No click on a
+complete button is dropped", as the click was meant for another row.
+
+**Alternatives considered:** Polling: slower to show, and more work for
+the same result. SignalR of our own, Redis or a queue: needed only with
+more than one server. Sending what changed: every list would need rules
+for whether the item belongs on it, which its query already has.
+
+**Not covered:** Waiting for, Someday, Missed, Projects, Changes and the
+weekly review are plain pages with no connection, and still need a
+reload. An import or a token command runs in a process of its own and is
+not seen until the next change. After a lost connection the list catches
+up within about 15 seconds of its return.

@@ -94,7 +94,6 @@ public static class WebUi
         services.AddScoped<UiQueries>();
         services.AddPhoneSignIn();
         services.AddScoped<WebWrites>();
-        services.AddScoped<WriteSignal>();
         services.AddScoped<ItemEdits>();
         services.AddOwnerAuthentication(signIn);
         return services;
