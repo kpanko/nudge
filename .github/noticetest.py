@@ -209,7 +209,7 @@ def dumped(i):
     return [l.strip() for l in t.splitlines()
             if re.search(r"android\.(title|text|bigText|subText)=", l) and i in l or "Back because" in l]
 import atexit
-NAMES = ("tab", "tab360", "tabbig", "after-update", "rang")
+NAMES = ("tab", "tab360", "tabbig", "after-update", "rang", "swiped")
 def pics():
   import base64
   from PIL import Image
@@ -240,7 +240,14 @@ def alarms():
         re.findall(r"RTC_WAKEUP #\d+: Alarm\{[^}]*" + re.escape(P) + r"\}[^#]*", t)))
 def tab():
     sh(f"am start -W -n {P}/nudge.android.MainActivity"); lists()
-    tap(lambda n: attr(n, "text").startswith("Notif"), "tab"); time.sleep(1)
+    for how in range(4):
+        n = [x for x in nodes() if attr(x, "text").startswith("Notif")][-1]
+        b = list(map(int, re.findall(r"\d+", attr(n, "bounds"))))
+        y = (b[1]+b[3])//2 - (70 if how % 2 else 0); print("tab tap", how, attr(n, "bounds"), attr(n, "package"), (b[0]+b[2])//2, y)
+        sh(f"input tap {(b[0]+b[2])//2} {y}"); time.sleep(2)
+        if "Snoozed" in texts(): return
+        print("not opened; focus:", sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'"), adb("logcat", "-d", "-t", "400").count("ntrusted"),
+              [l for l in adb("logcat", "-d", "-t", "400").splitlines() if re.search("ntrusted|InputDispatcher|occlu|Dropping", l)][-5:], flush=True)
 snooze("snoozed", "1 hour"); snooze("soon", "10 min")
 n0, when0 = alarms(); print("alarms before", n0, when0)
 check("two-alarms", n0 >= 2)
@@ -261,5 +268,15 @@ def moved():
     t = texts()
     return "Snoozed" in t and "Item soon" in t and t.index("Item soon") < t.index("Snoozed")
 check("rang", until(moved, 25) and bool(dumped("Item soon")), texts())
+# A swipe: the open screen says when it comes back
+sh("cmd statusbar expand-notifications"); time.sleep(2)
+for _ in range(6):
+    row = [n for n in nodes() if attr(n, "text") == "Item swiped"]
+    if row:
+        b = list(map(int, re.findall(r"\d+", attr(row[0], "bounds")))); y = (b[1]+b[3])//2
+        sh(f"input swipe 200 {y} 1050 {y} 200"); time.sleep(1)
+    if not dumped("Item swiped"): break
+    if not row: sh("input swipe 540 1500 540 1100 300"); time.sleep(1)
+sh("cmd statusbar collapse"); expect("swiped", "swiped away, back Today", t=10)
 print(adb("logcat", "-d", "-b", "crash")[-1500:])
 raise SystemExit("FAILED " + str(FAILS) if FAILS else 0)
