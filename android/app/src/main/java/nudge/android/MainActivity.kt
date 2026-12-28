@@ -57,6 +57,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -76,6 +77,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -95,6 +97,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -502,7 +505,7 @@ fun MainScreen(
                                 tab = index
                             },
                             icon = { TabIcon(icon, counts[index]) },
-                            label = { Text(name, maxLines = 1) },
+                            label = { TabLabel(name) },
                         )
                     }
                 }
@@ -980,6 +983,28 @@ private fun ProjectMenu(
         }
     }
 }
+
+/** A tab's name, made smaller until all of it fits: "Notifications"
+ * is wider than a fifth of a phone's screen. */
+@Composable
+private fun TabLabel(name: String) {
+    val style = LocalTextStyle.current
+    var scale by remember(name) { mutableFloatStateOf(1f) }
+    Text(
+        name,
+        maxLines = 1,
+        softWrap = false,
+        fontSize = style.fontSize * scale,
+        letterSpacing = if (scale < 1f) 0.sp else style.letterSpacing,
+        onTextLayout = {
+            if (it.hasVisualOverflow && scale > SMALLEST_LABEL) {
+                scale -= 0.05f
+            }
+        },
+    )
+}
+
+private const val SMALLEST_LABEL = 0.6f
 
 @Composable
 private fun TabIcon(icon: ImageVector, count: Int) {
