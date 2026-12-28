@@ -435,7 +435,7 @@ fun MainScreen(
     ) { result ->
         val itemId = result.data?.getStringExtra(Alarms.EXTRA_ITEM)
         if (result.resultCode == Activity.RESULT_OK && itemId != null) {
-            val occurrence = result.data?.getStringExtra(ReminderActivity.EXTRA_OCCURRENCE)
+            val occurrence = result.data?.getStringExtra(SheetActivity.EXTRA_OCCURRENCE)
             val item = state.copy?.items?.find { it.id == itemId }
             if (item == null || item.repeat?.occurrence != occurrence) {
                 Feedback.say(context, "Could not complete it. Open it again.")
@@ -446,7 +446,7 @@ fun MainScreen(
     }
     val openMenu = { item: ItemView ->
         menu.launch(
-            Intent(context, ReminderActivity::class.java)
+            Intent(context, SheetActivity::class.java)
                 .putExtra(Alarms.EXTRA_ITEM, item.id),
         )
     }

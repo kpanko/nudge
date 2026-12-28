@@ -26,7 +26,7 @@ class Before(
 /**
  * Undo for what is done on a reminder, in an item's menu and in the
  * editor. The change is queued and shown at once as ever, but
- * [CompleteWorker] holds it back for [HOLD_MS], or until the offer to
+ * [ChangeWorker] holds it back for [HOLD_MS], or until the offer to
  * undo it goes. Undo then takes it off the queue, and the server
  * never hears of it, so it works with no signal and cannot be
  * refused. The holds are kept in memory: if the process dies the

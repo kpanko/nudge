@@ -18,14 +18,14 @@ class RescheduleTest {
 
     @Test
     fun snoozeUntil_ALaterTimeToday_IsToday() {
-        val until = ReminderChoices.snoozeUntil(LocalTime.of(17, 0), now)
+        val until = SheetChoices.snoozeUntil(LocalTime.of(17, 0), now)
 
         assertEquals(ZonedDateTime.of(2026, 12, 15, 17, 0, 0, 0, zone), until)
     }
 
     @Test
     fun snoozeUntil_ATimeThatHasPassed_IsTomorrow() {
-        val until = ReminderChoices.snoozeUntil(LocalTime.of(6, 30), now)
+        val until = SheetChoices.snoozeUntil(LocalTime.of(6, 30), now)
 
         assertEquals(ZonedDateTime.of(2026, 12, 16, 6, 30, 0, 0, zone), until)
     }
@@ -34,7 +34,7 @@ class RescheduleTest {
     fun reschedules_DueToday_OfferTomorrow_AWeekLater_AndNextMonday() {
         val today = now.toLocalDate()
 
-        val days = ReminderChoices.reschedules(today, today).map { it.value }
+        val days = SheetChoices.reschedules(today, today).map { it.value }
 
         assertEquals(
             listOf(
@@ -51,7 +51,7 @@ class RescheduleTest {
         val today = now.toLocalDate()
 
         for (due in listOf(null, today.minusDays(3), today.plusDays(2))) {
-            val choices = ReminderChoices.reschedules(due, today)
+            val choices = SheetChoices.reschedules(due, today)
 
             assertEquals("Today (Tue 15 Dec)", choices[0].label)
             assertEquals(today, choices[0].value)
@@ -63,7 +63,7 @@ class RescheduleTest {
     fun reschedules_AWeekAfterALongOverdueDate_IsAWeekFromToday() {
         val today = now.toLocalDate()
 
-        val days = ReminderChoices
+        val days = SheetChoices
             .reschedules(LocalDate.of(2026, 11, 1), today)
             .map { it.value }
 
@@ -74,7 +74,7 @@ class RescheduleTest {
     fun reschedules_OnASunday_OfferMondayOnce() {
         val sunday = LocalDate.of(2026, 12, 20)
 
-        val days = ReminderChoices.reschedules(null, sunday).map { it.value }
+        val days = SheetChoices.reschedules(null, sunday).map { it.value }
 
         assertEquals(days.distinct(), days)
         assertEquals(
@@ -114,7 +114,7 @@ class RescheduleTest {
         val late = ZonedDateTime.of(2026, 11, 1, 1, 15, 0, 0, zone)
             .withLaterOffsetAtOverlap()
 
-        val until = ReminderChoices.snoozeUntil(LocalTime.of(1, 30), late)
+        val until = SheetChoices.snoozeUntil(LocalTime.of(1, 30), late)
 
         assertEquals(late.plusMinutes(15).toInstant(), until.toInstant())
     }
@@ -124,7 +124,7 @@ class RescheduleTest {
         // 02:30 did not exist on 8 March 2026 in New York.
         val morning = ZonedDateTime.of(2026, 3, 8, 4, 0, 0, 0, zone)
 
-        val until = ReminderChoices.snoozeUntil(LocalTime.of(2, 30), morning)
+        val until = SheetChoices.snoozeUntil(LocalTime.of(2, 30), morning)
 
         assertEquals(ZonedDateTime.of(2026, 3, 9, 2, 30, 0, 0, zone), until)
     }
@@ -207,14 +207,14 @@ class RescheduleTest {
 
     private fun notice(
         result: Rescheduled,
-        outcome: CompleteOutcome? = null,
+        outcome: ChangeOutcome? = null,
         late: Boolean = false,
     ) = RescheduleNotice.of(result, outcome, late, now.toLocalDate())
 
     @Test
     fun notice_AfterAMove_ShowsTheDate_WhileItSyncs_AndOnceSynced() {
         val waiting = notice(moved)
-        val synced = notice(moved, CompleteOutcome.Done)
+        val synced = notice(moved, ChangeOutcome.Done)
 
         assertEquals("Tomorrow, Wed 16 Dec at 09:00", waiting.date)
         assertEquals("Saved on this phone. Syncing…", waiting.note)
@@ -235,7 +235,7 @@ class RescheduleTest {
 
     @Test
     fun notice_Refused_ShowsWhy_AndNoDate_AndStays() {
-        val refused = notice(moved, CompleteOutcome.Refused("It has moved on."), late = true)
+        val refused = notice(moved, ChangeOutcome.Refused("It has moved on."), late = true)
 
         assertEquals("Not rescheduled", refused.heading)
         assertEquals(null, refused.date)
@@ -248,8 +248,8 @@ class RescheduleTest {
         val unknown = moved.copy(due = null)
 
         assertEquals("To the next time it repeats", notice(unknown).date)
-        assertFalse(notice(unknown, CompleteOutcome.Done).closes)
-        assertTrue(notice(unknown, CompleteOutcome.Done, late = true).closes)
+        assertFalse(notice(unknown, ChangeOutcome.Done).closes)
+        assertTrue(notice(unknown, ChangeOutcome.Done, late = true).closes)
     }
 
     @Test
@@ -267,14 +267,14 @@ class RescheduleTest {
     fun nextTime_NamesTheDay_WithItsYearIfNotThisOne() {
         val today = now.toLocalDate()
 
-        assertEquals("Next time it repeats", ReminderChoices.nextTime(null, today))
+        assertEquals("Next time it repeats", SheetChoices.nextTime(null, today))
         assertEquals(
             "Next time it repeats (Tue 22 Dec)",
-            ReminderChoices.nextTime(LocalDate.of(2026, 12, 22), today),
+            SheetChoices.nextTime(LocalDate.of(2026, 12, 22), today),
         )
         assertEquals(
             "Next time it repeats (Wed 15 Dec 2027)",
-            ReminderChoices.nextTime(LocalDate.of(2027, 12, 15), today),
+            SheetChoices.nextTime(LocalDate.of(2027, 12, 15), today),
         )
     }
 

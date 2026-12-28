@@ -61,9 +61,10 @@
         android:exported="false"
         android:windowSoftInputMode="adjustResize" />
 
-    <!-- The reminder's Snooze and Reschedule sheets (Alarms.kt). -->
+    <!-- A reminder's Snooze and Reschedule sheets, and the sheet of
+         an item tapped in the lists. -->
     <activity
-        android:name=".ReminderActivity"
+        android:name=".SheetActivity"
         android:exported="false"
         android:excludeFromRecents="true"
         android:taskAffinity=""

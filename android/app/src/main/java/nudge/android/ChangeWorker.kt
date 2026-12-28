@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.update
  * it is saved (see [Syncer]), so the copy never shows the item as it
  * was in between.
  */
-class CompleteWorker(
+class ChangeWorker(
     context: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
@@ -67,14 +67,14 @@ class CompleteWorker(
             try {
                 val outcome = send(client, pending)
                 answered(pending.key, outcome)
-                if (outcome == CompleteOutcome.Done) {
+                if (outcome == ChangeOutcome.Done) {
                     // Read as the answer comes, so a send just after
                     // midnight keeps the day the server took it.
                     queue.markSent(pending.key, LocalDate.now(zone))
                     continue
                 }
 
-                if (outcome is CompleteOutcome.Refused
+                if (outcome is ChangeOutcome.Refused
                     && refusedItems.add(pending.itemId)
                 ) {
                     tell(pending, outcome, titles)
@@ -107,7 +107,7 @@ class CompleteWorker(
     private suspend fun send(
         client: NudgeClient,
         pending: PendingChange,
-    ): CompleteOutcome = when (pending.kind) {
+    ): ChangeOutcome = when (pending.kind) {
         ChangeRow.COMPLETE -> client.complete(
             PendingComplete(pending.itemId, pending.occurrence, pending.key),
         )
@@ -184,7 +184,7 @@ class CompleteWorker(
             ?: UNREADABLE
 
         // A kind from a newer version of the app, after a downgrade.
-        else -> CompleteOutcome.Refused(
+        else -> ChangeOutcome.Refused(
             "This version of the app does not know this change.",
         )
     }
@@ -208,7 +208,7 @@ class CompleteWorker(
      * queue. */
     private fun tell(
         pending: PendingChange,
-        outcome: CompleteOutcome.Refused,
+        outcome: ChangeOutcome.Refused,
         titles: Map<String, String>,
     ) {
         val refusal = Refusal(
@@ -235,28 +235,32 @@ class CompleteWorker(
         /** How many answers [outcomes] keeps. */
         private const val OUTCOMES = 20
 
-        private val _outcomes = MutableStateFlow<Map<String, CompleteOutcome>>(emptyMap())
+        private val _outcomes = MutableStateFlow<Map<String, ChangeOutcome>>(emptyMap())
 
         /** The server's last answers by change key, for a sheet still
          * open on a change it made; gone with the process. */
-        val outcomes: StateFlow<Map<String, CompleteOutcome>> = _outcomes
+        val outcomes: StateFlow<Map<String, ChangeOutcome>> = _outcomes
 
-        private fun answered(key: String, outcome: CompleteOutcome) =
+        private fun answered(key: String, outcome: ChangeOutcome) =
             _outcomes.update { before ->
                 (before.toList() + (key to outcome)).takeLast(OUTCOMES).toMap()
             }
 
-        private const val NAME = "send-completes"
+        // Not "send-completes", which older versions used:
+        // WorkManager keeps the class name with the work, so what they
+        // left waiting names a class that is gone, and it fails. Work
+        // added under the same name would fail with it.
+        private const val NAME = "send-changes"
 
         private val UNREADABLE =
-            CompleteOutcome.Refused("The phone could not read this change.")
+            ChangeOutcome.Refused("The phone could not read this change.")
 
-        private val NOT_SENT = CompleteOutcome.Refused(
+        private val NOT_SENT = ChangeOutcome.Refused(
             "Not sent, because the new date it starts from was refused.",
         )
 
         fun sendSoon(context: Context) {
-            val request = OneTimeWorkRequestBuilder<CompleteWorker>()
+            val request = OneTimeWorkRequestBuilder<ChangeWorker>()
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)

@@ -210,7 +210,7 @@ class EditActivity : ComponentActivity() {
                             draft = draft.copy(due = it)
                         }
                     }) {
-                        Text(due?.let { ReminderChoices.dayLabel(it) } ?: "No date")
+                        Text(due?.let { SheetChoices.dayLabel(it) } ?: "No date")
                     }
                     if (draft.repeat == null && due != null) {
                         TextButton(onClick = {

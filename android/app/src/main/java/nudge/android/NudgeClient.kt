@@ -26,14 +26,14 @@ data class SignedIn(val token: String, val name: String)
 class SyncFailure(message: String) : Exception(message)
 
 /** What the server made of a change sent from the phone. */
-sealed interface CompleteOutcome {
+sealed interface ChangeOutcome {
     /** Done, now or by an earlier send of the same key. */
-    data object Done : CompleteOutcome
+    data object Done : ChangeOutcome
 
     /** Refused for good (already completed, deleted, not the
      * current occurrence): the server's state stands. [reason] is
      * the server's own words, or its status code. */
-    data class Refused(val reason: String) : CompleteOutcome
+    data class Refused(val reason: String) : ChangeOutcome
 }
 
 /**
@@ -94,11 +94,11 @@ class NudgeClient(
 
     /**
      * POST /api/items/{id}/complete with an idempotency key. A
-     * refusal the server will repeat is [CompleteOutcome.Refused];
+     * refusal the server will repeat is [ChangeOutcome.Refused];
      * one that may pass later (no connection, token refused, a
      * server error) throws [SyncFailure].
      */
-    suspend fun complete(pending: PendingComplete): CompleteOutcome =
+    suspend fun complete(pending: PendingComplete): ChangeOutcome =
         withContext(Dispatchers.IO) {
             val url = base().newBuilder()
                 .addPathSegments("api/items")
@@ -119,7 +119,7 @@ class NudgeClient(
             try {
                 http.newCall(request).execute().use { response ->
                     when (response.code) {
-                        in 200..299, KEY_USED -> CompleteOutcome.Done
+                        in 200..299, KEY_USED -> ChangeOutcome.Done
                         401 -> throw SyncFailure(
                             "The server refused the API token.",
                         )
@@ -146,7 +146,7 @@ class NudgeClient(
      * next occurrence, with an idempotency key: moves the item,
      * keeping a repeating item's rule. Answers as [complete] does.
      */
-    suspend fun reschedule(pending: PendingReschedule): CompleteOutcome =
+    suspend fun reschedule(pending: PendingReschedule): ChangeOutcome =
         withContext(Dispatchers.IO) {
             val skip = pending.skip
             val url = base().newBuilder()
@@ -179,7 +179,7 @@ class NudgeClient(
             try {
                 http.newCall(request).execute().use { response ->
                     when (response.code) {
-                        in 200..299, KEY_USED -> CompleteOutcome.Done
+                        in 200..299, KEY_USED -> ChangeOutcome.Done
                         401, 408, 429 -> throw SyncFailure(
                             "The server answered ${response.code}.",
                         )
@@ -202,7 +202,7 @@ class NudgeClient(
      * with an idempotency key. Answers as [complete] does; a 409 (an
      * item has that id) is a refusal for good.
      */
-    suspend fun createItem(json: String, key: String): CompleteOutcome =
+    suspend fun createItem(json: String, key: String): ChangeOutcome =
         write("POST", listOf("api", "items"), json, key)
 
     /**
@@ -215,7 +215,7 @@ class NudgeClient(
         path: List<String>,
         json: String?,
         key: String,
-    ): CompleteOutcome = withContext(Dispatchers.IO) {
+    ): ChangeOutcome = withContext(Dispatchers.IO) {
         val url = base().newBuilder()
             .apply { path.forEach { addPathSegment(it) } }
             .build()
@@ -231,7 +231,7 @@ class NudgeClient(
         try {
             http.newCall(request).execute().use { response ->
                 when (response.code) {
-                    in 200..299, KEY_USED -> CompleteOutcome.Done
+                    in 200..299, KEY_USED -> ChangeOutcome.Done
                     401, 408, 429 -> throw SyncFailure(
                         "The server answered ${response.code}.",
                     )
@@ -252,7 +252,7 @@ class NudgeClient(
     /** A refusal for good, with the reason the server gave: its
      * problem's detail, else its first field error, else its
      * title. */
-    private fun refused(response: Response): CompleteOutcome.Refused {
+    private fun refused(response: Response): ChangeOutcome.Refused {
         val problem = try {
             response.body?.string()
                 ?.let { NudgeJson.parseToJsonElement(it) as? JsonObject }
@@ -268,7 +268,7 @@ class NudgeClient(
             .firstNotNullOfOrNull {
                 (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
             }
-        return CompleteOutcome.Refused(
+        return ChangeOutcome.Refused(
             said ?: "The server answered ${response.code}.",
         )
     }
