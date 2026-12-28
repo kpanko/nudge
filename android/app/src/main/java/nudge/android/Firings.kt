@@ -381,8 +381,10 @@ fun openReminders(
         .filter { it.fireAtMs <= nowMs && !it.completed && !it.rescheduled }
         .filter { it.itemId !in hidden && it.itemId in items }
         .sortedBy { it.fireAtMs }
-    val (snoozed, due) = open.partition { (it.snoozedUntilMs ?: 0) > nowMs }
-    val (missed, active) = due.partition { it.state == FiringState.Done }
+    // Done first: one put down while snoozed (a move the server then
+    // refused) keeps its snooze's end, but does not ring again.
+    val (missed, waiting) = open.partition { it.state == FiringState.Done }
+    val (snoozed, active) = waiting.partition { (it.snoozedUntilMs ?: 0) > nowMs }
     fun row(firing: Firing, backAtMs: Long? = null) =
         OpenReminder(items.getValue(firing.itemId), firing.fireAtMs, firing.key, backAtMs)
     return OpenReminders(
@@ -400,6 +402,15 @@ fun openReminders(
         missed = missed.map { row(it) },
     )
 }
+
+/** When [openReminders] next changes by the clock alone; null if
+ * nothing in [book] is still to come. */
+fun nextTurn(book: FiringBook, nowMs: Long): Long? =
+    book.firings
+        .filter { it.state != FiringState.Done }
+        .flatMap { listOfNotNull(it.fireAtMs, it.alarmAtMs, it.snoozedUntilMs) }
+        .filter { it > nowMs }
+        .minOrNull()
 
 /** Keeps a [FiringBook] in the database, saved whole as
  * [CopyStore] saves. */

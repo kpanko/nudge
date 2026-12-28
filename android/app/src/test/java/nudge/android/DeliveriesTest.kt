@@ -157,6 +157,9 @@ class DeliveriesTest {
                     alarmAtMs = now + minute,
                 ),
                 firing("quieted").copy(state = FiringState.Done),
+                // Put down while snoozed, by a move that was refused.
+                firing("refused", snoozedUntilMs = now + minute)
+                    .copy(state = FiringState.Done),
                 firing("moved").copy(state = FiringState.Done, rescheduled = true),
                 firing("hidden"),
                 firing("gone"),
@@ -164,7 +167,7 @@ class DeliveriesTest {
         )
         val copy = copyWith(
             "due", "later", "done", "snoozedLong", "snoozed", "snoozeOver",
-            "swiped", "quieted", "moved", "hidden",
+            "swiped", "quieted", "refused", "moved", "hidden",
         )
 
         val open = openReminders(copy, book, setOf("hidden"), now)
@@ -177,8 +180,25 @@ class DeliveriesTest {
             listOf("snoozed" to now + minute, "snoozedLong" to now + 60 * minute),
             open.snoozed.map { it.item.id to it.backAtMs },
         )
-        assertEquals(listOf("quieted"), open.missed.map { it.item.id })
-        assertEquals(4, open.unanswered)
+        assertEquals(listOf("quieted", "refused"), open.missed.map { it.item.id })
+        assertEquals(5, open.unanswered)
+    }
+
+    @Test
+    fun nextTurn_IsTheFirstTimeStillToCome() {
+        val book = FiringBook(
+            listOf(
+                firing("due"),
+                firing("put down", snoozedUntilMs = now + minute)
+                    .copy(state = FiringState.Done),
+                firing("snoozed", snoozedUntilMs = now + 3 * minute),
+                firing("later", fireAt = now + 5 * minute),
+            ),
+        )
+
+        assertEquals(now + 3 * minute, nextTurn(book, now))
+        assertEquals(now + 5 * minute, nextTurn(book, now + 3 * minute))
+        assertNull(nextTurn(book, now + 5 * minute))
     }
 
     @Test
