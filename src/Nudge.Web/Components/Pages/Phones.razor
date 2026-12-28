@@ -11,8 +11,8 @@
     The phones signed in to the Nudge app with Google. Each phone
     signs in on its own and keeps its own copy, and every one of them
     sounds the alarm for each reminder. Signing a phone out here stops
-    it syncing; it can sign in again from the app. Tokens made on the
-    server with the token command line are not listed.
+    it syncing; it can sign in again from the app. Keys for other
+    programs are under <a href="/keys">API keys</a>.
 </p>
 
 @* One form for every row, rendered even with no phone left, so that
@@ -48,7 +48,7 @@
                                 @(" ")<span class="fact">no pushes yet</span>
                             }
                         </td>
-                        <td role="cell">
+                        <td role="cell" data-label="Signed in">
                             @Plain.Instant(
                                 phone.SignedInAt,
                                 Queries.Zone,

@@ -278,18 +278,35 @@ public sealed class ReminderAlertTests
         var said = page.Locator("#reminder-alerts .said");
         await Named(said, "Undo").ClickAsync();
         await Expect(said).ToContainTextAsync("your phone may stay quiet");
-        await page.RunAndWaitForResponseAsync(
-            () => page.Clock.RunForAsync(61_000),
-            "**" + ReminderAlertEndpoints.DuePath);
+        await RunClockUntilAsync(page, ReminderAlertEndpoints.DuePath);
         await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
         Assert.Equal(1, await AnswersAsync(host));
 
         await page.UnrouteAsync("**" + ReminderAlertEndpoints.AnswerPath);
-        await page.RunAndWaitForResponseAsync(
-            () => page.Clock.RunForAsync(61_000),
-            "**" + ReminderAlertEndpoints.AnswerPath);
+        await RunClockUntilAsync(page, ReminderAlertEndpoints.AnswerPath);
         await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
         Assert.Equal(0, await AnswersAsync(host));
+    }
+
+    /// <summary>Moves the page's clock on, a minute at a time, until
+    /// it has asked the server for this path. Once is not always
+    /// enough: the page sets the timer for its next look only after it
+    /// has read the last answer, which can be after the clock has
+    /// moved.</summary>
+    private static Task RunClockUntilAsync(IPage page, string path)
+    {
+        var answered = page.WaitForResponseAsync("**" + path);
+        return RunAsync();
+
+        async Task RunAsync()
+        {
+            do
+            {
+                await page.Clock.RunForAsync(61_000);
+            }
+            while (await Task.WhenAny(answered, Task.Delay(500)) != answered);
+            await answered;
+        }
     }
 
     // The server leaves it out while it is snoozed, but the page keeps

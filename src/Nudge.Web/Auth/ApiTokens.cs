@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Nudge.Web.Data;
 
@@ -18,6 +19,9 @@ public static partial class ApiTokens
     public const string Prefix = "nudge_";
 
     private const int RandomBytes = 32;
+
+    /// <summary>SQLITE_CONSTRAINT_UNIQUE.</summary>
+    private const int UniqueConstraint = 2067;
 
     /// <summary>32 bytes in base64url, without padding.</summary>
     private const int EncodedLength = 43;
@@ -44,10 +48,7 @@ public static partial class ApiTokens
                 token => token.Name == name,
                 cancellationToken))
         {
-            throw new TokenException(
-                $"A token named {name} already exists. Names are not"
-                + " reused, even after a token is revoked, so that the"
-                + " change log names one token.");
+            throw NameTaken(name);
         }
 
         var token = Prefix
@@ -55,8 +56,30 @@ public static partial class ApiTokens
                 RandomNumberGenerator.GetBytes(RandomBytes));
         var row = new ApiToken(name, Hash(token), now);
         db.ApiTokens.Add(row);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException e) when (
+            e.InnerException is SqliteException
+            {
+                SqliteExtendedErrorCode: UniqueConstraint,
+            })
+        {
+            // Another request took the name since the look above.
+            db.Entry(row).State = EntityState.Detached;
+            throw NameTaken(name);
+        }
+
         return (token, row);
+    }
+
+    private static TokenException NameTaken(string name)
+    {
+        return new TokenException(
+            $"The name {name} already exists. Names are not reused,"
+            + " even after one is revoked, so that a name in the"
+            + " change log always means the same key.");
     }
 
     /// <summary>Every token, oldest first.</summary>
@@ -150,7 +173,7 @@ public static partial class ApiTokens
     {
         if (!NamePattern().IsMatch(name))
         {
-            return $"A token's name is 1 to"
+            return $"A name is 1 to"
                 + $" {ApiTokenConfiguration.MaxNameLength} letters,"
                 + " digits, '-', '_' or '.', such as planning-agent.";
         }
@@ -159,7 +182,7 @@ public static partial class ApiTokens
         // would be ambiguous.
         if (Guid.TryParse(name, out _))
         {
-            return "A token's name cannot look like an id.";
+            return "A name cannot look like an id.";
         }
 
         return null;
