@@ -10,6 +10,7 @@
     window.nudgeKeys = true;
 
     const saidFor = 2000;
+    const answerDeadline = 10000;
 
     async function copy(field) {
         try {
@@ -58,6 +59,14 @@
             return;
         }
         sending.add(form);
+        // The key may have been made all the same, so the form is not
+        // offered again: it says to reload. A late answer still takes
+        // its place.
+        setTimeout(() => {
+            if (sending.has(form)) {
+                form.querySelector("[data-unanswered]").hidden = false;
+            }
+        }, answerDeadline);
     }, true);
 
     // The answer is on the page.

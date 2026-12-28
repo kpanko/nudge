@@ -90,8 +90,9 @@ public static class ApiKeys
         DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {
+        // Tracked, so that the revoking below works on this same row
+        // even if another request revokes it in between.
         var row = await db.ApiTokens
-            .AsNoTracking()
             .SingleOrDefaultAsync(token => token.Id == id, cancellationToken);
         if (row is not { RevokedAt: null }
             || PhoneTokens.IsPhoneToken(row.Name))

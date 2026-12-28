@@ -133,7 +133,7 @@ public sealed class ApiKeysPageTests : IDisposable
         var page = await CreateAsync(name);
 
         Assert.Null(NewKey(page));
-        Assert.Contains(why, Assert.Single(page.Texts("form .error")));
+        Assert.Contains(why, Assert.Single(page.Texts("form .error:not([hidden])")));
         Assert.Equal(name, page.Fields("create-key")["Name"]);
         Assert.Equal(1, _host.Count("ApiTokens"));
     }

@@ -54,7 +54,7 @@ public sealed class ApiKeysTests
 
         var key = page.Locator("#new-key");
         await Expect(key).ToBeVisibleAsync();
-        await Expect(page.Locator("form .error")).ToHaveCountAsync(0);
+        await Expect(page.Locator("form .error:not([hidden])")).ToHaveCountAsync(0);
         Assert.Equal(1, posts);
         await cdp.SendAsync(
             "Emulation.setCPUThrottlingRate",
@@ -81,5 +81,37 @@ public sealed class ApiKeysTests
             .ToContainTextAsync("Revoked invented.");
         await Expect(row).ToHaveCountAsync(0);
         await Expect(key).ToHaveCountAsync(0);
+    }
+
+    [PlaywrightFact]
+    public async Task Create_WithNoAnswer_SaysToReload()
+    {
+        await using var host = await BrowserHost.StartAsync();
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(
+            new BrowserTypeLaunchOptions { Headless = true });
+        await using var context = await browser.NewContextAsync(
+            new BrowserNewContextOptions
+            {
+                BaseURL = host.BaseAddress,
+                IgnoreHTTPSErrors = true,
+            });
+        var page = await context.NewPageAsync();
+        await page.Clock.InstallAsync();
+        await page.GotoAsync("/keys");
+        await page.RouteAsync("**/keys", route => route.AbortAsync());
+        var said = page.Locator("[data-unanswered]");
+
+        await page.GetByLabel("What is the key for?").FillAsync("invented");
+        var failed = new TaskCompletionSource();
+        page.RequestFailed += (_, _) => failed.TrySetResult();
+        await page.GetByRole(
+            AriaRole.Button,
+            new() { Name = "Create key" }).ClickAsync();
+        await failed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Expect(said).ToBeHiddenAsync();
+        await page.Clock.RunForAsync(11_000);
+
+        await Expect(said).ToBeVisibleAsync();
     }
 }

@@ -61,6 +61,12 @@
     {
         <p class="error" role="alert">@_error</p>
     }
+    @* Shown by keys.js when no answer comes. *@
+    <p class="error" role="alert" data-unanswered hidden>
+        Nudge has not answered. Reload the page to see whether the key was
+        made. If it is in the list, revoke it and make one with another
+        name.
+    </p>
 </form>
 
 @* One form for every row, rendered even with no key left, so that a
@@ -228,6 +234,9 @@
                 name,
                 Queries.Now());
             _created = (token, row.Name);
+            // Not read again: were that to fail, the key would never
+            // be seen.
+            _keys.Add(new ApiKey(row.Id, row.Name, row.CreatedAt, null, null));
         }
         catch (TokenException e)
         {
@@ -238,7 +247,6 @@
 
         // No redirect: the next page could not show the key.
         _revoked = null;
-        _keys = await ApiKeys.ListAsync(Db);
     }
 
     private async Task RevokeAsync()
