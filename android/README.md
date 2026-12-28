@@ -33,8 +33,8 @@ until when, or swiped. Entries wait in the database and go to
 `POST /api/deliveries` as soon as there is a network (DECISIONS.md,
 2026-12-13 "The delivery log is bookkeeping, outside the change
 log"). The web app's Notifications page says for each reminder
-whether the phone showed it, and `/deliveries` lists the last 7
-days.
+that is not snoozed whether the phone showed it, and `/deliveries`
+lists the last 7 days.
 
 The Notifications tab lists every reminder that has come due on an
 item still open: Active (its notification is up, or was swiped away
