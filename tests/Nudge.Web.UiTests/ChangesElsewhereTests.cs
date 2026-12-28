@@ -649,4 +649,38 @@ public sealed class ChangesElsewhereTests : IAsyncLifetime
         await Expect(Row(page, twin)).ToHaveCountAsync(0);
         Assert.Equal(2, await CompletedAsync());
     }
+
+    // The focus stays on its own item's button, and does not go to
+    // another's with the same title, which the next key would press.
+    [PlaywrightTheory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public async Task FocusAsATwinGoes_StaysOnItsOwnItem(
+        int focused,
+        bool stays)
+    {
+        const string twin = "Invented twin";
+        foreach (var title in new[] { First, Second })
+        {
+            await OnPhoneAsync(
+                HttpMethod.Patch,
+                $"/api/items/{_ids[title]}",
+                new { title = twin, list = "waitingFor" });
+        }
+
+        var page = await OpenAsync("/waiting");
+        await Expect(Row(page, twin)).ToHaveCountAsync(2);
+        var link = await Row(page, twin).First.Locator("> a")
+            .GetAttributeAsync("href");
+        await Complete(page, twin).Nth(focused).FocusAsync();
+
+        await OnPhoneAsync(
+            HttpMethod.Post,
+            $"/api/items/{Guid.Parse(link!.Split('/')[^1])}/complete");
+        await Expect(Row(page, twin)).ToHaveCountAsync(1);
+
+        await Expect(page.Locator("button.complete:focus"))
+            .ToHaveCountAsync(stays ? 1 : 0);
+        await AssertNoLoadAsync(page);
+    }
 }

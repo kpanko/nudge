@@ -49,8 +49,8 @@ public sealed record OpenReminder(
 /// </param>
 /// <param name="Snoozed">Quiet until its snooze ends; the first to
 /// come back is first.</param>
-/// <param name="Missed">Not answered, and not going to ring again:
-/// dismissed, or old and never shown on a phone.</param>
+/// <param name="Missed">Not answered: dismissed, or old with no word
+/// from a phone that it was shown.</param>
 public sealed record OpenReminders(
     IReadOnlyList<OpenReminder> Active,
     IReadOnlyList<OpenReminder> Snoozed,
@@ -385,10 +385,12 @@ public sealed class UiQueries(
             due[true].ToList());
     }
 
-    /// <summary>Whether a reminder that is due and not snoozed will
-    /// not ring again: dismissed, or last due over a day ago and
-    /// never shown on a phone, which otherwise keeps it up until it is
-    /// answered.</summary>
+    /// <summary>Whether a reminder that is due and not snoozed counts
+    /// as missed: dismissed, or last due over a day ago with no word
+    /// from a phone that it was shown. A phone that showed it keeps it
+    /// up until it is answered. No word is not proof: the phone may
+    /// have been offline since, and the log goes back only
+    /// <see cref="DeliveryLog.KeepFor"/>.</summary>
     private static bool IsMissed(
         OpenReminder reminder,
         DateTimeOffset now)
