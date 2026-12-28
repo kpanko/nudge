@@ -55,9 +55,10 @@ class MainModel(app: Application) : AndroidViewModel(app) {
                 _state.value = read(syncing = _state.value.syncing)
             }
         }
-        // So does Complete on a notification while the screen is open.
+        // So does a reminder that rings or is answered while the
+        // screen is open.
         viewModelScope.launch {
-            Alarms.completed.collect { reload() }
+            Alarms.changeCount.collect { reload() }
         }
         // And a change the server refused, as soon as it is kept.
         viewModelScope.launch {
@@ -331,7 +332,7 @@ class MainModel(app: Application) : AndroidViewModel(app) {
             syncing = syncing,
             completing = shown?.hidden.orEmpty(),
             exactAlarms = Alarms.canScheduleExact(getApplication()),
-            notifications = Alarms.notificationsEnabled(getApplication()),
+            notifications = Alarms.remindersCanShow(getApplication()),
             update = update,
             firings = shownFirings(),
             finishing = finishing.keys.toSet(),
@@ -340,7 +341,7 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** A file the phone cannot read shows no Missed rows rather
+    /** A file the phone cannot read shows no reminders rather
      * than stopping the screen. */
     private fun shownFirings(): FiringBook =
         try {

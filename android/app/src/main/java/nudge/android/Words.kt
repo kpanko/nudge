@@ -53,6 +53,15 @@ object Words {
         return if (time == null) day else "$day at $time"
     }
 
+    /** "Today 14:00", "Fri 27 Nov 09:00". */
+    fun soon(instant: Instant, zone: ZoneId, today: LocalDate): String {
+        val local = instant.atZone(zone)
+        return due(
+            DueView(local.toLocalDate().toString(), local.toLocalTime().toString()),
+            today,
+        )
+    }
+
     fun instant(instant: Instant, zone: ZoneId): String {
         val local = instant.atZone(zone)
         return local.toLocalDate().format(dayFormat) + " " +

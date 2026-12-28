@@ -163,7 +163,7 @@ class FiringsTest {
 
         assertEquals(FiringState.Done, book.firings.single().state)
         val copy = copyWith(time("a", "r1", "2026-11-20T11:00:00Z"))
-        assertEquals(1, missedReminders(copy, book, emptySet(), now).size)
+        assertEquals(1, openReminders(copy, book, emptySet(), now).missed.size)
         // Heard again at each sync: nothing more happens.
         assertEquals(book, after(book, answer("x")))
         assertEquals(book, Firings.plan(copy, book, emptySet(), now).book)

@@ -57,6 +57,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -76,6 +77,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -95,6 +97,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -502,7 +505,7 @@ fun MainScreen(
                                 tab = index
                             },
                             icon = { TabIcon(icon, counts[index]) },
-                            label = { Text(name, maxLines = 1) },
+                            label = { TabLabel(name) },
                         )
                     }
                 }
@@ -677,9 +680,10 @@ private fun ListsView(
     val zone = copy?.let { zoneOf(it.timeZone) } ?: ZoneId.systemDefault()
     val today by rememberToday(zone)
     val agenda = copy?.let { Lists.agenda(it, today, hidden) }.orEmpty()
-    val missed = copy?.let {
-        missedReminders(it, state.firings, hidden, System.currentTimeMillis())
-    }.orEmpty()
+    val now by rememberNow(state.firings)
+    val reminders = copy?.let {
+        openReminders(it, state.firings, hidden, now)
+    } ?: OpenReminders()
     // Pulled down by hand: the spinner shows for that sync only,
     // not for the one each return to the app starts.
     var pulled by remember { mutableStateOf(false) }
@@ -756,24 +760,25 @@ private fun ListsView(
                         }
                     }
                 }
-                else -> MissedList(missed, zone, row)
+                else -> NotificationsList(reminders, zone, today, row)
             }
         }
     }
 }
 
-/** The bottom bar's views, as the web app's phone bar has them. */
+/** The bottom bar's views. */
 private val TABS = listOf(
     "Today" to Icons.Filled.DateRange,
     "Inbox" to Icons.Filled.MailOutline,
     "Next" to Icons.Filled.PlayArrow,
     "Projects" to Icons.AutoMirrored.Filled.List,
-    "Missed" to Icons.Filled.Notifications,
+    "Notifications" to Icons.Filled.Notifications,
 )
 
 /**
  * The bottom bar's counts: Today what is late or due today, as the
- * web app's Today link counts; Missed its rows; none on the others.
+ * web app's Today link counts; Notifications those not answered, as its
+ * Missed link does, without the snoozed; none on the others.
  */
 @Composable
 private fun tabCounts(state: MainState): List<Int> {
@@ -781,13 +786,14 @@ private fun tabCounts(state: MainState): List<Int> {
     val hidden = state.completing + state.finishing
     val today by rememberToday(zoneOf(copy.timeZone))
     val late = Lists.todayCount(copy, today, hidden)
-    val missed = missedReminders(
+    val now by rememberNow(state.firings)
+    val unanswered = openReminders(
         copy,
         state.firings,
         hidden,
-        System.currentTimeMillis(),
-    ).size
-    return listOf(late, 0, 0, 0, missed)
+        now,
+    ).unanswered
+    return listOf(late, 0, 0, 0, unanswered)
 }
 private const val INBOX = 1
 private const val PROJECTS = 3
@@ -980,6 +986,28 @@ private fun ProjectMenu(
     }
 }
 
+/** A tab's name, made smaller until all of it fits: "Notifications"
+ * is wider than a fifth of a phone's screen. */
+@Composable
+private fun TabLabel(name: String) {
+    val style = LocalTextStyle.current
+    var scale by remember(name) { mutableFloatStateOf(1f) }
+    Text(
+        name,
+        maxLines = 1,
+        softWrap = false,
+        fontSize = style.fontSize * scale,
+        letterSpacing = if (scale < 1f) 0.sp else style.letterSpacing,
+        onTextLayout = {
+            if (it.hasVisualOverflow && scale > SMALLEST_LABEL) {
+                scale -= 0.05f
+            }
+        },
+    )
+}
+
+private const val SMALLEST_LABEL = 0.6f
+
 @Composable
 private fun TabIcon(icon: ImageVector, count: Int) {
     BadgedBox(
@@ -1056,16 +1084,29 @@ internal fun LazyListScope.heading(group: Lists.Group) {
     }
 }
 
-/** Reminders that came due with no answer, as the web app's
- * Missed page lists them. */
+/** Every reminder that has rung on an item still open: what shows
+ * now, what is snoozed and until when, and what was missed. */
 @Composable
-private fun MissedList(
-    missed: List<MissedReminder>,
+internal fun NotificationsList(
+    reminders: OpenReminders,
     zone: ZoneId,
+    today: LocalDate,
     row: @Composable (ItemView, String?) -> Unit,
 ) {
-    if (missed.isEmpty()) {
-        Empty("No missed reminders.")
+    val groups = listOf(
+        Triple("Active", reminders.active) { line: OpenReminder ->
+            line.backAtMs?.let { "swiped away, back ${back(it)}" }
+                ?: "reminded ${soon(line.fireAtMs, zone, today)}"
+        },
+        Triple("Snoozed", reminders.snoozed) { line: OpenReminder ->
+            line.backAtMs?.let { "snoozed until ${back(it)}" }.orEmpty()
+        },
+        Triple("Missed", reminders.missed) { line: OpenReminder ->
+            "reminded ${soon(line.fireAtMs, zone, today)}"
+        },
+    ).filter { it.second.isNotEmpty() }
+    if (groups.isEmpty()) {
+        Empty("No active or snoozed notifications.")
         return
     }
 
@@ -1073,18 +1114,24 @@ private fun MissedList(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 88.dp),
     ) {
-        items(missed, key = { it.key }) { line ->
-            row(
-                line.item,
-                "reminded " + Words.instant(
-                    Instant.ofEpochMilli(line.fireAtMs),
-                    zone,
-                ),
-            )
-            HorizontalDivider()
+        for ((name, lines, says) in groups) {
+            heading(Lists.Group(name, emptyList()))
+            items(lines, key = { it.key }) { line ->
+                row(line.item, says(line))
+                HorizontalDivider()
+            }
         }
     }
 }
+
+/** In the phone's own zone, as the Snooze sheet takes and says it. */
+private fun back(ms: Long): String {
+    val zone = ZoneId.systemDefault()
+    return soon(ms, zone, LocalDate.now(zone))
+}
+
+private fun soon(ms: Long, zone: ZoneId, today: LocalDate): String =
+    Words.soon(Instant.ofEpochMilli(ms), zone, today)
 
 /**
  * One item: the circle completes it (with Undo), a tap anywhere else
@@ -1383,6 +1430,22 @@ internal fun rememberToday(zone: ZoneId): State<LocalDate> {
                 val now = ZonedDateTime.now(zone)
                 value = now.toLocalDate()
                 delay(untilTomorrow(now))
+            }
+        }
+    }
+}
+
+/** The time, read again whenever the screen resumes and whenever a
+ * reminder of [firings] comes due or its snooze ends. */
+@Composable
+private fun rememberNow(firings: FiringBook): State<Long> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(System.currentTimeMillis(), firings, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val now = System.currentTimeMillis()
+                value = now
+                delay((nextTurn(firings, now) ?: break) - now)
             }
         }
     }

@@ -24,7 +24,7 @@ when the app opens, from the Sync button, and every hour in
 the background while there is a network (WorkManager). Changing the
 server or the token starts the copy over.
 
-## Delivery log and Missed reminders
+## Delivery log and the Notifications tab
 
 For every reminder the phone records when it set the alarm, when the
 alarm went off, when the notification showed (or could not, with
@@ -34,8 +34,15 @@ until when, or swiped. Entries wait in the database and go to
 2026-12-13 "The delivery log is bookkeeping, outside the change
 log"). The web app's Missed reminders page says for each reminder
 whether the phone showed it, and `/deliveries` lists the last 7
-days. The Missed tab lists reminders that came due with no answer,
-leaving out snoozed ones until they come back.
+days.
+
+The Notifications tab lists every reminder that has come due on an
+item still open: Active (its notification is up, or was swiped away
+and is about to return), Snoozed (with the time it rings again) and
+Missed (no answer, and not going to ring again on this phone). The
+number on the tab counts Active and Missed. Snoozes are kept in the
+database, and their alarms are set again after a restart or an update
+of the app.
 
 ## Answering a reminder
 
@@ -73,7 +80,7 @@ project with the add sheet up and no date chosen, so a list such as
 groceries takes a tap, the words and Done for each item. Up to four
 projects fit.
 
-Tapping an item in Today, Inbox, Next or Missed opens the same
+Tapping an item in Today, Inbox, Next or Notifications opens the same
 sheet as a reminder's Reschedule, with Complete at the top and
 Edit at the bottom. The editor changes the title, notes, list,
 project, contexts, due date, deadline, repeat rule and reminders, or

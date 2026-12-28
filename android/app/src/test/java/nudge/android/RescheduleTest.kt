@@ -99,13 +99,13 @@ class RescheduleTest {
         assertTrue(a.all { it.state == FiringState.Done && it.rescheduled })
         assertFalse(b.single().rescheduled)
         val later = ZonedDateTime.of(2026, 12, 15, 10, 0, 0, 0, zone)
-        val missed = missedReminders(
+        val open = openReminders(
             copy,
             moved,
             emptySet(),
             later.toInstant().toEpochMilli(),
         )
-        assertEquals(listOf("b"), missed.map { it.item.id })
+        assertEquals(listOf("b"), open.active.map { it.item.id })
     }
 
     @Test
@@ -170,14 +170,14 @@ class RescheduleTest {
             Firings.plan(copy, FiringBook(), emptySet(), ms).book,
             "a",
         )
-        assertTrue(missedReminders(copy, book, emptySet(), ms).isEmpty())
+        assertEquals(OpenReminders(), openReminders(copy, book, emptySet(), ms))
 
         val refused = rescheduleRefused(book, "a", ms)
         val planned = Firings.plan(copy, refused, emptySet(), ms).book
 
         assertEquals(
             listOf("a"),
-            missedReminders(copy, planned, emptySet(), ms).map { it.item.id },
+            openReminders(copy, planned, emptySet(), ms).missed.map { it.item.id },
         )
     }
 

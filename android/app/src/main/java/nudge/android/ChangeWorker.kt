@@ -84,7 +84,7 @@ class ChangeWorker(
                 dropped += resting.map { it.key }
                 queue.remove(listOf(pending.key) + resting.map { it.key })
                 // A move refused for good (e.g. no later occurrence):
-                // the reminder shows in Missed rather than vanishing.
+                // the reminder is listed as missed rather than vanishing.
                 if (pending.kind in MOVES) {
                     Alarms.rescheduleRefused(applicationContext, pending.itemId)
                 }
@@ -229,7 +229,7 @@ class ChangeWorker(
 
     companion object {
         /** Changes that move the item's date: one refused for good
-         * lists its reminders in Missed again. */
+         * lists its reminders as missed again. */
         private val MOVES = setOf(ChangeRow.DUE, ChangeRow.SKIP, ChangeRow.CLEAR_DUE)
 
         /** How many answers [outcomes] keeps. */
