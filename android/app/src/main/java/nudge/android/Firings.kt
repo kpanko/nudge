@@ -194,7 +194,7 @@ object Firings {
     /**
      * The book with the snoozes and dismissals the server gave,
      * from the web or another phone, taken over: dismissed is done
-     * though still in Missed, snoozed rings again at its end. One
+     * though still listed as missed, snoozed rings again at its end. One
      * given before this phone's own last answer is left be. A
      * firing whose answer the server no longer gives (its Undo)
      * rings again.
@@ -293,8 +293,8 @@ object Firings {
 }
 
 /** The firings of an item whose reschedule the server refused:
- * those that came due are no longer taken as answered, so Missed
- * lists them; the rest are set again by the next plan. */
+ * those that came due are no longer taken as answered, so the
+ * Notifications tab lists them; the rest are set again by the next plan. */
 fun rescheduleRefused(
     book: FiringBook,
     itemId: String,
@@ -337,38 +337,68 @@ fun rescheduleItem(book: FiringBook, itemId: String): FiringBook =
         },
     )
 
-/** A reminder that came due and has no answer yet. */
-data class MissedReminder(
+/** A reminder that has rung, or should have, on an item still open:
+ * one row of the Notifications tab. */
+data class OpenReminder(
     val item: ItemView,
     val fireAtMs: Long,
     /** The firing's key, unique even when two reminders of one item
      * come due at the same time. */
     val key: String,
+    /** When it rings again: the end of its snooze, or just after a
+     * swipe; null while it is not waiting to. */
+    val backAtMs: Long? = null,
 )
 
+/** The Notifications tab's rows by where each reminder stands. */
+data class OpenReminders(
+    /** Showing on this phone, or swiped and back in a moment. */
+    val active: List<OpenReminder> = emptyList(),
+    /** Quiet until its snooze ends; the first to ring is first. */
+    val snoozed: List<OpenReminder> = emptyList(),
+    /** Not answered, and not going to ring again on this phone:
+     * dismissed on the web, or too old when the phone heard of it. */
+    val missed: List<OpenReminder> = emptyList(),
+) {
+    /** Those that want an answer now. */
+    val unanswered: Int get() = active.size + missed.size
+}
+
 /**
- * Missed reminders, as the server's page lists them: reminders that
- * came due on items still open and not being completed here, except
- * while snoozed. Swiping is not an answer, so a swiped one stays.
- * Earliest first.
+ * The reminders that came due on items still open and not being
+ * completed here. Active and missed ones together are what the web
+ * app's Missed page lists. Swiping is not an answer, so a swiped one
+ * stays active. Earliest first.
  */
-fun missedReminders(
+fun openReminders(
     copy: LocalCopy,
     book: FiringBook,
     hidden: Set<String>,
     nowMs: Long,
-): List<MissedReminder> {
+): OpenReminders {
     val items = copy.items.associateBy { it.id }
-    return book.firings
+    val open = book.firings
         .filter { it.fireAtMs <= nowMs && !it.completed && !it.rescheduled }
-        .filter { (it.snoozedUntilMs ?: 0) <= nowMs }
-        .filter { it.itemId !in hidden }
-        .mapNotNull { firing ->
-            items[firing.itemId]?.let {
-                MissedReminder(it, firing.fireAtMs, firing.key)
-            }
-        }
+        .filter { it.itemId !in hidden && it.itemId in items }
         .sortedBy { it.fireAtMs }
+    val (snoozed, due) = open.partition { (it.snoozedUntilMs ?: 0) > nowMs }
+    val (missed, active) = due.partition { it.state == FiringState.Done }
+    fun row(firing: Firing, backAtMs: Long? = null) =
+        OpenReminder(items.getValue(firing.itemId), firing.fireAtMs, firing.key, backAtMs)
+    return OpenReminders(
+        active = active.map { firing ->
+            row(
+                firing,
+                firing.alarmAtMs.takeIf {
+                    firing.swiped && firing.state == FiringState.Pending && it > nowMs
+                },
+            )
+        },
+        snoozed = snoozed
+            .sortedBy { it.snoozedUntilMs }
+            .map { row(it, it.snoozedUntilMs) },
+        missed = missed.map { row(it) },
+    )
 }
 
 /** Keeps a [FiringBook] in the database, saved whole as

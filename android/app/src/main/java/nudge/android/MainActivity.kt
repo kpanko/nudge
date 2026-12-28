@@ -677,9 +677,9 @@ private fun ListsView(
     val zone = copy?.let { zoneOf(it.timeZone) } ?: ZoneId.systemDefault()
     val today by rememberToday(zone)
     val agenda = copy?.let { Lists.agenda(it, today, hidden) }.orEmpty()
-    val missed = copy?.let {
-        missedReminders(it, state.firings, hidden, System.currentTimeMillis())
-    }.orEmpty()
+    val reminders = copy?.let {
+        openReminders(it, state.firings, hidden, System.currentTimeMillis())
+    } ?: OpenReminders()
     // Pulled down by hand: the spinner shows for that sync only,
     // not for the one each return to the app starts.
     var pulled by remember { mutableStateOf(false) }
@@ -756,24 +756,25 @@ private fun ListsView(
                         }
                     }
                 }
-                else -> MissedList(missed, zone, row)
+                else -> NotificationsList(reminders, zone, today, row)
             }
         }
     }
 }
 
-/** The bottom bar's views, as the web app's phone bar has them. */
+/** The bottom bar's views. */
 private val TABS = listOf(
     "Today" to Icons.Filled.DateRange,
     "Inbox" to Icons.Filled.MailOutline,
     "Next" to Icons.Filled.PlayArrow,
     "Projects" to Icons.AutoMirrored.Filled.List,
-    "Missed" to Icons.Filled.Notifications,
+    "Notifications" to Icons.Filled.Notifications,
 )
 
 /**
  * The bottom bar's counts: Today what is late or due today, as the
- * web app's Today link counts; Missed its rows; none on the others.
+ * web app's Today link counts; Notifications those not answered, as its
+ * Missed link does, without the snoozed; none on the others.
  */
 @Composable
 private fun tabCounts(state: MainState): List<Int> {
@@ -781,13 +782,13 @@ private fun tabCounts(state: MainState): List<Int> {
     val hidden = state.completing + state.finishing
     val today by rememberToday(zoneOf(copy.timeZone))
     val late = Lists.todayCount(copy, today, hidden)
-    val missed = missedReminders(
+    val unanswered = openReminders(
         copy,
         state.firings,
         hidden,
         System.currentTimeMillis(),
-    ).size
-    return listOf(late, 0, 0, 0, missed)
+    ).unanswered
+    return listOf(late, 0, 0, 0, unanswered)
 }
 private const val INBOX = 1
 private const val PROJECTS = 3
@@ -1056,16 +1057,29 @@ internal fun LazyListScope.heading(group: Lists.Group) {
     }
 }
 
-/** Reminders that came due with no answer, as the web app's
- * Missed page lists them. */
+/** Every reminder that has rung on an item still open: what shows
+ * now, what is snoozed and until when, and what was missed. */
 @Composable
-private fun MissedList(
-    missed: List<MissedReminder>,
+internal fun NotificationsList(
+    reminders: OpenReminders,
     zone: ZoneId,
+    today: LocalDate,
     row: @Composable (ItemView, String?) -> Unit,
 ) {
-    if (missed.isEmpty()) {
-        Empty("No missed reminders.")
+    val groups = listOf(
+        Triple("Active", reminders.active) { line: OpenReminder ->
+            line.backAtMs?.let { "swiped away, back ${soon(it, zone, today)}" }
+                ?: "reminded ${soon(line.fireAtMs, zone, today)}"
+        },
+        Triple("Snoozed", reminders.snoozed) { line: OpenReminder ->
+            line.backAtMs?.let { "snoozed until ${soon(it, zone, today)}" }.orEmpty()
+        },
+        Triple("Missed", reminders.missed) { line: OpenReminder ->
+            "reminded ${soon(line.fireAtMs, zone, today)}"
+        },
+    ).filter { it.second.isNotEmpty() }
+    if (groups.isEmpty()) {
+        Empty("No active or snoozed notifications.")
         return
     }
 
@@ -1073,18 +1087,18 @@ private fun MissedList(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 88.dp),
     ) {
-        items(missed, key = { it.key }) { line ->
-            row(
-                line.item,
-                "reminded " + Words.instant(
-                    Instant.ofEpochMilli(line.fireAtMs),
-                    zone,
-                ),
-            )
-            HorizontalDivider()
+        for ((name, lines, says) in groups) {
+            heading(Lists.Group(name, emptyList()))
+            items(lines, key = { it.key }) { line ->
+                row(line.item, says(line))
+                HorizontalDivider()
+            }
         }
     }
 }
+
+private fun soon(ms: Long, zone: ZoneId, today: LocalDate): String =
+    Words.soon(Instant.ofEpochMilli(ms), zone, today)
 
 /**
  * One item: the circle completes it (with Undo), a tap anywhere else

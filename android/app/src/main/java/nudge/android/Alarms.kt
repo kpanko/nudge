@@ -66,11 +66,11 @@ object Alarms {
     /** The notifications that say "Completed" and until when, by
      * code: the refreshes after a completion leave them up. */
     private val confirming = ConcurrentHashMap<Int, Long>()
-    private val _completed = MutableStateFlow(0L)
+    private val _changeCount = MutableStateFlow(0L)
 
-    /** Counts changes made on the phone (Complete, Reschedule), so
-     * an open screen shows them. */
-    val completed: StateFlow<Long> = _completed
+    /** Counts changes on the phone (Complete, Reschedule, Snooze, a
+     * reminder that rings), so an open screen shows them. */
+    val changeCount: StateFlow<Long> = _changeCount
 
     fun firings(context: Context) = FiringStore { NudgeDb.get(context) }
 
@@ -279,6 +279,7 @@ object Alarms {
             showing,
             DeliveryEntry.of(firing, DeliveryKind.Fired, System.currentTimeMillis()),
         )
+        _changeCount.value += 1
     }
 
     /**
@@ -354,7 +355,7 @@ object Alarms {
                         }
                     }
                     confirmCompleted(context, firing, title)
-                    _completed.value += 1
+                    _changeCount.value += 1
                 }
 
                 action == ACTION_SNOOZE_SHORT
@@ -471,7 +472,7 @@ object Alarms {
             }
         }
 
-        _completed.value += 1
+        _changeCount.value += 1
         return true
     }
 
@@ -541,6 +542,7 @@ object Alarms {
         store.save(book.replace(again))
         Undo.answered(firing)
         set(context, again)
+        _changeCount.value += 1
         report(
             context,
             listOf(
@@ -695,7 +697,7 @@ object Alarms {
         } catch (e: IOException) {
             // The next refresh, at the next sync, sets them.
         }
-        _completed.value += 1
+        _changeCount.value += 1
     }
 
     /**
@@ -837,7 +839,7 @@ object Alarms {
         }
 
         ChangeWorker.sendSoon(context)
-        _completed.value += 1
+        _changeCount.value += 1
         return item.id
     }
 
@@ -894,7 +896,7 @@ object Alarms {
         }
 
         ChangeWorker.sendSoon(context)
-        _completed.value += 1
+        _changeCount.value += 1
         return true
     }
 
@@ -941,7 +943,7 @@ object Alarms {
     /**
      * The server refused the reschedule of [itemId] for good: its
      * reminders that came due go back to being unanswered, so the
-     * Missed tab lists them.
+     * Notifications tab lists them as missed.
      */
     fun rescheduleRefused(context: Context, itemId: String) =
         synchronized(lock) {

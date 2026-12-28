@@ -96,7 +96,7 @@ class DeliveriesTest {
     }
 
     @Test
-    fun missed_TwoRemindersAtOneTime_AreTwoRows() {
+    fun openReminders_TwoAtOneTime_AreTwoRows() {
         val book = FiringBook(
             listOf(
                 firing("a").copy(key = "r1@t", reminderId = "r1"),
@@ -104,9 +104,9 @@ class DeliveriesTest {
             ),
         )
 
-        val missed = missedReminders(copyWith("a"), book, emptySet(), now)
+        val active = openReminders(copyWith("a"), book, emptySet(), now).active
 
-        assertEquals(listOf("r1@t", "r2@t"), missed.map { it.key })
+        assertEquals(listOf("r1@t", "r2@t"), active.map { it.key })
     }
 
     @Test
@@ -142,26 +142,43 @@ class DeliveriesTest {
     }
 
     @Test
-    fun missed_IsWhatCameDueWithoutAnAnswer() {
+    fun openReminders_AreGroupedByWhereTheyStand() {
         val book = FiringBook(
             listOf(
                 firing("due"),
                 firing("later", fireAt = now + minute),
                 firing("done", completed = true),
+                firing("snoozedLong", snoozedUntilMs = now + 60 * minute),
                 firing("snoozed", snoozedUntilMs = now + minute),
                 firing("snoozeOver", snoozedUntilMs = now - minute),
+                firing("swiped").copy(
+                    state = FiringState.Pending,
+                    swiped = true,
+                    alarmAtMs = now + minute,
+                ),
+                firing("quieted").copy(state = FiringState.Done),
+                firing("moved").copy(state = FiringState.Done, rescheduled = true),
                 firing("hidden"),
                 firing("gone"),
             ),
         )
-        val copy = copyWith("due", "later", "done", "snoozed", "snoozeOver", "hidden")
+        val copy = copyWith(
+            "due", "later", "done", "snoozedLong", "snoozed", "snoozeOver",
+            "swiped", "quieted", "moved", "hidden",
+        )
 
-        val missed = missedReminders(copy, book, setOf("hidden"), now)
+        val open = openReminders(copy, book, setOf("hidden"), now)
 
         assertEquals(
-            listOf("due", "snoozeOver"),
-            missed.map { it.item.id },
+            listOf("due" to null, "snoozeOver" to null, "swiped" to now + minute),
+            open.active.map { it.item.id to it.backAtMs },
         )
+        assertEquals(
+            listOf("snoozed" to now + minute, "snoozedLong" to now + 60 * minute),
+            open.snoozed.map { it.item.id to it.backAtMs },
+        )
+        assertEquals(listOf("quieted"), open.missed.map { it.item.id })
+        assertEquals(4, open.unanswered)
     }
 
     @Test
