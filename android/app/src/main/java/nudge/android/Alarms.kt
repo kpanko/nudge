@@ -153,14 +153,15 @@ object Alarms {
         DeliveryWorker.sendSoon(context)
     }
 
-    /** Shown, or blocked when notifications are off for the app or
-     * for its reminders channel. */
-    private fun shownKind(context: Context): DeliveryKind {
-        val channel = notifications(context).getNotificationChannel(CHANNEL_ID)
-        val blocked = !notificationsEnabled(context)
-            || channel?.importance == NotificationManager.IMPORTANCE_NONE
-        return if (blocked) DeliveryKind.Blocked else DeliveryKind.Shown
-    }
+    private fun shownKind(context: Context): DeliveryKind =
+        if (remindersCanShow(context)) DeliveryKind.Shown else DeliveryKind.Blocked
+
+    /** Whether notifications are on, for the app and for its
+     * reminders channel. */
+    fun remindersCanShow(context: Context): Boolean =
+        notificationsEnabled(context)
+            && notifications(context).getNotificationChannel(CHANNEL_ID)
+                ?.importance != NotificationManager.IMPORTANCE_NONE
 
     /**
      * Brings the alarms in line with the copy: after a sync, at
@@ -993,6 +994,7 @@ object Alarms {
         store.save(store.load().replace(showing))
         show(context, showing, copy)
         reportShown(context, showing)
+        _changeCount.value += 1
     }
 
     /** Sets the firing's alarm; false if exact alarms are not

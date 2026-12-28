@@ -332,7 +332,7 @@ class MainModel(app: Application) : AndroidViewModel(app) {
             syncing = syncing,
             completing = shown?.hidden.orEmpty(),
             exactAlarms = Alarms.canScheduleExact(getApplication()),
-            notifications = Alarms.notificationsEnabled(getApplication()),
+            notifications = Alarms.remindersCanShow(getApplication()),
             update = update,
             firings = shownFirings(),
             finishing = finishing.keys.toSet(),

@@ -680,8 +680,9 @@ private fun ListsView(
     val zone = copy?.let { zoneOf(it.timeZone) } ?: ZoneId.systemDefault()
     val today by rememberToday(zone)
     val agenda = copy?.let { Lists.agenda(it, today, hidden) }.orEmpty()
+    val now by rememberNow(state.firings)
     val reminders = copy?.let {
-        openReminders(it, state.firings, hidden, System.currentTimeMillis())
+        openReminders(it, state.firings, hidden, now)
     } ?: OpenReminders()
     // Pulled down by hand: the spinner shows for that sync only,
     // not for the one each return to the app starts.
@@ -785,11 +786,12 @@ private fun tabCounts(state: MainState): List<Int> {
     val hidden = state.completing + state.finishing
     val today by rememberToday(zoneOf(copy.timeZone))
     val late = Lists.todayCount(copy, today, hidden)
+    val now by rememberNow(state.firings)
     val unanswered = openReminders(
         copy,
         state.firings,
         hidden,
-        System.currentTimeMillis(),
+        now,
     ).unanswered
     return listOf(late, 0, 0, 0, unanswered)
 }
@@ -1093,11 +1095,11 @@ internal fun NotificationsList(
 ) {
     val groups = listOf(
         Triple("Active", reminders.active) { line: OpenReminder ->
-            line.backAtMs?.let { "swiped away, back ${soon(it, zone, today)}" }
+            line.backAtMs?.let { "swiped away, back ${back(it)}" }
                 ?: "reminded ${soon(line.fireAtMs, zone, today)}"
         },
         Triple("Snoozed", reminders.snoozed) { line: OpenReminder ->
-            line.backAtMs?.let { "snoozed until ${soon(it, zone, today)}" }.orEmpty()
+            line.backAtMs?.let { "snoozed until ${back(it)}" }.orEmpty()
         },
         Triple("Missed", reminders.missed) { line: OpenReminder ->
             "reminded ${soon(line.fireAtMs, zone, today)}"
@@ -1120,6 +1122,12 @@ internal fun NotificationsList(
             }
         }
     }
+}
+
+/** In the phone's own zone, as the Snooze sheet takes and says it. */
+private fun back(ms: Long): String {
+    val zone = ZoneId.systemDefault()
+    return soon(ms, zone, LocalDate.now(zone))
 }
 
 private fun soon(ms: Long, zone: ZoneId, today: LocalDate): String =
@@ -1422,6 +1430,22 @@ internal fun rememberToday(zone: ZoneId): State<LocalDate> {
                 val now = ZonedDateTime.now(zone)
                 value = now.toLocalDate()
                 delay(untilTomorrow(now))
+            }
+        }
+    }
+}
+
+/** The time, read again whenever the screen resumes and whenever a
+ * reminder of [firings] comes due or its snooze ends. */
+@Composable
+private fun rememberNow(firings: FiringBook): State<Long> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(System.currentTimeMillis(), firings, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val now = System.currentTimeMillis()
+                value = now
+                delay((nextTurn(firings, now) ?: break) - now)
             }
         }
     }
