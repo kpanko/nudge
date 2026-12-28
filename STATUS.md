@@ -183,7 +183,10 @@ history.
 - Done 2026-12-28: PR #137 (APK 0.1.199), the phone's Missed tab is
   now Notifications: Active, Snoozed (until when) and Missed. Snoozes
   survive an app update: seen on Android 12 and 15 emulators, with the
-  screen, not yet on a real phone. The web's Missed page is as it was.
+  screen, not yet on a real phone.
+- Done 2026-12-28: PR #138, the web's Missed page is Notifications too
+  (`/notifications`; `/missed` leads there), with the same groups. Seen
+  in Chromium on invented data; not with a real phone's snooze.
   To do by hand: delete the test branch `claude/notifications-check`.
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
   check mark instead of an alarm clock. Not yet seen on a real
