@@ -244,7 +244,7 @@ def tab():
         n = [x for x in nodes() if attr(x, "text").startswith("Notif")][-1]
         b = list(map(int, re.findall(r"\d+", attr(n, "bounds"))))
         y = (b[1]+b[3])//2 - (70 if how % 2 else 0); print("tab tap", how, attr(n, "bounds"), attr(n, "package"), (b[0]+b[2])//2, y)
-        sh(f"input tap {(b[0]+b[2])//2} {y}"); time.sleep(2)
+        sh(f"input tap {(b[0]+b[2])//2} {y}" if b[3] else "input tap 981 2070"); time.sleep(2)
         if "Snoozed" in texts(): return
         print("not opened; focus:", sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'"), adb("logcat", "-d", "-t", "400").count("ntrusted"),
               [l for l in adb("logcat", "-d", "-t", "400").splitlines() if re.search("ntrusted|InputDispatcher|occlu|Dropping", l)][-5:], flush=True)
