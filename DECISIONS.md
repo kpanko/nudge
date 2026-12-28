@@ -4534,3 +4534,23 @@ for reading shows none. The command line stays.
 **Alternatives considered:** Recording each key's last use: a write on
 every request, for little more. Renaming keys: the change log holds the
 name, so older changes would seem to be another key's.
+
+## 2026-12-28 The phone's Missed tab is now Notifications
+
+**Context:** After installing a new version of the phone app, the owner
+could not tell whether a snoozed reminder was still going to ring.
+Snoozes did survive (they are in the phone's database, and the alarms
+are set again when the app is replaced), but no screen showed them:
+Missed left them out.
+
+**Decision:** The tab is called Notifications and lists every reminder
+that has come due on an open item, in three groups: Active (showing, or
+swiped and about to return), Snoozed (with the time it rings again, the
+next to ring first) and Missed (no answer, and not going to ring again
+on this phone). The number on the tab leaves out the snoozed ones, as
+they want nothing yet. The screen follows a reminder that rings or is
+snoozed while it is open. The web app's Missed page is unchanged.
+
+**Alternatives considered:** A Snoozed list beside Missed: two places to
+look for one question. Listing reminders still to come too: Today shows
+the items they belong to.
