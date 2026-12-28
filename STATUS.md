@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-27
+**Last updated:** 2026-12-28
 
 One page on where things stand. Keep it short: replace what is out
 of date rather than adding to it. Lasting how-to notes are in
@@ -174,6 +174,12 @@ history.
   the change was silently lost. The delivery log and the version 1
   to 2 migration still ignore conflicts, on purpose (see the PR).
   Unit tests only, not run on a real phone.
+- Done 2026-12-28: PR #134 (web 0.1.490), Menu > API keys (`/keys`)
+  makes, lists and revokes keys for programs, so the `token` command
+  line is no longer needed for that. It also fixes the Phones and
+  Delivery log tables on a phone, and a reminder test that could
+  outrun the page. Not yet checked: the page signed in on the
+  deployed app.
 - Done 2026-12-24: PR #116 (APK 0.1.147), phone reminders show a
   check mark instead of an alarm clock. Not yet seen on a real
   phone. Android may also show its own alarm symbol while a
