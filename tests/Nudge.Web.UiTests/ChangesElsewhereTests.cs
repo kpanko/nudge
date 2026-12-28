@@ -385,15 +385,15 @@ public sealed class ChangesElsewhereTests : IAsyncLifetime
     }
 
     [PlaywrightFact]
-    public async Task Missed_FollowsAReminderSnoozedOnThePhone()
+    public async Task Notifications_FollowAReminderSnoozedOnThePhone()
     {
         var fireAt = DateTimeOffset.UtcNow.AddMinutes(-5);
         await OnPhoneAsync(
             HttpMethod.Post,
             $"/api/items/{_ids[First]}/reminders",
             new { at = fireAt.ToString("yyyy-MM-ddTHH:mm:00Z") });
-        var page = await OpenAsync("/missed");
-        await Expect(Row(page, First)).ToHaveCountAsync(1);
+        var page = await OpenAsync("/notifications");
+        await Expect(Row(page, First)).ToContainTextAsync("reminded");
 
         Guid reminder;
         DateTimeOffset at;
@@ -428,7 +428,9 @@ public sealed class ChangesElsewhereTests : IAsyncLifetime
                 },
             });
 
-        await Expect(Row(page, First)).ToHaveCountAsync(0);
+        await Expect(Row(page, First)).ToContainTextAsync("snoozed until");
+        await Expect(page.Locator("main .group h2"))
+            .ToHaveTextAsync(["Snoozed"]);
         await AssertNoLoadAsync(page);
     }
 

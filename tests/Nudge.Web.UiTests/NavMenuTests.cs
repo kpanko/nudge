@@ -65,7 +65,7 @@ public sealed class NavMenuTests
         await Expect(more).ToHaveAttributeAsync("aria-expanded", "true");
         foreach (var name in new[]
         {
-            "Waiting", "Someday", "Review", "Missed",
+            "Waiting", "Someday", "Review", "Notifications",
         })
         {
             await Expect(Link(panel, name)).ToBeInViewportAsync(
@@ -162,7 +162,7 @@ public sealed class NavMenuTests
         await Button(page, "More").ClickAsync();
         foreach (var name in new[]
         {
-            "Waiting", "Someday", "Review", "Missed",
+            "Waiting", "Someday", "Review", "Notifications",
         })
         {
             await Expect(Link(page.Locator("#more-views"), name))
@@ -193,7 +193,7 @@ public sealed class NavMenuTests
         foreach (var name in new[]
         {
             "Today", "Inbox", "Next", "Projects",
-            "Waiting", "Someday", "Review", "Missed",
+            "Waiting", "Someday", "Review", "Notifications",
         })
         {
             await Expect(Link(nav, name)).ToBeVisibleAsync();

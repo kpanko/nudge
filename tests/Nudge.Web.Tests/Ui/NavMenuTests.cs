@@ -99,7 +99,7 @@ public sealed class NavMenuTests : IAsyncLifetime
             more.NextElementSibling,
             page.Document.GetElementById(more.GetAttribute("aria-controls")!));
         Assert.Equal(
-            ["Waiting", "Someday", "Review", "Missed"],
+            ["Waiting", "Someday", "Review", "Notifications"],
             Names(page, "nav.views > .more-views > a"));
     }
 
@@ -107,7 +107,7 @@ public sealed class NavMenuTests : IAsyncLifetime
     [InlineData("/waiting", true)]
     [InlineData("/someday", true)]
     [InlineData("/review", true)]
-    [InlineData("/missed", true)]
+    [InlineData("/notifications", true)]
     [InlineData("/WAITING", true)]
     [InlineData("/review/", true)]
     [InlineData("/", false)]

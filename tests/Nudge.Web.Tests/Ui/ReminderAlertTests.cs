@@ -161,7 +161,7 @@ public sealed class ReminderAlertTests : IAsyncLifetime
         Assert.Null(due["next"]);
         Assert.Equal(
             ["Call the plumber"],
-            (await UiPage.OpenAsync(_host, "/missed")).Texts("li.item > a"));
+            (await UiPage.OpenAsync(_host, "/notifications")).Texts("li.item > a"));
     }
 
     [Fact]
@@ -350,7 +350,7 @@ public sealed class ReminderAlertTests : IAsyncLifetime
 
     [Theory]
     [InlineData("/")]
-    [InlineData("/missed")]
+    [InlineData("/notifications")]
     [InlineData("/projects")]
     public async Task SignedInPages_CarryTheAlerts_HiddenUntilFilledIn(
         string path)
@@ -414,7 +414,7 @@ public sealed class ReminderAlertTests : IAsyncLifetime
     }
 
     // The phone hears of it in its next sync, and the alert goes in
-    // every browser; the Missed page keeps the reminder.
+    // every browser; the Notifications page keeps the reminder.
     [Fact]
     public async Task Dismiss_ReachesThePhone_AndUndoTakesItBack()
     {
@@ -438,7 +438,7 @@ public sealed class ReminderAlertTests : IAsyncLifetime
             answer["fireAt"]!.GetValue<string>());
         Assert.Equal(
             ["Call the plumber"],
-            (await UiPage.OpenAsync(_host, "/missed")).Texts("li.item > a"));
+            (await UiPage.OpenAsync(_host, "/notifications")).Texts("li.item > a"));
 
         var undone = await AnswerAsync(new() { ["undo"] = fields["id"] });
 

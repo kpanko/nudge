@@ -100,6 +100,18 @@ public sealed class ReminderAlertTests
         return (context, page);
     }
 
+    /// <summary>A group of the Notifications page.</summary>
+    private static ILocator Group(IPage page, string title)
+    {
+        return page.Locator("main section.group")
+            .Filter(new LocatorFilterOptions
+            {
+                Has = page.GetByRole(
+                    AriaRole.Heading,
+                    new PageGetByRoleOptions { Name = title, Exact = true }),
+            });
+    }
+
     [PlaywrightFact]
     public async Task Alerts_ShowRecentOnes_AndDismissAndSnoozeHold()
     {
@@ -109,7 +121,7 @@ public sealed class ReminderAlertTests
             host,
             (Call, clock.Now.AddMinutes(-5)),
             (Letter, clock.Now.AddMinutes(-1)),
-            // On the Missed page, but too old to alert.
+            // On the Notifications page, but too old to alert.
             (Old, clock.Now.AddDays(-3)),
             (Later, clock.Now.AddDays(1)));
         using var playwright = await Playwright.CreateAsync();
@@ -132,10 +144,12 @@ public sealed class ReminderAlertTests
         await Named(AlertFor(page, Call), "10 minutes").ClickAsync();
         await Expect(Alerts(page)).ToHaveCountAsync(0);
 
-        // Another page, and a reload, show neither. The Missed page
-        // leaves out the snoozed one, and lists the dismissed one.
-        await page.GotoAsync("/missed");
-        await Expect(page.Locator("main li.item")).ToHaveCountAsync(2);
+        // Another page, and a reload, show neither. The
+        // Notifications page lists them, the snoozed one as snoozed.
+        await page.GotoAsync("/notifications");
+        await Expect(page.Locator("main li.item")).ToHaveCountAsync(3);
+        await Expect(Group(page, "Snoozed")).ToContainTextAsync(Call);
+        await Expect(Group(page, "Missed")).ToContainTextAsync(Letter);
         await page.ReloadAsync();
         await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
         await Expect(Alerts(page)).ToHaveCountAsync(0);
@@ -181,7 +195,7 @@ public sealed class ReminderAlertTests
     }
 
     // Back for a day from the end of a snooze picked anywhere, then
-    // left to the Missed page, like any other.
+    // left to the Notifications page, like any other.
     [PlaywrightFact]
     public async Task AfterASnoozeElsewhere_TheAlertShowsForADay()
     {
@@ -406,7 +420,8 @@ public sealed class ReminderAlertTests
         await Named(AlertFor(page, Call), "Dismiss").ClickAsync();
         await Expect(Alerts(page)).ToHaveCountAsync(0);
         await Expect(said).ToContainTextAsync(
-            $"Dismissed '{Call}'. It stays on the Missed page.");
+            $"Dismissed '{Call}'. "
+                + "It stays in Notifications, under Missed.");
         await Named(said, "Undo").ClickAsync();
         await Expect(AlertFor(page, Call)).ToBeVisibleAsync();
         await Expect(said).ToBeHiddenAsync();
@@ -789,7 +804,7 @@ public sealed class ReminderAlertTests
         await using var _ = context;
         await Expect(Alerts(page)).ToHaveCountAsync(2);
         var other = await context.NewPageAsync();
-        await other.GotoAsync("/missed");
+        await other.GotoAsync("/notifications");
         await other.WaitForLoadStateAsync(LoadState.NetworkIdle);
         await other.EvaluateAsync(
             """

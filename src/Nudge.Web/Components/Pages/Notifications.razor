@@ -1,0 +1,87 @@
+@page "/notifications"
+@attribute [UpdatesInPlace]
+@inject UiQueries Queries
+@inject Nudge.Web.Api.ChangeFeed Feed
+
+<PageTitle>Notifications - Nudge</PageTitle>
+
+<h1>Notifications</h1>
+<details class="hint about">
+    <summary>Reminders that have gone off on items still open</summary>
+    <p>
+        One stays here until the item is completed or rescheduled, or
+        the reminder is removed. Active ones want an answer now, and
+        those of the last day also show at the top of every page.
+        Snoozed ones are quiet until the time shown, on your phone too.
+        Missed ones will not ring again: they were dismissed, or are
+        over a day old and never reached your phone. The
+        <a href="/deliveries">delivery log</a> shows what the phone did
+        with each reminder.
+    </p>
+</details>
+
+<div data-live-region>
+    @if (_reminders.IsEmpty)
+    {
+        <p class="empty">No active or snoozed notifications.</p>
+    }
+    @foreach (var (title, reminders) in Groups)
+    {
+        <section class="group">
+            <h2>@title</h2>
+            <ul class="items">
+                @foreach (var open in reminders)
+                {
+                    <ItemRow @key="(open.Reminder.Id, open.FiredAt)"
+                             Item="open.Item"
+                             Scope="@open.Reminder.Id.ToString("N")">
+                        <span class="facts reminder">
+                            @if (open.SnoozedUntil is { } until)
+                            {
+                                <span class="fact">snoozed until @Say(until)</span>
+                            }
+                            else
+                            {
+                                <span class="fact">reminded @Say(open.FiredAt)</span>
+                                <span class="fact">@OnPhone(open.Phone)</span>
+                            }
+                        </span>
+                    </ItemRow>
+                }
+            </ul>
+        </section>
+    }
+</div>
+<LiveSignal @rendermode="InteractiveServer" Seen="_seen" EveryMinute="true" />
+
+@code {
+    private long _seen;
+    private OpenReminders _reminders = OpenReminders.None;
+
+    private IEnumerable<(string Title, IReadOnlyList<OpenReminder> Reminders)>
+        Groups => new[]
+        {
+            ("Active", _reminders.Active),
+            ("Snoozed", _reminders.Snoozed),
+            ("Missed", _reminders.Missed),
+        }.Where(group => group.Item2.Count > 0);
+
+    private string Say(DateTimeOffset at)
+    {
+        return Plain.Instant(at, Queries.Zone, Queries.Today());
+    }
+
+    private string OnPhone(Nudge.Web.Data.FiringOnPhone? phone)
+    {
+        return phone?.ShownAt is { } shown
+            ? "shown on the phone " + Say(shown)
+            : "not confirmed by the phone";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Before the read, so that no change falls between them.
+        _seen = Feed.Count;
+        _reminders = await Queries.OpenRemindersAsync();
+    }
+}

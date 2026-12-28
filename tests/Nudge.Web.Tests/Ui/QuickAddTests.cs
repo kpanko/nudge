@@ -46,7 +46,7 @@ public sealed class QuickAddTests : IAsyncLifetime
     [InlineData("/waiting")]
     [InlineData("/someday")]
     [InlineData("/review")]
-    [InlineData("/missed")]
+    [InlineData("/notifications")]
     [InlineData("/changes")]
     public async Task EveryOtherView_HasIt_NotAutofocused(string path)
     {

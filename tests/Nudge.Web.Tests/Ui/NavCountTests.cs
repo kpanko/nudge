@@ -1,7 +1,7 @@
 namespace Nudge.Web.Tests.Ui;
 
 /// <summary>
-/// The navigation's counts beside Today, Inbox and Missed, on
+/// The navigation's counts beside Today, Inbox and Notifications, on
 /// invented data, as a page is first sent; and on which pages the
 /// navigation joins the page's circuit to keep them current. The
 /// clock is at 23:30 on Friday 13 November 2026 in New York, the
@@ -45,15 +45,15 @@ public sealed class NavCountTests : IAsyncLifetime
                 a => a.QuerySelector(".count")?.TextContent.Trim() ?? "");
     }
 
-    private static string? MissedClass(UiPage page)
+    private static string? NotificationsClass(UiPage page)
     {
         return page.Document
-            .QuerySelector("nav.views a[href='/missed']")!
+            .QuerySelector("nav.views a[href='/notifications']")!
             .GetAttribute("class");
     }
 
     [Fact]
-    public async Task Counts_Inbox_Today_AndMissed()
+    public async Task Counts_Inbox_Today_AndNotifications()
     {
         await ItemAsync("Captured once");
         await ItemAsync("Captured twice");
@@ -63,7 +63,7 @@ public sealed class NavCountTests : IAsyncLifetime
         await ItemAsync(
             "Fired this morning",
             ""","list":"nextAction","due":{"date":"2026-11-13"},"reminders":[{"offsetMinutes":540}]""");
-        // Due tomorrow at midnight: neither today nor missed.
+        // Due tomorrow at midnight: neither today nor come due.
         await ItemAsync(
             "Fires at midnight",
             ""","list":"nextAction","due":{"date":"2026-11-14"},"reminders":[{"offsetMinutes":0}]""");
@@ -73,20 +73,20 @@ public sealed class NavCountTests : IAsyncLifetime
         var counts = Counts(page);
         Assert.Equal("1", counts["Today"]);
         Assert.Equal("2", counts["Inbox"]);
-        Assert.Equal("1", counts["Missed"]);
+        Assert.Equal("1", counts["Notifications"]);
         Assert.Equal("", counts["Next"]);
-        Assert.Contains("alert", MissedClass(page) ?? "");
-        // More, which holds Missed on a phone, stands out with it.
+        Assert.Contains("alert", NotificationsClass(page) ?? "");
+        // More, which holds Notifications on a phone, stands out with it.
         var more = page.Document.QuerySelector("nav.views button.more")!;
         Assert.Contains("alert", more.GetAttribute("class") ?? "");
         Assert.Equal("1", more.QuerySelector(".count")!.TextContent.Trim());
         Assert.Equal(
             ["Fired this morning"],
-            (await UiPage.OpenAsync(_host, "/missed")).Texts("li.item > a"));
+            (await UiPage.OpenAsync(_host, "/notifications")).Texts("li.item > a"));
     }
 
     [Fact]
-    public async Task NoCounts_AndMissedPlain_WhenNothingIsThere()
+    public async Task NoCounts_AndNotificationsPlain_WhenNothingIsThere()
     {
         await ItemAsync(
             "Someday, no date",
@@ -95,7 +95,7 @@ public sealed class NavCountTests : IAsyncLifetime
         var page = await UiPage.OpenAsync(_host, "/projects");
 
         Assert.Empty(page.Texts("nav.views .count"));
-        Assert.DoesNotContain("alert", MissedClass(page) ?? "");
+        Assert.DoesNotContain("alert", NotificationsClass(page) ?? "");
         Assert.DoesNotContain(
             "alert",
             page.Document.QuerySelector("nav.views button.more")!
@@ -118,7 +118,7 @@ public sealed class NavCountTests : IAsyncLifetime
     [InlineData("/waiting", true)]
     [InlineData("/someday", true)]
     [InlineData("/review", true)]
-    [InlineData("/missed", true)]
+    [InlineData("/notifications", true)]
     [InlineData("/changes", true)]
     public async Task Nav_JoinsTheCircuit_OnlyWhereThePageUpdatesInPlace(
         string path,

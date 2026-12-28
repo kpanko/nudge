@@ -32,7 +32,7 @@ notifications off), and how it was answered: completed, snoozed
 until when, or swiped. Entries wait in the database and go to
 `POST /api/deliveries` as soon as there is a network (DECISIONS.md,
 2026-12-13 "The delivery log is bookkeeping, outside the change
-log"). The web app's Missed reminders page says for each reminder
+log"). The web app's Notifications page says for each reminder
 whether the phone showed it, and `/deliveries` lists the last 7
 days.
 

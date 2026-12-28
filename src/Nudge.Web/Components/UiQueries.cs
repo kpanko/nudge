@@ -34,17 +34,42 @@ public sealed record ProjectLink(
 /// </summary>
 /// <param name="Phone">What the delivery log says about this firing,
 /// or null if the phone has reported nothing on it.</param>
-public sealed record MissedReminder(
+/// <param name="SnoozedUntil">When it comes back, while it is
+/// snoozed.</param>
+public sealed record OpenReminder(
     Item Item,
     Reminder Reminder,
     DateTimeOffset FiredAt,
-    FiringOnPhone? Phone = null);
+    FiringOnPhone? Phone = null,
+    DateTimeOffset? SnoozedUntil = null);
 
-/// <summary>The reminders that have come due on open items, as
-/// <see cref="UiQueries.MissedAsync"/> lists them, and when the next
-/// one does.</summary>
+/// <summary>The Notifications page's rows, by where each reminder
+/// stands, as the phone's Notifications tab groups them.</summary>
+/// <param name="Active">Wanting an answer now, earliest first.
+/// </param>
+/// <param name="Snoozed">Quiet until its snooze ends; the first to
+/// come back is first.</param>
+/// <param name="Missed">Not answered, and not going to ring again:
+/// dismissed, or old and never shown on a phone.</param>
+public sealed record OpenReminders(
+    IReadOnlyList<OpenReminder> Active,
+    IReadOnlyList<OpenReminder> Snoozed,
+    IReadOnlyList<OpenReminder> Missed)
+{
+    public static readonly OpenReminders None = new([], [], []);
+
+    /// <summary>What the navigation counts: all but the snoozed.
+    /// </summary>
+    public int Unanswered => Active.Count + Missed.Count;
+
+    public bool IsEmpty => Unanswered + Snoozed.Count == 0;
+}
+
+/// <summary>The reminders that have come due on open items and are
+/// neither snoozed nor dismissed, and when the next one comes due.
+/// </summary>
 public sealed record ReminderAlerts(
-    IReadOnlyList<MissedReminder> Due,
+    IReadOnlyList<OpenReminder> Due,
     DateTimeOffset? Next);
 
 /// <summary>One firing of a reminder in the delivery log, with
@@ -97,11 +122,12 @@ public sealed record Agenda(
 /// checklist's.</param>
 /// <param name="Today">Overdue and due today, as
 /// <see cref="Agenda.Count"/>.</param>
-/// <param name="Missed">Reminders on the Missed page.</param>
+/// <param name="Unanswered">Reminders on the Notifications page, but
+/// not the snoozed ones.</param>
 public sealed record ViewCounts(
     int Inbox,
     int Today,
-    int Missed);
+    int Unanswered);
 
 /// <summary>
 /// What the web UI's pages show, read without tracking so that
@@ -278,19 +304,36 @@ public sealed class UiQueries(
             .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
     }
 
+    /// <summary>A reminder no phone has shown is active this long
+    /// after it was last due, as the web page's alerts and a phone new
+    /// to it (Firings.SHOW_FOR_MS) would show it.</summary>
+    private static readonly TimeSpan ActiveFor = TimeSpan.FromDays(1);
+
     /// <summary>
     /// Reminders that have fired on items that are still open: each
     /// reminder's fire time for the item as it stands (so for the
     /// current occurrence of a repeating item) is in the past. One
     /// stays here until the item is completed or rescheduled, or the
-    /// reminder removed, except while it is snoozed.
+    /// reminder removed.
     /// Each comes with what the delivery log says about it.
     /// </summary>
-    public async Task<IReadOnlyList<MissedReminder>> MissedAsync(
+    public async Task<OpenReminders> OpenRemindersAsync(
         CancellationToken cancellationToken = default)
     {
         var now = Now();
-        var fired = (await OpenItemsAsync(cancellationToken))
+        return await GroupedAsync(
+            Fired(await OpenItemsAsync(cancellationToken), now),
+            now,
+            cancellationToken);
+    }
+
+    /// <summary>Every reminder of <paramref name="open"/> that has
+    /// fired by <paramref name="now"/>.</summary>
+    private List<OpenReminder> Fired(
+        IReadOnlyList<Item> open,
+        DateTimeOffset now)
+    {
+        return open
             .SelectMany(
                 item => item.Reminders.Select(
                     reminder => (
@@ -298,75 +341,95 @@ public sealed class UiQueries(
                         reminder,
                         at: FireTime(item, reminder))))
             .Where(r => r.at is { } at && at <= now)
-            .Select(r => new MissedReminder(r.item, r.reminder, r.at!.Value))
+            .Select(r => new OpenReminder(r.item, r.reminder, r.at!.Value))
             .ToList();
-        return await NotSnoozedAsync(fired, now, cancellationToken);
     }
 
     /// <summary>
-    /// The reminders of <paramref name="fired"/> that are not snoozed,
-    /// here or on the phone, nor rescheduled there, earliest first, each with what the delivery
-    /// log says about it.
+    /// The reminders of <paramref name="fired"/> by where they stand,
+    /// each with what the delivery log says about it; one rescheduled
+    /// on the phone is left out.
     /// </summary>
-    private async Task<IReadOnlyList<MissedReminder>> NotSnoozedAsync(
-        IReadOnlyList<MissedReminder> fired,
+    private async Task<OpenReminders> GroupedAsync(
+        IReadOnlyList<OpenReminder> fired,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         if (fired.Count == 0)
         {
-            return [];
+            return OpenReminders.None;
         }
 
         var log = await DeliveryLog.FiringsAsync(
             db,
             fired.Min(r => r.FiredAt),
             cancellationToken);
-        return fired
+        var open = fired
             .Select(
                 r => r with
                 {
                     Phone = log.GetValueOrDefault(
                         new FiringKey(r.Reminder.Id, r.FiredAt)),
                 })
-            .Where(r => r.Phone?.SnoozedPast(now) != true)
             .Where(r => r.Phone?.Answer != DeliveryKind.Rescheduled)
             .OrderBy(r => r.FiredAt)
-            .ToList();
+            .ToLookup(r => r.Phone?.SnoozedPast(now) == true);
+        var due = open[false]
+            .ToLookup(r => IsMissed(r, now));
+        return new OpenReminders(
+            due[false].ToList(),
+            open[true]
+                .Select(r => r with { SnoozedUntil = r.Phone!.SnoozedUntil })
+                .OrderBy(r => r.SnoozedUntil)
+                .ToList(),
+            due[true].ToList());
+    }
+
+    /// <summary>Whether a reminder that is due and not snoozed will
+    /// not ring again: dismissed, or last due over a day ago and
+    /// never shown on a phone, which otherwise keeps it up until it is
+    /// answered.</summary>
+    private static bool IsMissed(
+        OpenReminder reminder,
+        DateTimeOffset now)
+    {
+        var phone = reminder.Phone;
+        if (phone?.Answer == DeliveryKind.Dismissed)
+        {
+            return true;
+        }
+
+        var due = phone?.SnoozedUntil is { } end && end > reminder.FiredAt
+            ? end
+            : reminder.FiredAt;
+        return phone?.ShownAt is null && due <= now - ActiveFor;
     }
 
     /// <summary>
     /// What the web page's reminder alerts need: every reminder on the
-    /// Missed page (<see cref="MissedAsync"/>) but those dismissed from
-    /// an alert, and the instant the
-    /// next one comes due, if any, so the page can ask again then.
+    /// Notifications page (<see cref="OpenRemindersAsync"/>) but those
+    /// snoozed or dismissed, and the instant the next one comes due, if
+    /// any, so the page can ask again then.
     /// </summary>
     public async Task<ReminderAlerts> AlertsAsync(
         CancellationToken cancellationToken = default)
     {
         var now = Now();
-        var fireTimes = (await OpenItemsAsync(cancellationToken))
+        var open = await OpenItemsAsync(cancellationToken);
+        var reminders = await GroupedAsync(
+            Fired(open, now),
+            now,
+            cancellationToken);
+        var due = reminders.Active
+            .Concat(reminders.Missed)
+            .Where(r => r.Phone?.Answer != DeliveryKind.Dismissed)
+            .OrderBy(r => r.FiredAt)
+            .ToList();
+        var next = open
             .SelectMany(
                 item => item.Reminders.Select(
-                    reminder => (
-                        item,
-                        reminder,
-                        at: FireTime(item, reminder))))
-            .Where(r => r.at is not null)
-            .ToList();
-        var due = (await NotSnoozedAsync(
-            fireTimes
-                .Where(r => r.at <= now)
-                .Select(
-                    r => new MissedReminder(r.item, r.reminder, r.at!.Value))
-                .ToList(),
-            now,
-            cancellationToken))
-            .Where(r => r.Phone?.Answer != DeliveryKind.Dismissed)
-            .ToList();
-        var next = fireTimes
-            .Where(r => r.at > now)
-            .Select(r => r.at)
+                    reminder => FireTime(item, reminder)))
+            .Where(at => at > now)
             .Min();
         return new ReminderAlerts(due, next);
     }
@@ -431,29 +494,20 @@ public sealed class UiQueries(
     /// <summary>
     /// The navigation's counts: the inbox page's rows not on a
     /// checklist, the Today link's count
-    /// (<see cref="AgendaCountAsync"/>), and the Missed page's rows, by
-    /// the same rule as <see cref="MissedAsync"/>. A missed reminder
-    /// counts on a checklist too: it must not go unseen.
+    /// (<see cref="AgendaCountAsync"/>), and the reminders that want an
+    /// answer (<see cref="OpenReminders.Unanswered"/>). One on a
+    /// checklist counts too: it must not go unseen.
     /// </summary>
     public async Task<ViewCounts> CountsAsync(
         CancellationToken cancellationToken = default)
     {
         var open = await OpenItemsAsync(cancellationToken);
         var now = Now();
-        var fired = open
-            .SelectMany(
-                item => item.Reminders.Select(
-                    reminder => (
-                        item,
-                        reminder,
-                        at: FireTime(item, reminder))))
-            .Where(r => r.at is { } at && at <= now)
-            .Select(r => new MissedReminder(r.item, r.reminder, r.at!.Value))
-            .ToList();
         return new ViewCounts(
             InboxCount(open),
             await AgendaCountAsync(cancellationToken),
-            (await NotSnoozedAsync(fired, now, cancellationToken)).Count);
+            (await GroupedAsync(Fired(open, now), now, cancellationToken))
+                .Unanswered);
     }
 
     /// <summary>

@@ -88,7 +88,7 @@ data class FiringPlan(
 
 object Firings {
     /** A firing new to this phone that came due longer ago than this
-     * is not shown: the web app's Missed page lists it. One the
+     * is not shown: the web app's Notifications page lists it. One the
      * phone knows stays until it is answered. */
     const val SHOW_FOR_MS = 24L * 60 * 60 * 1000
 
@@ -367,7 +367,7 @@ data class OpenReminders(
 /**
  * The reminders that came due on items still open and not being
  * completed here. Active and missed ones together are what the web
- * app's Missed page lists. Swiping is not an answer, so a swiped one
+ * app's menu counts. Swiping is not an answer, so a swiped one
  * stays active. Earliest first.
  */
 fun openReminders(

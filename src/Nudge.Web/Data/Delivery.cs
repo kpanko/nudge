@@ -40,7 +40,7 @@ public enum DeliveryKind
 
     /// <summary>Dismissed from the web page's alert, never sent by a
     /// phone: no phone rings for it any more, but it stays on the
-    /// Missed page.</summary>
+    /// Notifications page, under Missed.</summary>
     Dismissed,
 }
 

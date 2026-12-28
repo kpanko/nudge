@@ -9,7 +9,7 @@ namespace Nudge.Web.Api;
 /// <see cref="Components.Layout.ViewsNav"/>) and read again what they
 /// show. One for the app and in memory only, which is enough because
 /// Nudge runs as one process. A reminder answered or shown is told too:
-/// it is not in the change log, but the Missed page shows it. It carries nothing about the change.
+/// it is not in the change log, but the Notifications page shows it. It carries nothing about the change.
 /// </summary>
 public sealed class ChangeFeed(ILogger<ChangeFeed> logger)
 {
