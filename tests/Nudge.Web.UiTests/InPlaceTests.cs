@@ -402,6 +402,9 @@ public sealed class InPlaceTests
         await page.GotoAsync(
             "/next",
             new PageGotoOptions { WaitUntil = WaitUntilState.Commit });
+        // The row can be drawn a moment before the script that keeps
+        // the click, which is fetched on its own, has run.
+        await page.WaitForFunctionAsync("() => window.nudgeCompletes");
 
         await ClickNowAsync(page, "Invented 2");
         await Expect(page.Locator("button[data-clicked]"))

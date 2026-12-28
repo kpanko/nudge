@@ -27,7 +27,7 @@ public sealed class SmokeTests
         ("Waiting", "Waiting for"),
         ("Someday", "Someday/maybe"),
         ("Review", "Weekly review"),
-        ("Missed", "Missed reminders"),
+        ("Notifications", "Notifications"),
         ("Changes", "Changes"),
     ];
 

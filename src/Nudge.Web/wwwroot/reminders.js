@@ -3,10 +3,11 @@
 // Complete, Snooze and Dismiss, and also as a desktop notification
 // when the owner has allowed them and the page is not in front.
 //
-// The server says which reminders have come due (the Missed page's
-// list, ReminderAlertEndpoints) and when the next one will; the page
-// asks again then, and every minute anyway, hidden or not. One that
-// came due in the last day is shown; older ones stay on the Missed
+// The server says which reminders have come due (those on the
+// Notifications page that are neither snoozed nor dismissed,
+// ReminderAlertEndpoints) and when the next one will; the page asks
+// again then, and every minute anyway, hidden or not. One that came
+// due in the last day is shown; older ones stay on the Notifications
 // page only, so that opening the site after a while away does not
 // bring a wall of alerts. A snoozed one comes back when the snooze
 // ends, and is shown for a day from then.
@@ -14,8 +15,8 @@
 // Dismiss and Snooze are kept in this browser (localStorage), by the
 // firing's key, so they hold at once and with no connection, and are
 // sent to the server, which quiets the phones and other browsers. A
-// dismissed reminder stays on the Missed page until the item is
-// completed or rescheduled. Complete is a real
+// dismissed reminder stays on the Notifications page, under Missed,
+// until the item is completed or rescheduled. Complete is a real
 // write: it goes to the server, and the page then reloads with the
 // change, which the notice offers to undo.
 //
@@ -434,7 +435,8 @@
         sayDone(
             reminder,
             changed,
-            `Dismissed '${reminder.title}'. It stays on the Missed page.`);
+            `Dismissed '${reminder.title}'. `
+                + 'It stays in Notifications, under Missed.');
         render(true);
     }
 

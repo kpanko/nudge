@@ -4554,3 +4554,19 @@ snoozed while it is open. The web app's Missed page is unchanged.
 **Alternatives considered:** A Snoozed list beside Missed: two places to
 look for one question. Listing reminders still to come too: Today shows
 the items they belong to.
+
+## 2026-12-28 The web's Missed page is Notifications too
+
+**Context:** The owner asked for the web to match the phone's new
+Notifications tab.
+
+**Decision:** `/notifications` replaces `/missed`, which leads there.
+It has the phone's three groups. The server goes by the delivery log:
+Snoozed while a snooze runs; Missed when dismissed on the web, or last
+due over a day ago with no phone having shown it; Active otherwise. The
+menu's number leaves out the snoozed, as before. The page also reads
+again once a minute, so that a snooze that ends moves to Active. What
+shows as an alert at the top of a page is unchanged.
+
+**Alternatives considered:** Counting every old reminder as missed: the
+phone keeps one up until it is answered, so it is still active there.

@@ -243,7 +243,7 @@ a {
 }
 
 /* How many items are on Today (late or due today), in the inbox,
-   or missed. */
+   or wanting an answer. */
 .views .count {
     margin-left: var(--space-2);
     padding: 0 var(--space-2);
@@ -260,7 +260,7 @@ a {
     background: var(--on-accent);
 }
 
-/* A missed reminder needs the owner: Missed stands out. */
+/* A reminder that wants an answer: Notifications stands out. */
 .views a.alert:not(.active),
 .views .more.alert:not(.active) {
     color: var(--danger);
@@ -384,7 +384,7 @@ a {
 }
 
 /* On a laptop's width all the views fit, the last one's count of
-   missed reminders too. */
+   reminders too. */
 @media (max-width: 85rem) {
     .top {
         gap: var(--space-3);
@@ -765,8 +765,8 @@ main > .projects,
 
 /* A list's row: the round complete button, the title over a line
    of its notes (when it has any) and one line of facts, and on the right the quick date and organize buttons.
-   Anything else (the organize controls, a missed reminder, an
-   error) goes below. */
+   Anything else (the organize controls, when a reminder went off,
+   an error) goes below. */
 .item {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -1332,6 +1332,13 @@ a.fact {
     font-size: 0.8125rem;
     white-space: nowrap;
     text-overflow: ellipsis;
+}
+
+/* When it went off or comes back is what its page is for: never cut
+   short. */
+.item > .facts.reminder {
+    grid-area: auto / 2 / auto / -1;
+    white-space: normal;
 }
 
 .item > .facts:not(:has(*)) {

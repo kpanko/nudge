@@ -114,7 +114,7 @@ public sealed class PushWork(
         }
 
         // Recorded first: a push that fails is not tried again for
-        // the same firing, which the Missed page still lists.
+        // the same firing, which the Notifications page still lists.
         db.Source = $"push:{ServerDevice}";
         db.Description = "Backup push";
         foreach (var (item, reminder, at) in unheard)

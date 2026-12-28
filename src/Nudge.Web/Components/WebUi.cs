@@ -113,6 +113,12 @@ public static class WebUi
             .RequireAuthorization(OwnerAuthentication.Policy);
         app.MapOwnerSignIn();
         app.MapReminderAlerts();
+        // The page's address before it was Notifications.
+        app.MapGet(
+                "/missed",
+                () => Results.LocalRedirect("/notifications"))
+            .RequireAuthorization(OwnerAuthentication.Policy)
+            .ExcludeFromDescription();
         app.MapPhoneSignIn();
 
         if (!app.Services.GetRequiredService<OwnerSignIn>().Configured)

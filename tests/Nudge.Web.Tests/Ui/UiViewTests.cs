@@ -195,7 +195,7 @@ public sealed class UiViewTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Missed_ShowsRemindersThatHaveFired_OnOpenItems()
+    public async Task Notifications_ShowRemindersThatHaveFired_OnOpenItems()
     {
         // 09:00 in New York on the 13th, which has passed.
         await ItemAsync(
@@ -216,21 +216,79 @@ public sealed class UiViewTests : IAsyncLifetime
             ""","due":{"date":"2026-11-12"},"reminders":[{"offsetMinutes":0}]""");
         await _host.ApiAsync("POST", $"/api/items/{done}/complete");
 
-        var page = await UiPage.OpenAsync(_host, "/missed");
+        var page = await UiPage.OpenAsync(_host, "/notifications");
 
         Assert.Equal(
             ["Fired this morning", "Fixed time passed"],
             page.Texts("li.item > a"));
         Assert.Contains(
-            "while it is snoozed",
+            "Snoozed ones are quiet until",
             page.Html,
             StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Notifications_GroupActiveSnoozedAndMissed()
+    {
+        await ItemAsync(
+            "Active one",
+            ""","reminders":[{"at":"2026-11-14T04:00:00Z"}]""");
+        await ItemAsync(
+            "Missed one",
+            ""","reminders":[{"at":"2026-11-10T14:00:00Z"}]""");
+        var id = await ItemAsync(
+            "Snoozed one",
+            ""","reminders":[{"at":"2026-11-14T03:00:00Z"}]""");
+        var (_, item) = await _host.ApiAsync("GET", $"/api/items/{id}");
+        var reminder = item!["reminders"]![0]!["id"]!.GetValue<string>();
+        await _host.ApiAsync(
+            "POST",
+            "/api/deliveries",
+            $$"""
+            {"deliveries":[{"id":"{{Guid.NewGuid()}}",
+            "itemId":"{{id}}","reminderId":"{{reminder}}",
+            "fireAt":"2026-11-14T03:00:00Z","kind":"snoozed",
+            "at":"2026-11-14T03:01:00Z","until":"2026-11-14T14:00:00Z"}]}
+            """);
+
+        var page = await UiPage.OpenAsync(_host, "/notifications");
+
+        Assert.Equal(["Active", "Snoozed", "Missed"], page.Texts(".group h2"));
+        Assert.Equal(
+            ["Active one", "Snoozed one", "Missed one"],
+            page.Texts(".group li.item > a"));
+        Assert.Contains(
+            "snoozed until Tomorrow 09:00",
+            page.Texts(".group .fact"));
+    }
+
+    [Fact]
+    public async Task Notifications_WithNone_SaySo()
+    {
+        var page = await UiPage.OpenAsync(_host, "/notifications");
+
+        Assert.Equal(
+            ["No active or snoozed notifications."],
+            page.Texts("main .empty"));
+        Assert.Empty(page.Texts(".group h2"));
+    }
+
+    // Bookmarks and open tabs from before the page was renamed.
+    [Fact]
+    public async Task Missed_LeadsToNotifications()
+    {
+        var reply = await _host.SendAsync(HttpMethod.Get, "/missed");
+
+        Assert.Equal(HttpStatusCode.Redirect, reply.StatusCode);
+        Assert.Equal(
+            "/notifications",
+            reply.Headers.Location?.OriginalString);
     }
 
     // The current occurrence counts: once a repeating item has moved
     // on, its reminder is for the next one, which has not fired.
     [Fact]
-    public async Task Missed_IsForTheCurrentOccurrence()
+    public async Task Notifications_AreForTheCurrentOccurrence()
     {
         await ItemAsync(
             "Water the ferns",
@@ -239,10 +297,10 @@ public sealed class UiViewTests : IAsyncLifetime
             "repeat":{"rule":"FREQ=WEEKLY;BYDAY=FR","mode":"fixedSchedule"},
             "reminders":[{"offsetMinutes":540}]
             """);
-        Assert.Equal(["Water the ferns"], await TitlesAsync("/missed"));
+        Assert.Equal(["Water the ferns"], await TitlesAsync("/notifications"));
 
-        var missed = await UiPage.OpenAsync(_host, "/missed");
-        var form = missed.Document.Forms
+        var notifications = await UiPage.OpenAsync(_host, "/notifications");
+        var form = notifications.Document.Forms
             .Select(f => f.Elements
                 .OfType<AngleSharp.Html.Dom.IHtmlInputElement>()
                 .FirstOrDefault(i => i.Name == "_handler")?.Value)
@@ -250,9 +308,9 @@ public sealed class UiViewTests : IAsyncLifetime
                 name => name?.StartsWith(
                     "complete-",
                     StringComparison.Ordinal) == true)!;
-        await missed.SubmitAsync(form);
+        await notifications.SubmitAsync(form);
 
-        Assert.Empty(await TitlesAsync("/missed"));
+        Assert.Empty(await TitlesAsync("/notifications"));
         Assert.Equal(["Water the ferns"], await TitlesAsync("/next"));
     }
 

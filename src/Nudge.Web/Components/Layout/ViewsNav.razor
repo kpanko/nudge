@@ -1,7 +1,7 @@
 @*
    The links to the views, with counts beside Today, Inbox and
-   Missed, as Todoist counts Inbox and Today. On a phone it is a bar
-   at the bottom of the screen: Search, Today, Inbox, Next, Projects,
+   Notifications, as Todoist counts Inbox and Today. On a phone it is
+   a bar at the bottom of the screen: Search, Today, Inbox, Next, Projects,
    and More for the rest (see app.css). The layout renders it
    static, counted as the page is loaded, except on a page that
    updates in place (see UpdatesInPlaceAttribute), where it joins the
@@ -43,15 +43,15 @@
             aria-expanded="false"
             aria-controls="more-views">
         More
-        @CountOf(Counts?.Missed, "Reminders missed")
+        @CountOf(Counts?.Unanswered, "Reminders to answer")
     </button>
     <div class="more-views" id="more-views" data-menu-panel>
         <NavLink href="/waiting">Waiting</NavLink>
         <NavLink href="/someday">Someday</NavLink>
         <NavLink href="/review">Review</NavLink>
-        <NavLink href="/missed" class="@MissedClass">
-            Missed
-            @CountOf(Counts?.Missed, "Reminders missed")
+        <NavLink href="/notifications" class="@NotificationsClass">
+            Notifications
+            @CountOf(Counts?.Unanswered, "Reminders to answer")
         </NavLink>
     </div>
 </nav>
@@ -223,10 +223,11 @@
 
     /// <summary>The views behind More on a phone.</summary>
     private static readonly string[] MoreViews =
-        ["waiting", "someday", "review", "missed"];
+        ["waiting", "someday", "review", "notifications"];
 
     /// <summary>More is marked while one of its views is showing, and
-    /// stands out while a reminder is missed, as Missed does.</summary>
+    /// stands out while a reminder wants an answer, as Notifications
+    /// does.</summary>
     private string MoreClass
     {
         get
@@ -239,11 +240,12 @@
                     StringComparison.OrdinalIgnoreCase));
             return "more"
                 + (current ? " active" : "")
-                + (Counts?.Missed > 0 ? " alert" : "");
+                + (Counts?.Unanswered > 0 ? " alert" : "");
         }
     }
 
-    /// <summary>Missed stands out while a reminder is missed.
-    /// </summary>
-    private string? MissedClass => Counts?.Missed > 0 ? "alert" : null;
+    /// <summary>Notifications stands out while a reminder wants an
+    /// answer.</summary>
+    private string? NotificationsClass =>
+        Counts?.Unanswered > 0 ? "alert" : null;
 }

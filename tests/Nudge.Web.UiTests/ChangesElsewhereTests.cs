@@ -385,15 +385,15 @@ public sealed class ChangesElsewhereTests : IAsyncLifetime
     }
 
     [PlaywrightFact]
-    public async Task Missed_FollowsAReminderSnoozedOnThePhone()
+    public async Task Notifications_FollowAReminderSnoozedOnThePhone()
     {
         var fireAt = DateTimeOffset.UtcNow.AddMinutes(-5);
         await OnPhoneAsync(
             HttpMethod.Post,
             $"/api/items/{_ids[First]}/reminders",
             new { at = fireAt.ToString("yyyy-MM-ddTHH:mm:00Z") });
-        var page = await OpenAsync("/missed");
-        await Expect(Row(page, First)).ToHaveCountAsync(1);
+        var page = await OpenAsync("/notifications");
+        await Expect(Row(page, First)).ToContainTextAsync("reminded");
 
         Guid reminder;
         DateTimeOffset at;
@@ -428,7 +428,9 @@ public sealed class ChangesElsewhereTests : IAsyncLifetime
                 },
             });
 
-        await Expect(Row(page, First)).ToHaveCountAsync(0);
+        await Expect(Row(page, First)).ToContainTextAsync("snoozed until");
+        await Expect(page.Locator("main .group h2"))
+            .ToHaveTextAsync(["Snoozed"]);
         await AssertNoLoadAsync(page);
     }
 
@@ -646,5 +648,39 @@ public sealed class ChangesElsewhereTests : IAsyncLifetime
         await Complete(page, twin).ClickAsync();
         await Expect(Row(page, twin)).ToHaveCountAsync(0);
         Assert.Equal(2, await CompletedAsync());
+    }
+
+    // The focus stays on its own item's button, and does not go to
+    // another's with the same title, which the next key would press.
+    [PlaywrightTheory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public async Task FocusAsATwinGoes_StaysOnItsOwnItem(
+        int focused,
+        bool stays)
+    {
+        const string twin = "Invented twin";
+        foreach (var title in new[] { First, Second })
+        {
+            await OnPhoneAsync(
+                HttpMethod.Patch,
+                $"/api/items/{_ids[title]}",
+                new { title = twin, list = "waitingFor" });
+        }
+
+        var page = await OpenAsync("/waiting");
+        await Expect(Row(page, twin)).ToHaveCountAsync(2);
+        var link = await Row(page, twin).First.Locator("> a")
+            .GetAttributeAsync("href");
+        await Complete(page, twin).Nth(focused).FocusAsync();
+
+        await OnPhoneAsync(
+            HttpMethod.Post,
+            $"/api/items/{Guid.Parse(link!.Split('/')[^1])}/complete");
+        await Expect(Row(page, twin)).ToHaveCountAsync(1);
+
+        await Expect(page.Locator("button.complete:focus"))
+            .ToHaveCountAsync(stays ? 1 : 0);
+        await AssertNoLoadAsync(page);
     }
 }

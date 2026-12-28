@@ -498,7 +498,7 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Missed_AndChanges_ReadInWords()
+    public async Task Notifications_AndChanges_ReadInWords()
     {
         await _host.CreateItemAsync(
             """
@@ -506,10 +506,10 @@ public sealed class PlainLanguagePageTests : IAsyncLifetime
              "reminders":[{"offsetMinutes":540}]}
             """);
 
-        var missed = await UiPage.OpenAsync(_host, "/missed");
+        var notifications = await UiPage.OpenAsync(_host, "/notifications");
         var changes = await UiPage.OpenAsync(_host, "/changes");
 
-        Assert.Contains("reminded Today 09:00", missed.Texts(".fact"));
+        Assert.Contains("reminded Today 09:00", notifications.Texts(".fact"));
         var when = changes.Document
             .QuerySelector("table.changes tbody td:nth-child(2)")!
             .TextContent

@@ -2,6 +2,7 @@
 @using Microsoft.JSInterop
 @inject Nudge.Web.Api.ChangeFeed Feed
 @inject IJSRuntime JS
+@inject TimeProvider Clock
 
 @* Keeps a static page current: tells the browser of each change, made
    anywhere, and live.js then fetches the page again and puts in the
@@ -24,11 +25,20 @@
     [Parameter, EditorRequired]
     public long Seen { get; set; }
 
+    /// <summary>Also told once a minute, for a page that changes with
+    /// the clock.</summary>
+    [Parameter]
+    public bool EveryMinute { get; set; }
+
     protected override void OnInitialized()
     {
         if (RendererInfo.IsInteractive)
         {
             Feed.Changed += OnChanged;
+            if (EveryMinute)
+            {
+                _ = TickAsync(_gone.Token);
+            }
         }
     }
 
@@ -37,6 +47,21 @@
         if (RendererInfo.IsInteractive && Feed.Count != Seen)
         {
             OnChanged();
+        }
+    }
+
+    private async Task TickAsync(CancellationToken gone)
+    {
+        using var timer = new PeriodicTimer(ViewsNav.Interval, Clock);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(gone))
+            {
+                await TellAsync();
+            }
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 

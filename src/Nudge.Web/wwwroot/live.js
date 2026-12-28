@@ -147,7 +147,9 @@
         const focused = old.contains(document.activeElement)
             ? document.activeElement
             : null;
-        const name = focused?.matches('a[href]') ? 'href' : 'aria-label';
+        // A complete button by its item, as two can have one title.
+        const name = ['href', 'data-row'].find(
+            n => focused?.hasAttribute(n)) ?? 'aria-label';
         const value = focused?.getAttribute(name);
         remember();
         old.replaceChildren(...fresh.childNodes);

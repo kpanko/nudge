@@ -23,7 +23,7 @@ not configured, as on the launched app, it ends at
 
 Signed-in views (`nav.views`): Today `/today` (with a count), Inbox
 `/` or `/inbox`, Next `/next`, Projects `/projects`, Waiting
-`/waiting`, Someday `/someday`, Review `/review`, Missed `/missed`,
+`/waiting`, Someday `/someday`, Review `/review`, Notifications `/notifications`,
 Changes `/changes`. Items open at `/items/{id}`. The header's Menu (`#account-menu`) has API keys
 `/keys` and Phones `/phones`.
 

@@ -80,7 +80,8 @@ internal static class DeliveryEndpoints
 
             if (recorded.Stored > 0)
             {
-                // A reminder snoozed on the phone leaves Missed.
+                // A reminder snoozed on the phone moves on
+                // the Notifications page.
                 feed.Raise();
             }
 

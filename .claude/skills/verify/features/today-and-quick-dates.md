@@ -132,7 +132,7 @@ not the seed.
   in `Etc/UTC`, and the seed counts from the same day.
 - The weekly review's lists differ on purpose: its week is today to
   today+6, and its Overdue includes Someday and deferred items.
-- The Today, Inbox and Missed counts are drawn when a page loads.
+- The Today, Inbox and Notifications counts are drawn when a page loads.
   On a page that updates in place they also change after each write,
   made there or elsewhere, and once a minute (`NavCountTests`,
   `ChangesElsewhereTests`).

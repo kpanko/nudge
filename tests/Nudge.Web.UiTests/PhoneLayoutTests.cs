@@ -112,7 +112,7 @@ public sealed class PhoneLayoutTests
         ("/waiting", "More"),
         ("/someday", "More"),
         ("/review", "More"),
-        ("/missed", "More"),
+        ("/notifications", "More"),
         ("/changes", null),
         ("/keys", null),
     ];
@@ -142,8 +142,8 @@ public sealed class PhoneLayoutTests
             }
             else
             {
-                // Only Today, Inbox and More (for Missed) may carry a
-                // count after their name.
+                // Only Today, Inbox and More (for Notifications) may
+                // carry a count after their name.
                 var count = active is "Today" or "Inbox" or "More"
                     ? @"(\d+\s*)?"
                     : "";
