@@ -1,0 +1,51 @@
+# Permanently deletes one volume that no machine uses, by hand from
+# the Actions tab, such as the one that "Move region" leaves behind.
+# It refuses a volume that is attached, and refuses to run unless
+# another volume is attached to a machine.
+name: Delete old volume
+
+on:
+  workflow_dispatch:
+    inputs:
+      volume:
+        description: Id of the unused volume (vol_...)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    environment: production
+    # Shared with the deploy job, so the two never run together.
+    concurrency: deploy-production
+    timeout-minutes: 10
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      APP: nudge-gtd
+      VOLUME: ${{ inputs.volume }}
+    steps:
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6 (node24)
+
+      - name: Check that the volume is unused
+        run: |
+          flyctl volumes list -a "$APP" --json > volumes.json
+          flyctl machine list -a "$APP" --json > machines.json
+          jq -r '.[] | "\(.id) \(.region) \(.state) \(.size_gb) GB"
+            + " machine=\(.attached_machine_id // "-")"' volumes.json
+          jq -e --arg id "$VOLUME" --slurpfile machines machines.json '
+            ([$machines[0][].config.mounts[]?.volume]) as $used
+            | any(.[]; .id == $id
+                and (.attached_machine_id // "") == "")
+              and ($used | index($id) == null)
+              and any(.[]; .id as $v | $used | index($v) != null)
+            ' volumes.json
+
+      - name: Delete it
+        run: flyctl volumes destroy "$VOLUME" -a "$APP" --yes
+
+      - name: Volumes left
+        run: >-
+          flyctl volumes list -a "$APP" --json
+          | jq -r '.[] | "\(.id) \(.region) \(.state)"'
