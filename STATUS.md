@@ -201,10 +201,10 @@ history.
   phone app from that day or later). The "Machine report" workflow shows memory,
   sleeps and out-of-memory kills. Checked 2026-12-29: still pausing, no
   out-of-memory kill in its recent events, and the backup drill
-  passed with changes made after the pausing began. To do: delete
-  the old Chicago volume `vol_vjy966m0d9y9p3pv` once the owner
-  agrees (asked 2026-12-29), and read the real December bill. Not
-  checked: the hourly sync on a real phone.
+  passed with changes made after the pausing began. The old
+  Chicago volume was deleted the same day, with the owner's OK, by
+  the "Delete old volume" workflow (PR #139). To do: read the real
+  December bill. Not checked: the hourly sync on a real phone.
 
 ## Next up (M5)
 1. Phone trial (step 6), with APK 0.1.94 or later and Todoist's
